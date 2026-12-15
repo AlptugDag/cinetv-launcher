@@ -224,9 +224,11 @@ public final class ShowcaseHistory {
         out.addAll(fresh);
         if (out.size() < desiredCount && !aged.isEmpty()) {
             // Backfill oldest-shown first so nothing shown recently reappears prematurely
-            Collections.sort(aged, (a, b) -> Long.compare(
-                    agedTimestamp.getOrDefault(a, 0L),
-                    agedTimestamp.getOrDefault(b, 0L)));
+            Collections.sort(aged, (a, b) -> {
+                Long ta = agedTimestamp.get(a);
+                Long tb = agedTimestamp.get(b);
+                return Long.compare(ta != null ? ta : 0L, tb != null ? tb : 0L);
+            });
             for (Movie m : aged) {
                 if (out.size() >= desiredCount) break;
                 out.add(m);

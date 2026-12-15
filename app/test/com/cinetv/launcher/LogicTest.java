@@ -372,17 +372,17 @@ public class LogicTest {
 
     @Test
     public void officialGoogleGeminiIntegrationStandardsHold() {
-        // Official model identifiers per Google Gemini specification
+        // Unified Google Gemini ecosystem model identifiers (Gemini 4 & 3.5/3.8)
         assertEquals("gemini-4-hydrogen", com.cinetv.launcher.ai.LlmClient.DEFAULT_GEMINI_MODEL);
-        assertEquals("gemini-3.1-flash-lite", com.cinetv.launcher.ai.LlmClient.FAST_GEMINI_MODEL);
+        assertEquals("gemini-3.5-flash-lite", com.cinetv.launcher.ai.LlmClient.FAST_GEMINI_MODEL);
         assertEquals("gemini-4-argon", com.cinetv.launcher.ai.LlmClient.DEEP_GEMINI_MODEL);
-        assertEquals("gemini-flash-latest", com.cinetv.launcher.ai.LlmClient.FALLBACK_GEMINI_MODEL);
+        assertEquals("gemini-3.5-flash-lite", com.cinetv.launcher.ai.LlmClient.FALLBACK_GEMINI_MODEL);
+        assertEquals("gemini-3.8-flash-lite-tts", com.cinetv.launcher.ai.LlmClient.TTS_FAST_GEMINI_MODEL);
+        assertEquals("gemini-3.8-flash-tts", com.cinetv.launcher.ai.LlmClient.TTS_EXPRESSIVE_GEMINI_MODEL);
 
-        // Provider mapping
+        // Unified Gemini ecosystem routes all AI calls to Google Gemini
         assertEquals(com.cinetv.launcher.ai.LlmClient.PROVIDER_GEMINI, com.cinetv.launcher.ai.LlmClient.providerFor("AIzaSyD-fakeKey"));
-        assertEquals(com.cinetv.launcher.ai.LlmClient.PROVIDER_CLAUDE, com.cinetv.launcher.ai.LlmClient.providerFor("sk-ant-fakeKey"));
-        assertEquals(com.cinetv.launcher.ai.LlmClient.PROVIDER_GROK, com.cinetv.launcher.ai.LlmClient.providerFor("xai-fakeKey"));
-        assertEquals(com.cinetv.launcher.ai.LlmClient.PROVIDER_OPENAI, com.cinetv.launcher.ai.LlmClient.providerFor("sk-proj-fakeKey"));
+        assertEquals(com.cinetv.launcher.ai.LlmClient.PROVIDER_GEMINI, com.cinetv.launcher.ai.LlmClient.providerFor(""));
     }
 
     @Test
@@ -668,5 +668,41 @@ public class LogicTest {
                 .startsWith("aiostreams-nightly.fortheweak.cloud/stremio/98ecd249-7f28-4270-be63-a233192d2711/"));
         assertTrue(java.util.Arrays.asList(com.cinetv.launcher.device.NuvioSetup.CURATED_ADDONS)
                 .contains(com.cinetv.launcher.device.NuvioSetup.ALPTUGUN_FILMLERI_MANIFEST));
+    }
+
+    @Test
+    public void nuvioUnifiedSearchMergeAndLinkageWork() {
+        com.cinetv.launcher.service.MovieCatalog.Movie homeHit = new com.cinetv.launcher.service.MovieCatalog.Movie();
+        homeHit.title = "Interstellar";
+        homeHit.year = 2014;
+        homeHit.imdbId = "tt0816692";
+        homeHit.type = "movie";
+
+        com.cinetv.launcher.service.MovieCatalog.Movie nuvioMatch = new com.cinetv.launcher.service.MovieCatalog.Movie();
+        nuvioMatch.title = "Interstellar";
+        nuvioMatch.year = 2014;
+        nuvioMatch.imdbId = "tt0816692";
+        nuvioMatch.nuvioId = "tt0816692";
+        nuvioMatch.nuvioSource = "Nuvio · Cinemeta";
+        nuvioMatch.type = "movie";
+
+        com.cinetv.launcher.service.MovieCatalog.Movie nuvioExclusive = new com.cinetv.launcher.service.MovieCatalog.Movie();
+        nuvioExclusive.title = "Behzat Ç.";
+        nuvioExclusive.year = 2010;
+        nuvioExclusive.nuvioId = "anthology:behzatc";
+        nuvioExclusive.nuvioSource = "Nuvio · Anthology";
+        nuvioExclusive.type = "series";
+
+        java.util.List<com.cinetv.launcher.service.MovieCatalog.Movie> merged =
+                com.cinetv.launcher.service.NuvioSearchBridge.merge(
+                        java.util.Collections.singletonList(homeHit),
+                        java.util.Arrays.asList(nuvioMatch, nuvioExclusive),
+                        10);
+
+        assertEquals(2, merged.size());
+        assertEquals("tt0816692", merged.get(0).nuvioId);
+        assertEquals("Nuvio · Cinemeta", merged.get(0).nuvioSource);
+        assertEquals("Behzat Ç.", merged.get(1).title);
+        assertEquals(2, com.cinetv.launcher.service.NuvioSearchBridge.countNuvioLinked(merged));
     }
 }

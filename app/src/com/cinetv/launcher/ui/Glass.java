@@ -283,25 +283,33 @@ public final class Glass extends Drawable {
         canvas.drawRoundRect(rect.left + inset, rect.top + inset, rect.right - inset, rect.bottom - inset, radius, radius, edge);
     }
 
+    private static final int[] RIM_METAL = {0xF4FFFFFF, 0x58FFFFFF, 0xCCE2E8F0};
+    private static final int[] RIM_VELVET = {0xEAD4AF37, 0x94B8860B, 0xD6C5A059};
+    private static final int[] RIM_REDCARPET = {0xFAFFF5C0, 0xF0FFE082, 0xD4FF2A42};
+    private static final int[] RIM_WOOD = {0xC8FBBF24, 0x64B45309, 0x96FBBF24};
+    private static final int[] RIM_NEON = {0xF4FF4FA0, 0xE4A855F7, 0xF400E5FF};
+    private static final int[] RIM_CLEAR = {0xEEFFFFFF, 0x74BAE6FD, 0xCCFFFFFF};
+    private static final int[] RIM_BLACK = {0x96FFFFFF, 0x52FFFFFF, 0x96FFFFFF};
+
     /** The rim in the material's own light: chrome, gold braid, brass, neon tube, or optical Fresnel glass. */
     private Paint edgeFor(String mat) {
+        if (ThemeManager.MAT_GLASS.equals(mat)) return rim;
+        if (mat.equals(rimFor)) return accentRim;
         int[] colors;
         switch (mat) {
-            case ThemeManager.MAT_METAL: colors = new int[]{0xF4FFFFFF, 0x58FFFFFF, 0xCCE2E8F0}; break;
-            case ThemeManager.MAT_VELVET: colors = new int[]{0xEAD4AF37, 0x94B8860B, 0xD6C5A059}; break;
-            case ThemeManager.MAT_REDCARPET: colors = new int[]{0xFAFFF5C0, 0xF0FFE082, 0xD4FF2A42}; break;
-            case ThemeManager.MAT_WOOD: colors = new int[]{0xC8FBBF24, 0x64B45309, 0x96FBBF24}; break;
-            case ThemeManager.MAT_NEON: colors = new int[]{0xF4FF4FA0, 0xE4A855F7, 0xF400E5FF}; break;
-            case ThemeManager.MAT_CLEAR: colors = new int[]{0xEEFFFFFF, 0x74BAE6FD, 0xCCFFFFFF}; break;
-            case ThemeManager.MAT_BLACK: colors = new int[]{0x96FFFFFF, 0x52FFFFFF, 0x96FFFFFF}; break;
+            case ThemeManager.MAT_METAL: colors = RIM_METAL; break;
+            case ThemeManager.MAT_VELVET: colors = RIM_VELVET; break;
+            case ThemeManager.MAT_REDCARPET: colors = RIM_REDCARPET; break;
+            case ThemeManager.MAT_WOOD: colors = RIM_WOOD; break;
+            case ThemeManager.MAT_NEON: colors = RIM_NEON; break;
+            case ThemeManager.MAT_CLEAR: colors = RIM_CLEAR; break;
+            case ThemeManager.MAT_BLACK: colors = RIM_BLACK; break;
             default: return rim;
         }
-        if (!mat.equals(rimFor)) {
-            rimFor = mat;
-            accentRim.setStyle(Paint.Style.STROKE);
-            accentRim.setStrokeWidth(Math.max(1.5f, UiKit.pxf(rimWidth(mat))));
-            accentRim.setShader(new LinearGradient(rect.left, rect.top, rect.right, rect.bottom, colors, null, Shader.TileMode.CLAMP));
-        }
+        rimFor = mat;
+        accentRim.setStyle(Paint.Style.STROKE);
+        accentRim.setStrokeWidth(Math.max(1.5f, UiKit.pxf(rimWidth(mat))));
+        accentRim.setShader(new LinearGradient(rect.left, rect.top, rect.right, rect.bottom, colors, null, Shader.TileMode.CLAMP));
         return accentRim;
     }
 

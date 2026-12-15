@@ -1514,8 +1514,9 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
             MovieAssistant.Reply r = MovieAssistant.ask(app, query, currentShelf, want);
             List<MovieCatalog.Movie> nuvioHits = java.util.Collections.emptyList();
             if (nuvioFuture != null) {
+                long waitMs = (r != null && !r.movies.isEmpty()) ? 1100L : 2400L;
                 try {
-                    nuvioHits = nuvioFuture.get(2600, java.util.concurrent.TimeUnit.MILLISECONDS);
+                    nuvioHits = nuvioFuture.get(waitMs, java.util.concurrent.TimeUnit.MILLISECONDS);
                 } catch (Throwable ignored) {
                     nuvioFuture.cancel(true);
                 }

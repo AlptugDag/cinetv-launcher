@@ -1,5 +1,23 @@
 # Sürüm notları · Release notes
 
+## 1.0.0.59
+
+- **Kyant0/AndroidLiquidGlass Optik Likit Cam & AGSL Shader Motoru (`LiquidGlassEngine`, `Glass`, `GlassBevelView`):**
+  - Android 13+ (API 33+) cihazlarda analitik SDF yüzey normali, iç bölge tek doku okumalı hızlı yol (~%70 daha düşük GPU yükü), kenar mercek kırılımı, RGB kromatik dağılım ve yönlü Fresnel kenar parlaması sunan AGSL `RuntimeShader` eklendi.
+  - Android 6–12 (API 23–32) ve düşük RAM'li TV'lerde sıfır kare-içi bellek tahsisli (`edgeFor` sabit renk tablosu + önbellekli `LinearGradient`) çok katmanlı optik cam mimarisi devreye alındı.
+- **Baştan Sona Yenilenen 2 Panelli Ayarlar Stüdyosu & 7 Tasarımcı Teması (`Panels`, `ThemeManager`, `ThemeArt` v4):**
+  - Apple tvOS ve Projectivy'den ilham alan 6 kategorili sol ray + sağ detay sahnesi düzeni, hızlı D-pad gezinmelerinde takılmayı önleyen 75 ms odak debounce mekanizması ve 7 yeniden tasarlanmış temayla (`cinetv`, `glass`, `metal`, `cinema`, `closet`, `neon`, `oled`) birlikte geldi.
+- **Three.js 3D Açılış Sahnesi, 3D 4K UHD DVD Kutuları & Remotion Hareket Motoru (`MotionChoreographer`, `splash/intro.html`, `remote/index.html`):**
+  - Orta/yüksek donanımlı TV'lerde GPU temizlemeli Three.js 3D açılış logosu (düşük RAM'li TV'lerde sıfır WebView maliyetiyle yerel Remotion yaylı açılış), mobil kumandada sürüklenebilir Three.js 3D DVD kutuları ve WebGL bağlam sızıntı koruması eklendi.
+- **Birleşik Ana Sayfa ↔ Nuvio İçerik Araması (`NuvioSearchBridge`):**
+  - Ana ekran arama çubuğu artık TMDB/Gemini sonuçlarını Nuvio'nun Stremio protokolündeki eklenti kataloglarıyla (Cinemeta, Anthology, Xperience, Kitsu vb.) paralel olarak tarayıp birleştirir, her kartı doğrudan Nuvio kimliğiyle eşler ve hızlı aramalarda uyarlanabilir bekleme süresi (1.1s/2.4s) uygular.
+- **Tam Google Gemini 4 + 3.5/3.8 Ekosistemi & 3 Katmanlı Doğal TTS (`LlmClient`, `EmaLightningTts`):**
+  - Yapay zeka motoru `gemini-4-hydrogen`, `gemini-3.5-flash-lite`, `gemini-4-argon` ve doğal konuşma sentezleyici `gemini-3.8-flash-lite-tts` / `gemini-3.8-flash-tts` üzerine birleştirildi; geçici `AudioFocus` kısma ve 0.85x–1.30x konuşma hızı kontrolü eklendi.
+- **Derin TV Sistem Beyni (`TvSystemBrain`), Vitrin Tekrar Önleyici (`ShowcaseHistory`) & Mobil Kumanda Düzeltmeleri:**
+  - Canlı `TvInputManager` HDMI girişleri, HDMI-CEC, AFR, ALLM, eARC/Surround durumları ve OEM ayar derin bağlantıları eklendi; 21 günlük / 180 başlık vitrin tekrar koruması devreye alındı; mobil kumandadaki çoklu TV geçişi, film detayından geri çıkamama ve bağlıyken "Bağlanıyor" takılması sorunları giderildi.
+- **Android 6.0 (API 23) Tam Uyumluluk Düzeltmeleri:**
+  - `ThreadLocal.withInitial`, `Map.getOrDefault`, `Collection.removeIf`, `java.util.function.*` ve `java.nio.file.Files` çağrılarının tamamı API 23 güvenli karşılıklarla değiştirildi ve tüm birim testleri (`LogicTest`, `remote-core.test.mjs`) ile R8 release derlemesi doğrulandı.
+
 ## 1.0.0.58
 
 - **Nuvio İçinde Yayın Kaynak Taraması Yaparken Cihazın / PC'nin Komple Donması Sorununun Çözümü ve Birim Testi Düzeltmesi:**

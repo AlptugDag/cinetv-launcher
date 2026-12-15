@@ -30,6 +30,7 @@ import java.util.List;
 public class GlassBevelView extends View {
 
     private static boolean isChromaticAberrationEnabled = true;
+    private static final DecelerateInterpolator DECEL = new DecelerateInterpolator();
     private static final List<WeakReference<GlassBevelView>> activeChromaBorders = new ArrayList<>();
 
     private final Paint bevelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -113,7 +114,7 @@ public class GlassBevelView extends View {
 
         focusAnimator = ValueAnimator.ofFloat(startVal, endVal);
         focusAnimator.setDuration(dur);
-        focusAnimator.setInterpolator(new DecelerateInterpolator());
+        focusAnimator.setInterpolator(DECEL);
         focusAnimator.addUpdateListener(animation -> {
             focusProgress = (Float) animation.getAnimatedValue();
             invalidate();
@@ -126,6 +127,12 @@ public class GlassBevelView extends View {
         if (focusAnimator != null) {
             focusAnimator.cancel();
             focusAnimator = null;
+        }
+        synchronized (activeChromaBorders) {
+            for (Iterator<WeakReference<GlassBevelView>> it = activeChromaBorders.iterator(); it.hasNext(); ) {
+                GlassBevelView v = it.next().get();
+                if (v == null || v == this) it.remove();
+            }
         }
         super.onDetachedFromWindow();
     }

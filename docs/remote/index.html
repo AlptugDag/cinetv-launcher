@@ -1517,16 +1517,20 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
     if (tokenSeq !== sheetSeq || !hostEl.isConnected) return;
 
     const { THREE, RoomEnvironment } = mods;
-    const isSoftwareGl = (() => {
-      try {
-        const probe = document.createElement("canvas").getContext("webgl2") || document.createElement("canvas").getContext("webgl");
-        if (!probe) return true;
-        const ext = probe.getExtension("WEBGL_debug_renderer_info");
-        const gpu = String(probe.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : probe.RENDERER) || "");
-        probe.getExtension("WEBGL_lose_context")?.loseContext();
-        return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
-      } catch (_) { return true; }
-    })();
+    if (window.__cinetvSoftwareGl === undefined) {
+      window.__cinetvSoftwareGl = (() => {
+        try {
+          const probeCanvas = document.createElement("canvas");
+          const probe = probeCanvas.getContext("webgl2") || probeCanvas.getContext("webgl");
+          if (!probe) return true;
+          const ext = probe.getExtension("WEBGL_debug_renderer_info");
+          const gpu = String(probe.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : probe.RENDERER) || "");
+          probe.getExtension("WEBGL_lose_context")?.loseContext();
+          return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+        } catch (_) { return true; }
+      })();
+    }
+    const isSoftwareGl = window.__cinetvSoftwareGl;
 
     let renderer;
     try {
@@ -1761,6 +1765,8 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       try { envTex.dispose(); } catch (_) {}
       disposables.forEach(d => { try { d.dispose(); } catch (_) {} });
       try { renderer.dispose(); } catch (_) {}
+      try { renderer.forceContextLoss?.(); } catch (_) {}
+      try { if (renderer.domElement && renderer.domElement.parentNode) renderer.domElement.remove(); } catch (_) {}
     };
   };
 

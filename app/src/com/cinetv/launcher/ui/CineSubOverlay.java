@@ -482,12 +482,17 @@ public final class CineSubOverlay {
             cards.clear();
             texts.clear();
             if (scene == null || getWidth() == 0) return;
-            // Prune empty or non-informative items to strictly avoid empty balloons
-            scene.pois.removeIf(p -> p == null
-                    || p.title == null || p.title.trim().isEmpty()
-                    || p.fact == null || p.fact.trim().isEmpty()
-                    || p.fact.trim().length() < 12
-                    || p.fact.trim().equalsIgnoreCase(p.title.trim()));
+            // Prune empty or non-informative items to strictly avoid empty balloons (API 23-safe loop)
+            for (java.util.Iterator<Poi> it = scene.pois.iterator(); it.hasNext(); ) {
+                Poi p = it.next();
+                if (p == null
+                        || p.title == null || p.title.trim().isEmpty()
+                        || p.fact == null || p.fact.trim().isEmpty()
+                        || p.fact.trim().length() < 12
+                        || p.fact.trim().equalsIgnoreCase(p.title.trim())) {
+                    it.remove();
+                }
+            }
             if (scene.pois.isEmpty()) return;
             float u = u(), W = getWidth(), H = getHeight();
             title.setTextSize(30 * u);

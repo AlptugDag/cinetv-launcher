@@ -405,6 +405,14 @@ public final class Panels {
             }
         };
 
+        final Runnable[] pendingSwitch = { null };
+        final Runnable cancelPendingSwitch = () -> {
+            if (pendingSwitch[0] != null) {
+                railBox.removeCallbacks(pendingSwitch[0]);
+                pendingSwitch[0] = null;
+            }
+        };
+
         // Build Left Navigation Rail Items
         for (int i = 0; i < CATEGORY_COUNT; i++) {
             final int idx = i;
@@ -456,8 +464,14 @@ public final class Panels {
             item.setOnFocusChangeListener((v, has) -> {
                 if (has) {
                     com.cinetv.launcher.device.SystemAudio.tick(ctx);
+                    cancelPendingSwitch.run();
                     if (activePage[0] != idx) {
-                        renderCategory.render(idx, true);
+                        Runnable task = () -> {
+                            pendingSwitch[0] = null;
+                            if (activePage[0] != idx) renderCategory.render(idx, true);
+                        };
+                        pendingSwitch[0] = task;
+                        railBox.postDelayed(task, 75L);
                     }
                 }
                 refreshRailStyles.run();
@@ -466,6 +480,7 @@ public final class Panels {
 
             item.setOnClickListener(v -> {
                 com.cinetv.launcher.device.SystemAudio.click(ctx);
+                cancelPendingSwitch.run();
                 if (activePage[0] != idx) renderCategory.render(idx, true);
                 if (!currentRows.isEmpty() && currentRows.get(0).getChildCount() > 0) {
                     currentRows.get(0).getChildAt(0).requestFocus();
@@ -475,6 +490,8 @@ public final class Panels {
             item.setOnKeyListener((v, keyCode, event) -> {
                 if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
                 if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                    cancelPendingSwitch.run();
+                    if (activePage[0] != idx) renderCategory.render(idx, false);
                     if (!currentRows.isEmpty() && currentRows.get(0).getChildCount() > 0) {
                         currentRows.get(0).getChildAt(0).requestFocus();
                         return true;

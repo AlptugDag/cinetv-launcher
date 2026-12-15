@@ -156,12 +156,53 @@ const server = http.createServer((req, res) => {
         paired: true,
         token: 'preview-token',
         name: 'CineTV Salon',
-        version: '1.0.0.58',
+        version: '1.0.0.59',
         securePort: 0,
         hasTmdb: true,
         hasAi: true,
         userName: 'Alptuğ'
       });
+    }
+    if (urlPath === '/api/peers') {
+      return sendJson(res, {
+        ok: true,
+        peers: [
+          { name: 'CineTV Salon', ip: '192.168.1.50', port: 8080, securePort: 9443, self: true },
+          { name: 'CineTV Yatak Odası', ip: '192.168.1.64', port: 8080, securePort: 9443, self: false }
+        ]
+      });
+    }
+    if (urlPath === '/api/system/brain') {
+      return sendJson(res, {
+        ok: true,
+        manufacturer: 'Arçelik',
+        model: 'Imperium 9 OLED',
+        soc: 'MediaTek (MT9615)',
+        apiLevel: 34,
+        androidVersion: '14',
+        cpuCores: 4,
+        ramTotalMb: 3072,
+        ramAvailMb: 1640,
+        storageTotalGb: 32,
+        storageFreeGb: 18,
+        resolution: '4K UHD',
+        refreshHz: 120,
+        hdr: ['Dolby Vision', 'HDR10+', 'HDR10', 'HLG'],
+        cecEnabled: true,
+        matchFrameRate: 1,
+        allm: true,
+        audioRoute: 'HDMI eARC',
+        volumePercent: 34
+      });
+    }
+    if (urlPath === '/api/nuvio/search') {
+      const query = (q.q || '').toLowerCase();
+      const hits = SAMPLE_MOVIES.filter(m => !query || m.title.toLowerCase().includes(query)).map(m => ({
+        ...m,
+        nuvioId: m.imdbId,
+        nuvioSource: 'Nuvio · Cinemeta'
+      }));
+      return sendJson(res, { ok: true, results: hits.length ? hits : SAMPLE_MOVIES });
     }
     if (urlPath === '/api/hello') {
       return sendJson(res, {
@@ -381,7 +422,9 @@ const server = http.createServer((req, res) => {
     : path.join(__dirname, 'launcher', 'assets', 'remote');
 
   let filePath;
-  if (urlPath === '/' || urlPath === '/index.html' || urlPath === '/remote' || urlPath === '/remote/') {
+  if (urlPath === '/splash' || urlPath === '/splash/') {
+    filePath = path.join(__dirname, 'app', 'assets', 'splash', 'intro.html');
+  } else if (urlPath === '/' || urlPath === '/index.html' || urlPath === '/remote' || urlPath === '/remote/') {
     filePath = path.join(remoteDir, 'index.html');
   } else if (urlPath.startsWith('/static/')) {
     const assetName = urlPath.slice('/static/'.length);

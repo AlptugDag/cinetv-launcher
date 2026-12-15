@@ -56,7 +56,12 @@ public final class LlmClient {
     /** Per-model cooldown timestamps (wall clock ms) for zero-delay failover on 429/404. */
     private static final java.util.Map<String, Long> modelCooldownUntil = new java.util.concurrent.ConcurrentHashMap<>();
 
-    static final ThreadLocal<Boolean> MINIMAL_THINKING = ThreadLocal.withInitial(() -> false);
+    static final ThreadLocal<Boolean> MINIMAL_THINKING = new ThreadLocal<Boolean>() {
+        @Override
+        protected Boolean initialValue() {
+            return Boolean.FALSE;
+        }
+    };
 
     public static final class Result {
         public final boolean success;
