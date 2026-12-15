@@ -185,6 +185,10 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         final boolean warmReturn = !freshStart && !Prefs.get(this).getString(SHELF_CACHE, "").isEmpty();
         if (!warmReturn) {
             home.prepareStagedStartup();
+            if (freshStart) home.showSplashHeld();
+            else if (!splashShown) home.showSplash();
+        } else if (!splashShown) {
+            home.showSplash();
         }
         splashShown = true;
         // Waking from standby does not start a new process (the key service keeps it), so the opening is played
@@ -673,9 +677,11 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         if (freshOnResume && home != null) {
             freshOnResume = false;
             splashOnResume = false;
-            startFreshShelf(false);
+            home.showSplashHeld();
+            startFreshShelf(true);
         } else if (splashOnResume && home != null) {
             splashOnResume = false;
+            home.showSplash();
         }
         checkPendingUpdateBanner();
         pendingBanner = null;
@@ -1499,11 +1505,29 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         final List<MovieCatalog.Movie> currentShelf = home.shelf.movies();
         MovieAssistant.focused = home.shelf.focusedMovie();
         background(() -> {
-            MovieAssistant.Reply r = MovieAssistant.ask(app, query, currentShelf, PerformanceProfile.shelfSize(app));
+            final int want = PerformanceProfile.shelfSize(app);
+            // Run Nuvio Stremio-addon catalog search in parallel with Home/Gemini search for unified results
+            final java.util.concurrent.Future<List<MovieCatalog.Movie>> nuvioFuture =
+                    question ? null : com.cinetv.launcher.ai.LlmClient.backgroundSubmit(() ->
+                            com.cinetv.launcher.service.NuvioSearchBridge.searchNuvio(app, query, want));
+
+            MovieAssistant.Reply r = MovieAssistant.ask(app, query, currentShelf, want);
+            List<MovieCatalog.Movie> nuvioHits = java.util.Collections.emptyList();
+            if (nuvioFuture != null) {
+                try {
+                    nuvioHits = nuvioFuture.get(2600, java.util.concurrent.TimeUnit.MILLISECONDS);
+                } catch (Throwable ignored) {
+                    nuvioFuture.cancel(true);
+                }
+            }
+            if (r != null && nuvioHits != null && !nuvioHits.isEmpty() && r.kind != MovieAssistant.Kind.ANSWER) {
+                r.movies = com.cinetv.launcher.service.NuvioSearchBridge.merge(r.movies, nuvioHits, want);
+            }
+            final int nuvioLinked = r != null ? com.cinetv.launcher.service.NuvioSearchBridge.countNuvioLinked(r.movies) : 0;
             // the cases in view come up already filled (posters fetched in parallel, at most 1.5 s)
-            if (r.kind != MovieAssistant.Kind.PLAY && !r.movies.isEmpty() && gen == searchGen) home.shelf.warm(r.movies, 9, 1500);
+            if (r != null && r.kind != MovieAssistant.Kind.PLAY && !r.movies.isEmpty() && gen == searchGen) home.shelf.warm(r.movies, 9, 1500);
             ui(() -> {
-                if (gen != searchGen) return;
+                if (gen != searchGen || r == null) return;
                 if (r.kind == MovieAssistant.Kind.PLAY && !r.movies.isEmpty()) {
                     home.hideAiCard();
                     openTitle(r.movies.get(0), null);
@@ -1511,7 +1535,10 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
                 }
                 if (!r.movies.isEmpty()) {
                     userChoseShelf = true;
-                    setShelf(r.title.isEmpty() ? MovieAssistant.cleanShelfName(query) : r.title, r.movies, true, true);
+                    String baseTitle = r.title.isEmpty() ? MovieAssistant.cleanShelfName(query) : r.title;
+                    String unifiedTitle = nuvioLinked > 0 ? (baseTitle + " · Nuvio") : baseTitle;
+                    setShelf(unifiedTitle, r.movies, true, true);
+                    home.showNuvioSearchAction(query, nuvioLinked);
                     searchShelfQuery = query;
                     home.shelf.requestFocus();
                     // a short first answer (a few AI picks) is filled up at once, before the viewer moves
@@ -1524,6 +1551,7 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
                     com.cinetv.launcher.ai.GamzeConversation.record(query, spoken);
                     reply(spoken, r.followUp, gen);
                 } else if (r.movies.isEmpty()) {
+                    home.showNuvioSearchAction(query, 0);
                     if (question) {
                         String msg = getString(LlmClient.isConfigured(this) || MovieCatalog.hasTmdb(this)
                                 ? R.string.nothing_found : R.string.ai_err_no_key);
@@ -1914,9 +1942,10 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         try {
             for (int i = 0; i < base.size() && i < 4 && out.size() < want; i++) {
                 Movie src = base.get(i);
-                for (Movie m : MovieCatalog.similar(app, src.tmdbId, src.type, src.title, want)) {
+                for (Movie m : MovieCatalog.similar(app, src.tmdbId, src.type, src.title, want + 8)) {
                     if (out.size() >= want) break;
                     if (m.posterUrl == null || m.posterUrl.isEmpty()) continue;
+                    if (com.cinetv.launcher.service.ShowcaseHistory.wasRecentlyShown(app, m)) continue;
                     if (seen.add(shelfKey(m))) out.add(m);
                 }
             }
@@ -1978,6 +2007,7 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         lastAppliedShelfSig = sig;
 
         home.shelfLabel.setText(cleanTitle.toUpperCase(Locale.getDefault()));
+        if (!searchResults) home.hideNuvioSearchAction();
         // the tab marker: Anın Seçkisi for automatic shelves, the chosen tab otherwise
         home.rail.setActive(remember && !userChoseShelf ? gamzeName() : cleanTitle);
         userChoseShelf = false;
@@ -2010,6 +2040,9 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         JSONArray arr = new JSONArray();
         for (Movie m : movies) arr.put(m.toJson());
         Prefs.get(this).edit().putString(SHELF_CACHE, arr.toString()).putString(SHELF_TITLE, cleanTitle).apply();
+        if (!searchResults && movies != null && !movies.isEmpty()) {
+            com.cinetv.launcher.service.ShowcaseHistory.record(app, movies);
+        }
 
         // Fresh showcase shelf has landed: greet user now that the real fresh shelf is visible
         if (!wasGreetedRecently()) {
@@ -2420,6 +2453,9 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
             if (com.cinetv.launcher.service.Creator.isSessiz(m)) {
                 AppLauncher.openYouTubeVideo(this, com.cinetv.launcher.service.Creator.SESSIZ_YOUTUBE_URL);
                 return;
+            }
+            if (m.imdbId.isEmpty() && m.nuvioId != null && !m.nuvioId.isEmpty()) {
+                m.imdbId = m.nuvioId;
             }
             if (!m.imdbId.isEmpty()) {
                 launchFilm(m);

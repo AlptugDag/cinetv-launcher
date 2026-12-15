@@ -139,56 +139,71 @@ public final class DvdCase {
         RectF insert = insert(w, h);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
 
-        // Plastic shell (black, or white in the light room); the paper insert sits slightly inside it.
+        // Plastic shell (obsidian 4K UHD polycarbonate, or porcelain matte white in light room); paper insert sits recessed inside.
         Bitmap under = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(under);
-        p.setShader(new LinearGradient(0, 0, w, h, Color.parseColor(light ? "#F2F3F6" : "#1A1A1F"),
-                Color.parseColor(light ? "#D3D6DD" : "#08080A"), Shader.TileMode.CLAMP));
+        p.setShader(new LinearGradient(0, 0, w, h,
+                new int[]{Color.parseColor(light ? "#F4F6FA" : "#222630"),
+                        Color.parseColor(light ? "#E2E6EE" : "#11131A"),
+                        Color.parseColor(light ? "#CCD1DC" : "#06070A")},
+                new float[]{0f, 0.42f, 1f}, Shader.TileMode.CLAMP));
         c.drawRoundRect(new RectF(0, 0, w, h), corner, corner, p);
         p.setShader(null);
+
+        // Outer Fresnel chamfer highlight along top and left rim of the molded case
+        Paint outerBevel = new Paint(Paint.ANTI_ALIAS_FLAG);
+        outerBevel.setStyle(Paint.Style.STROKE);
+        outerBevel.setStrokeWidth(Math.max(1.2f, w * 0.0045f));
+        outerBevel.setShader(new LinearGradient(0, 0, w, h,
+                new int[]{Color.argb(light ? 170 : 125, 255, 255, 255), Color.argb(24, 186, 230, 253), Color.argb(85, 0, 0, 0)},
+                new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
+        c.drawRoundRect(new RectF(0.8f, 0.8f, w - 0.8f, h - 0.8f), corner, corner, outerBevel);
 
         // Amaray moulded latch tabs & opening thumb-catch notch on right edge:
         Paint latchP = new Paint(Paint.ANTI_ALIAS_FLAG);
         float notchY0 = h * 0.44f, notchY1 = h * 0.56f;
-        latchP.setColor(Color.argb(light ? 50 : 130, 0, 0, 0));
-        c.drawRoundRect(new RectF(w - lip * 1.6f, notchY0, w - lip * 0.2f, notchY1), lip * 0.4f, lip * 0.4f, latchP);
-        latchP.setColor(Color.argb(light ? 80 : 40, 255, 255, 255));
-        c.drawLine(w - lip * 1.6f, notchY0, w - lip * 0.2f, notchY0, latchP);
-        latchP.setColor(Color.argb(light ? 40 : 100, 0, 0, 0));
+        latchP.setColor(Color.argb(light ? 55 : 155, 0, 0, 0));
+        c.drawRoundRect(new RectF(w - lip * 1.65f, notchY0, w - lip * 0.2f, notchY1), lip * 0.4f, lip * 0.4f, latchP);
+        latchP.setColor(Color.argb(light ? 95 : 58, 255, 255, 255));
+        c.drawLine(w - lip * 1.65f, notchY0, w - lip * 0.2f, notchY0, latchP);
+        latchP.setColor(Color.argb(light ? 45 : 115, 0, 0, 0));
         c.drawRect(w - lip * 1.15f, h * 0.20f, w - lip * 0.35f, h * 0.23f, latchP);
         c.drawRect(w - lip * 1.15f, h * 0.77f, w - lip * 0.35f, h * 0.80f, latchP);
 
         Bitmap over = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         c = new Canvas(over);
-        // Hinge: the moulded strip next to the spine, seen through the sleeve as soft ridges.
-        float hinge = w * 0.058f;
+        // Hinge: the moulded strip next to the spine, seen through the clearcoat sleeve with deep AO ridges.
+        float hinge = w * 0.060f;
         p.setShader(new LinearGradient(0, 0, hinge, 0,
-                new int[]{Color.argb(120, 0, 0, 0), Color.argb(46, 0, 0, 0), Color.argb(70, 0, 0, 0)},
-                new float[]{0f, 0.6f, 1f}, Shader.TileMode.CLAMP));
+                new int[]{Color.argb(148, 0, 0, 0), Color.argb(56, 0, 0, 0), Color.argb(88, 0, 0, 0), Color.TRANSPARENT},
+                new float[]{0f, 0.55f, 0.88f, 1f}, Shader.TileMode.CLAMP));
         c.drawRect(insert.left, insert.top, insert.left + hinge, insert.bottom, p);
         p.setShader(null);
-        float[] ridges = {0.38f, 0.72f, 1f};
+        float[] ridges = {0.34f, 0.68f, 0.96f};
         for (float r : ridges) {
             float x = insert.left + hinge * r;
-            p.setColor(Color.argb(60, 255, 255, 255));
-            c.drawRect(x, insert.top, x + Math.max(1f, w * 0.004f), insert.bottom, p);
-            p.setColor(Color.argb(80, 0, 0, 0));
-            c.drawRect(x + Math.max(1f, w * 0.004f), insert.top, x + Math.max(2f, w * 0.009f), insert.bottom, p);
+            p.setColor(Color.argb(82, 255, 255, 255));
+            c.drawRect(x, insert.top, x + Math.max(1f, w * 0.0042f), insert.bottom, p);
+            p.setColor(Color.argb(105, 0, 0, 0));
+            c.drawRect(x + Math.max(1f, w * 0.0042f), insert.top, x + Math.max(2.2f, w * 0.0095f), insert.bottom, p);
         }
 
-        // The rounded corner where the cover turns into the spine catches the light.
-        p.setShader(new LinearGradient(0, 0, w * 0.035f, 0,
-                new int[]{Color.argb(68, 255, 255, 255), Color.argb(14, 255, 255, 255), Color.TRANSPARENT},
-                new float[]{0f, 0.35f, 1f}, Shader.TileMode.CLAMP));
-        c.drawRect(0, 0, w * 0.035f, h, p);
+        // The rounded shoulder where the cover curves into the spine catches a crisp Fresnel specular strip.
+        p.setShader(new LinearGradient(0, 0, w * 0.040f, 0,
+                new int[]{Color.argb(105, 255, 255, 255), Color.argb(34, 210, 236, 255), Color.TRANSPARENT},
+                new float[]{0f, 0.34f, 1f}, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, w * 0.040f, h, p);
         p.setShader(null);
 
-        // Clear sleeve: a gentle soft reflection and a faint gloss on the upper third.
-        p.setShader(new LinearGradient(0, 0, w * 0.9f, h * 0.65f,
-                new int[]{Color.argb(0, 255, 255, 255), Color.argb(14, 255, 255, 255), Color.argb(0, 255, 255, 255)},
-                new float[]{0.25f, 0.42f, 0.6f}, Shader.TileMode.CLAMP));
+        // Clear polypropylene sleeve: dual-angle studio softbox Fresnel glare + subtle top sky bounce.
+        p.setShader(new LinearGradient(0, 0, w * 0.92f, h * 0.68f,
+                new int[]{Color.argb(0, 255, 255, 255), Color.argb(26, 255, 255, 255), Color.argb(8, 224, 242, 254), Color.argb(0, 255, 255, 255)},
+                new float[]{0.20f, 0.38f, 0.50f, 0.64f}, Shader.TileMode.CLAMP));
         c.drawRoundRect(insert, corner * 0.4f, corner * 0.4f, p);
-        p.setShader(new LinearGradient(0, 0, 0, h * 0.35f, Color.argb(8, 255, 255, 255), Color.TRANSPARENT, Shader.TileMode.CLAMP));
+        p.setShader(new LinearGradient(0, 0, 0, h * 0.32f, Color.argb(20, 255, 255, 255), Color.TRANSPARENT, Shader.TileMode.CLAMP));
+        c.drawRoundRect(insert, corner * 0.4f, corner * 0.4f, p);
+        // Subtle bottom bounce & ambient vignette for 3D depth grounding
+        p.setShader(new LinearGradient(0, h * 0.78f, 0, h, Color.TRANSPARENT, Color.argb(46, 0, 0, 0), Shader.TileMode.CLAMP));
         c.drawRoundRect(insert, corner * 0.4f, corner * 0.4f, p);
         p.setShader(null);
 
@@ -197,29 +212,29 @@ public final class DvdCase {
         float seamBot = insert.bottom + lip * 0.28f;
         Paint seamP = new Paint(Paint.ANTI_ALIAS_FLAG);
         seamP.setStrokeWidth(Math.max(1f, w * 0.003f));
-        seamP.setColor(Color.argb(55, 255, 255, 255));
+        seamP.setColor(Color.argb(72, 255, 255, 255));
         c.drawLine(insert.left, seamTop, insert.right, seamTop, seamP);
         c.drawLine(insert.left, seamBot, insert.right, seamBot, seamP);
-        seamP.setColor(Color.argb(70, 0, 0, 0));
+        seamP.setColor(Color.argb(88, 0, 0, 0));
         c.drawLine(insert.left, seamTop + 1.2f, insert.right, seamTop + 1.2f, seamP);
         c.drawLine(insert.left, seamBot + 1.2f, insert.right, seamBot + 1.2f, seamP);
 
         // Embossed metallic silver "DVD VIDEO" emblem in the plastic header:
         float logoScale = w / 260f;
-        drawDvdVideoLogo(c, w - insert.right * 0.14f - 24f * logoScale, insert.top * 0.52f, logoScale * 0.65f, 190);
+        drawDvdVideoLogo(c, w - insert.right * 0.14f - 24f * logoScale, insert.top * 0.52f, logoScale * 0.65f, 210);
 
-        // Paper sits under the lip: a hairline of shadow where they meet (reads as depth, not as a frame).
+        // Paper sits under the lip: a hairline of shadow where they meet (reads as physical depth, not a flat border).
         Paint inner = new Paint(Paint.ANTI_ALIAS_FLAG);
         inner.setStyle(Paint.Style.STROKE);
-        inner.setStrokeWidth(Math.max(1f, w * 0.006f));
-        inner.setColor(Color.argb(70, 0, 0, 0));
+        inner.setStrokeWidth(Math.max(1.2f, w * 0.0065f));
+        inner.setColor(Color.argb(92, 0, 0, 0));
         c.drawRoundRect(insert, corner * 0.4f, corner * 0.4f, inner);
 
         // Micro paper-cut edge highlight on top and right of the insert:
         Paint paperCut = new Paint(Paint.ANTI_ALIAS_FLAG);
         paperCut.setStyle(Paint.Style.STROKE);
-        paperCut.setStrokeWidth(Math.max(0.75f, w * 0.0022f));
-        paperCut.setColor(Color.argb(45, 255, 255, 255));
+        paperCut.setStrokeWidth(Math.max(0.85f, w * 0.0025f));
+        paperCut.setColor(Color.argb(62, 255, 255, 255));
         c.drawRoundRect(insert, corner * 0.4f, corner * 0.4f, paperCut);
 
         cached = new Bitmap[]{under, over};
@@ -295,9 +310,13 @@ public final class DvdCase {
             tp.setTextSize(insert.width() * 0.105f);
             float padX = insert.width() * 0.12f;
             int availW = Math.max(40, Math.round(insert.width() - padX * 2f));
-            android.text.StaticLayout sl = new android.text.StaticLayout(
-                    title.toUpperCase(Locale.getDefault()), tp, availW,
-                    android.text.Layout.Alignment.ALIGN_CENTER, 1.08f, 0f, false);
+            String upperTitle = title.toUpperCase(Locale.getDefault());
+            android.text.StaticLayout sl = android.text.StaticLayout.Builder
+                    .obtain(upperTitle, 0, upperTitle.length(), tp, availW)
+                    .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
+                    .setLineSpacing(0f, 1.08f)
+                    .setIncludePad(false)
+                    .build();
             c.save();
             float textY = insert.centerY() - sl.getHeight() / 2f;
             c.translate(insert.left + padX, Math.max(insert.top + padX, textY));
@@ -324,7 +343,7 @@ public final class DvdCase {
     public static synchronized DvdCase blank(Context ctx, int w, int h) {
         String key = w + "x" + h + (UiKit.isLight() ? "L" : "D");
         DvdCase d = BLANKS.get(key);
-        if (d == null) {
+        if (d == null || d.cover == null || d.cover.isRecycled()) {
             int grey = UiKit.isLight() ? Color.parseColor("#C9CCD3") : Color.parseColor("#2A2A30");
             d = new DvdCase(bakeCover(ctx, null, "", 0, grey, w, h),
                     bakeSpine(ctx, "", null, 0, grey, Math.max(6, Math.round(w * DEPTH)), h), grey, null, true, false, false);

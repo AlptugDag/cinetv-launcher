@@ -19,10 +19,24 @@ public final class PeerDiscovery {
 
     private static final String TAG = "CineTvPeers";
     private static final String TYPE = "_cinetv._tcp.";
-    private static final Map<String, String> peers = new ConcurrentHashMap<>();
+    private static final Map<String, PeerInfo> peers = new ConcurrentHashMap<>();
     private static boolean started;
     private static NsdManager.RegistrationListener regListener;
     private static String registeredName;
+
+    private static final class PeerInfo {
+        final String name;
+        final String ip;
+        final int port;
+        final String url;
+
+        PeerInfo(String name, String ip, int port) {
+            this.name = name;
+            this.ip = ip;
+            this.port = port;
+            this.url = "http://" + ip + ":" + port + "/";
+        }
+    }
 
     private PeerDiscovery() {}
 
@@ -73,22 +87,34 @@ public final class PeerDiscovery {
             nsd.discoverServices(TYPE, NsdManager.PROTOCOL_DNS_SD, new NsdManager.DiscoveryListener() {
                 @Override
                 public void onServiceFound(NsdServiceInfo info) {
-                    nsd.resolveService(info, new NsdManager.ResolveListener() {
-                        @Override public void onResolveFailed(NsdServiceInfo i, int e) {}
+                    try {
+                        nsd.resolveService(info, new NsdManager.ResolveListener() {
+                            @Override public void onResolveFailed(NsdServiceInfo i, int e) {}
 
-                        @Override
-                        public void onServiceResolved(NsdServiceInfo i) {
-                            if (i.getHost() == null) return;
-                            String ip = i.getHost().getHostAddress();
-                            if (ip == null || ip.equals(RemotePairing.localIp())) return;
-                            peers.put(i.getServiceName(), "http://" + ip + ":" + i.getPort());
-                        }
-                    });
+                            @Override
+                            public void onServiceResolved(NsdServiceInfo i) {
+                                if (i.getHost() == null) return;
+                                String ip = i.getHost().getHostAddress();
+                                int port = i.getPort();
+                                if (ip == null || port <= 0) return;
+                                if (ip.equals(RemotePairing.localIp()) && port == TvWebRemoteServer.port()) return;
+                                String cleanName = i.getServiceName() != null ? i.getServiceName().trim() : ip;
+                                peers.put(ip + ":" + port, new PeerInfo(cleanName, ip, port));
+                            }
+                        });
+                    } catch (Throwable ignored) {
+                    }
                 }
 
                 @Override
                 public void onServiceLost(NsdServiceInfo info) {
-                    peers.remove(info.getServiceName());
+                    String lostName = info != null ? info.getServiceName() : null;
+                    if (lostName == null) return;
+                    for (Map.Entry<String, PeerInfo> e : peers.entrySet()) {
+                        if (lostName.equals(e.getValue().name)) {
+                            peers.remove(e.getKey());
+                        }
+                    }
                 }
 
                 @Override public void onDiscoveryStarted(String t) {}
@@ -101,12 +127,19 @@ public final class PeerDiscovery {
         }
     }
 
-    /** Other CineTV TVs here: [{name, url}]. */
+    /** Other CineTV TVs here: [{name, url, ip, port}]. */
     public static JSONArray peers() {
         JSONArray out = new JSONArray();
-        for (Map.Entry<String, String> e : peers.entrySet()) {
+        String selfIp = RemotePairing.localIp();
+        int selfPort = TvWebRemoteServer.port();
+        for (PeerInfo p : peers.values()) {
+            if (p.ip.equals(selfIp) && p.port == selfPort) continue;
             try {
-                out.put(new JSONObject().put("name", e.getKey()).put("url", e.getValue()));
+                out.put(new JSONObject()
+                        .put("name", p.name)
+                        .put("url", p.url)
+                        .put("ip", p.ip)
+                        .put("port", p.port));
             } catch (Throwable ignored) {
             }
         }

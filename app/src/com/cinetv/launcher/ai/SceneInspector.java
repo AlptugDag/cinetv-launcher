@@ -300,7 +300,7 @@ public final class SceneInspector {
                 + "JSON: {\"film\":\"exact title ONLY if 100% certain, else empty\",\"items\":[{\"kind\":\"person|cameo|place|landmark|object|food|art|music|text|event\",\"label\":\"2-4 words\",\"title\":\"specific name\","
                 + "\"fact\":\"1-2 rich sentences (under 190 chars) with concrete trivia\",\"box\":[ymin,xmin,ymax,xmax],\"subtitle\":false}]} "
                 + "with box in 0-1000 screen coordinates (empty for subtitle/music/general notes).";
-        LlmClient.Result r = LlmClient.vision(ctx, sys, ask, jpeg, ambient ? 360 : 420, true);
+        LlmClient.Result r = LlmClient.vision(ctx, sys, ask, jpeg, ambient ? 360 : 420, ambient, true);
         if (!r.success) {
             scene.error = r.text;
             return scene;
@@ -364,10 +364,10 @@ public final class SceneInspector {
     /** Blocking: a longer, spoiler-free explanation of one thing, for "tell me more". */
     public static String more(Context ctx, Poi p, String film) {
         boolean tr = "tr".equals(Locale.getDefault().getLanguage());
-        LlmClient.Result r = LlmClient.generate(ctx,
-                "You are CineSUB. Explain to a film viewer, in " + (tr ? "Turkish" : "English") + ", in 3-4 sentences (under 480 characters), "
+        LlmClient.Result r = LlmClient.generateGrounded(ctx,
+                "You are CineSUB powered by Google Gemini. Explain to a film viewer, in " + (tr ? "Turkish" : "English") + ", in 3-4 sentences (under 480 characters), "
                         + "the background of what they asked about: history, meaning, why it matters in the film. No spoilers. Only confident facts. Plain text.",
-                p.title + " (" + p.kind + ")" + (film.isEmpty() ? "" : ", seen in " + film) + ". Known so far: " + p.fact, 500, true);
+                p.title + " (" + p.kind + ")" + (film.isEmpty() ? "" : ", seen in " + film) + ". Known so far: " + p.fact, 500);
         return r.success ? r.text.trim() : "";
     }
 
@@ -375,9 +375,9 @@ public final class SceneInspector {
     public static String answer(Context ctx, String question) {
         boolean tr = "tr".equals(Locale.getDefault().getLanguage());
         String film = NowPlaying.describe(ctx);
-        LlmClient.Result r = LlmClient.generate(ctx,
-                "You are CineSUB, a film companion. Answer in " + (tr ? "Turkish" : "English") + " in 2-4 sentences, no spoilers, only confident facts. Plain text."
-                        + (film.isEmpty() ? "" : " The viewer is watching " + film + "."), question, 500, true);
+        LlmClient.Result r = LlmClient.generateGrounded(ctx,
+                "You are CineSUB powered by Google Gemini, a film companion. Answer in " + (tr ? "Turkish" : "English") + " in 2-4 sentences, no spoilers, only confident facts. Plain text."
+                        + (film.isEmpty() ? "" : " The viewer is watching " + film + "."), question, 500);
         return r.success ? r.text.trim() : r.text;
     }
 
@@ -388,8 +388,8 @@ public final class SceneInspector {
     public static String answerVisualQuestion(Context ctx, String userQuestion, byte[] frame) {
         boolean tr = "tr".equals(Locale.getDefault().getLanguage());
         if (!LlmClient.isConfigured(ctx)) {
-            return tr ? "CineSUB sesli yanıt için Ayarlar'dan bir yapay zeka anahtarı ekleyin."
-                    : "Add an AI key in Settings to use CineSUB voice answers.";
+            return tr ? "CineSUB sesli yanıt için Ayarlar'dan bir Google Gemini anahtarı ekleyin."
+                    : "Add a Google Gemini key in Settings to use CineSUB voice answers.";
         }
         byte[] jpeg = frame != null && frame.length > 0 ? frame : captureJpeg(ctx, true);
         if (jpeg == null || jpeg.length == 0) {
@@ -405,7 +405,7 @@ public final class SceneInspector {
                 + (hint.isEmpty() ? "" : "Candidate title from launcher: " + hint + " (verify visually with the frame). ")
                 + "Always answer in natural spoken " + lang + ".";
         String ask = "The viewer asks: \"" + userQuestion + "\". Look at this paused frame and provide a natural, concise spoken answer to their exact question.";
-        LlmClient.Result r = LlmClient.vision(ctx, sys, ask, jpeg, 320, true);
+        LlmClient.Result r = LlmClient.vision(ctx, sys, ask, jpeg, 320, false, false);
         if (r.success && r.text != null && !r.text.trim().isEmpty()) {
             return r.text.trim();
         }

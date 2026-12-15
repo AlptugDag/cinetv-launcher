@@ -9,8 +9,8 @@ import com.cinetv.launcher.service.Http;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.security.KeyFactory;
 import java.security.KeyStore;
 import java.security.PrivateKey;
@@ -64,7 +64,7 @@ public final class TlsCert {
             }
             if (!certFile.isFile() || !keyFile.isFile()) return null;
             List<Certificate> chain = certificates(certFile);
-            PrivateKey key = privateKey(new String(Files.readAllBytes(keyFile.toPath()), StandardCharsets.US_ASCII));
+            PrivateKey key = privateKey(new String(readFileBytes(keyFile), StandardCharsets.US_ASCII));
             KeyStore ks = KeyStore.getInstance(KeyStore.getDefaultType());
             ks.load(null, null);
             ks.setKeyEntry("cinetv", key, new char[0], chain.toArray(new Certificate[0]));
@@ -90,8 +90,19 @@ public final class TlsCert {
 
     private static List<Certificate> certificates(File pem) throws Exception {
         CertificateFactory cf = CertificateFactory.getInstance("X.509");
-        Collection<? extends Certificate> all = cf.generateCertificates(new ByteArrayInputStream(Files.readAllBytes(pem.toPath())));
+        Collection<? extends Certificate> all = cf.generateCertificates(new ByteArrayInputStream(readFileBytes(pem)));
         return new ArrayList<>(all);
+    }
+
+    /** API 23-safe replacement for java.nio.file.Files.readAllBytes (which requires API 26+). */
+    private static byte[] readFileBytes(File file) throws Exception {
+        try (FileInputStream in = new FileInputStream(file)) {
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = in.read(buf)) != -1) baos.write(buf, 0, n);
+            return baos.toByteArray();
+        }
     }
 
     /** PKCS#8 as is; PKCS#1 ("BEGIN RSA PRIVATE KEY") wrapped into PKCS#8 first. */

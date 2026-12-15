@@ -176,14 +176,21 @@ public class ModalHost extends FrameLayout {
         onBlockedDismiss = null;
         stack.clear();
         anchor = null;
-        animate().alpha(0f).setDuration(PerformanceProfile.animationMs(getContext(), 160)).withEndAction(() -> {
-            if (stack.isEmpty()) {
-                setVisibility(GONE);
-                removeAllViews();
-                if (onClosed != null) onClosed.run();
-                restoreFocus();
-            }
-        }).start();
+        if (activeCard != null) {
+            MotionChoreographer.exitFadeScale(activeCard, 190, 0.95f, 16f, null);
+        }
+        animate().alpha(0f)
+                .setDuration(MotionChoreographer.scaledDuration(getContext(), 200))
+                .setInterpolator(MotionChoreographer.EASE_OUT_QUINT)
+                .withEndAction(() -> {
+                    if (stack.isEmpty()) {
+                        setVisibility(GONE);
+                        removeAllViews();
+                        activeCard = null;
+                        if (onClosed != null) onClosed.run();
+                        restoreFocus();
+                    }
+                }).start();
     }
 
     /** Called by a window's builder: keep the red alarm glow around this window. */
@@ -285,14 +292,13 @@ public class ModalHost extends FrameLayout {
         if (getVisibility() != VISIBLE) {
             setAlpha(0f);
             setVisibility(VISIBLE);
-            animate().alpha(1f).setDuration(PerformanceProfile.animationMs(getContext(), 180)).start();
+            animate().alpha(1f)
+                    .setDuration(MotionChoreographer.scaledDuration(getContext(), 220))
+                    .setInterpolator(MotionChoreographer.EASE_OUT_EXPO)
+                    .start();
         }
-        card.setScaleX(0.95f);
-        card.setScaleY(0.95f);
-        card.animate().scaleX(1f).scaleY(1f)
-                .rotationX(0f)
-                .rotationY(0f)
-                .setDuration(PerformanceProfile.animationMs(getContext(), 220)).start();
+        // Remotion composite entrance: opacity + 24dp rise + 0.94->1.0 spring settle (never a flat pop)
+        MotionChoreographer.enterRiseScale(card, 0, 340, 24f, 0.94f, MotionChoreographer.SPRING_CINEMA);
         post(() -> {
             View target = null;
             if (lastFocusedTag != null) {

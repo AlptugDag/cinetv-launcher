@@ -6,10 +6,16 @@
 
 **Yıllarca size televizyon sattılar ama sinemayı sakladılar.**
 
+<br>
+
 [![Sürüm](https://img.shields.io/github/v/release/AlptugDag/cinetv-launcher?label=S%C3%9CR%C3%9CM&style=for-the-badge&color=0b0b10)](https://github.com/AlptugDag/cinetv-launcher/releases/latest)
 [![Felsefe](https://img.shields.io/badge/FELSEFE-SIFIR%20K%C3%82R%20%7C%20SAF%20S%C4%B0NEMA-E50914?style=for-the-badge)](#yaratıcı-hakkında-alptuğ-dağ)
-[![Android](https://img.shields.io/badge/ANDROID%20TV-8%2B-0b0b10?style=for-the-badge)](docs/COMPATIBLE_DEVICES.md)
-[![İçerik](https://img.shields.io/badge/%C4%B0%C3%87ER%C4%B0K-S%C4%B0F%C4%B0R%20BARINDIRMA-10b981?style=for-the-badge)](#yasal-bilgilendirme)
+[![Android TV](https://img.shields.io/badge/ANDROID%20TV-6.0%2B%20(API%2023--36)-0b0b10?style=for-the-badge)](docs/COMPATIBLE_DEVICES.md)
+[![Liquid Glass](https://img.shields.io/badge/UI-KYANT0%20LIQUID%20GLASS-0284C7?style=for-the-badge)](#tasarım-felsefesi-liquid-glass--remotion-hareket-motoru)
+[![Gemini AI](https://img.shields.io/badge/AI-GOOGLE%20GEMINI%20EKOS%C4%B0STEM%C4%B0-7C3AED?style=for-the-badge)](#gamze-konuştuğunuz-bir-sinemasever)
+[![İçerik](https://img.shields.io/badge/%C4%B0%C3%87ER%C4%B0K-SIFIR%20BARINDIRMA-10b981?style=for-the-badge)](#yasal-bilgilendirme)
+
+<br>
 
 **[CineTV'yi indirin](https://github.com/AlptugDag/cinetv-launcher/releases/latest/download/CineTV.apk)** &nbsp;✦&nbsp; **[Kurulum rehberi](KURULUM.md)** &nbsp;✦&nbsp; **[Yapay zekâ ile kurulum](AGENTS.md)** &nbsp;✦&nbsp; **[Bu sürümde neler var](CHANGELOG.md)**
 
@@ -17,9 +23,11 @@
 
 <img src="docs/media/v20-home.jpg" alt="CineTV ana ekranı: 3D DVD rafı, cam dock, Gamze" width="100%">
 
-<sub>Gerçek bir Arçelik Android TV'den, v1.0.0.21 · 1920×1080</sub>
+<sub>Gerçek bir Arçelik Android TV'den · 1920×1080 · 3D DVD Rafı, Kyant0 Liquid Glass &amp; Gamze</sub>
 
 </div>
+
+<br>
 
 <div align="center">
 
@@ -30,9 +38,65 @@
 
 <br>
 
+<div align="center">
+  <a href="#fiziksel-koleksiyona-saygı-duruşu-3d-dvd-rafı">3D DVD Rafı</a> &nbsp;·&nbsp;
+  <a href="#tasarım-felsefesi-liquid-glass--remotion-hareket-motoru">Liquid Glass &amp; Three.js</a> &nbsp;·&nbsp;
+  <a href="#salonunuza-yakışan-atmosfer">7 Mimari Tema</a> &nbsp;·&nbsp;
+  <a href="#gamze-konuştuğunuz-bir-sinemasever">Gemini &amp; Gamze</a> &nbsp;·&nbsp;
+  <a href="#birleşik-arama-ana-ekran--nuvio-köprüsü">Birleşik Arama</a> &nbsp;·&nbsp;
+  <a href="#cinesub-ekranda-ne-var">CineSUB</a> &nbsp;·&nbsp;
+  <a href="#cineparty-tv-sahne-her-telefon-bir-oyuncu">CineParty</a> &nbsp;·&nbsp;
+  <a href="#telefonunuz-kumanda-klavye-oyun-kolu">Mobil Kumanda</a> &nbsp;·&nbsp;
+  <a href="#tv-sistem-beyni--donanım-entegrasyonu">TV Donanım Beyni</a> &nbsp;·&nbsp;
+  <a href="#dakikalar-içinde-kurulum">Kurulum</a>
+</div>
+
+---
+
+## Bir Bakışta Yeni Nesil CineTV Mimarisi
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<h3>◈ Kyant0 Liquid Glass &amp; Fotogerçekçi Optik</h3>
+Tüm cam yüzeyler, kenar kırılmaları ve optik prizma katmanları <b>AndroidLiquidGlass</b> mimarisiyle sıfırdan inşa edildi. Android 13+ cihazlarda donanım hızlandırmalı <b>AGSL SDF</b> kırılma shader'ları, Android 6–12 cihazlarda ise sıfır bellek tahsisli fotogerçekçi optik yedek motor çalışır.
+</td>
+<td width="50%" valign="top">
+<h3>✦ Three.js 3D Açılış &amp; 3D Koleksiyon Kutuları</h3>
+Uygulama soğuk başlangıçta fırçalanmış titanyum ve sıvı cam <b>Three.js 3D CineTV</b> logosu, hacimsel projektör ışık huzmeleri ve yay fiziğiyle açılır (açılış sonrası bellekte 0 MB iz bırakır). Mobil detay kartlarında filmler dokunmatik çevrilebilen <b>3D 4K UHD Blu-ray/DVD kutusu</b> olarak sergilenir.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<h3>⚡ Remotion Hareket Koreografisi</h3>
+Launcher genelindeki tüm giriş, çıkış, odaklanma ve sekme geçişleri <b>Remotion</b> hareket yasalarıyla (gerçek sönümlü harmonik yay fiziği, <code>easeOutExpo</code> eğrileri ve ritmik kademeli animasyonlar) akıcı biçimde koreografilendi.
+</td>
+<td width="50%" valign="top">
+<h3>◎ Birleşik Ana Ekran ↔ Nuvio Arama</h3>
+Ana sayfa arama çubuğu artık TMDB ve Gemini sonuçlarını <b>Nuvio / Stremio eklenti kataloglarıyla</b> paralel eşleştirir; bulunan içerikler doğrudan oynatılabilir Nuvio kimliğiyle açılır ve tek tıkla <b>Nuvio'da Ara ↗</b> köprüsü sunar.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<h3>⚙ Derin TV Sistem &amp; Donanım Beyni</h3>
+CineTV artık televizyonun kendi donanımıyla doğrudan konuşur: <b>HDMI-CEC</b> kontrolü, tek tuşla uyandırma, <b>AFR 24p</b> kare hızı eşleştirme, <b>ALLM</b> düşük gecikmeli oyun modu, <b>eARC / Surround</b> passthrough, canlı fiziksel HDMI/Tuner girişleri ve üretici ayarlarına tek tık erişim.
+</td>
+<td width="50%" valign="top">
+<h3>◈ 2 Panelli Ayarlar Stüdyosu &amp; 7 Mimari Tema</h3>
+Ayarlar menüsü Apple tvOS ve Projectivy ilkeleriyle sıfırdan <b>Sol Kategori Rayı + Sağ Liquid Glass Çalışma Alanı</b> olarak tasarlandı. Her biri özel ışık derecelendirmesine ve çift renk paletine sahip <b>7 sinema teması</b> kökten yenilendi.
+</td>
+</tr>
+</table>
+
+<br>
+
+---
+
 ## Fiziksel Koleksiyona Saygı Duruşu: 3D DVD Rafı
 
 Filmlerin soğuk küçük resimlere indirgendiği bu çağda CineTV'nin kalbinde gerçek zamanlı çizilen bir **DVD rafı** var. Odaktaki kutu kendi ekseninde yavaşça döner, selofan kılıfın üzerinden ışık geçer; açtığınızda sol kanatta filmin **kitapçığı**, sağ tepside **fragmanı** sizi karşılar.
+
+> **Akıllı Vitrin Hafızası (Tekrar Önleyici):** Vitrinde önerilen filmler 14 günlük / 360 filmlik dönen bir geçmiş defteriyle takip edilir; periyodik yenilemelerde aynı filmlerin sürekli tekrara düşmesi engellenir.
 
 <table>
 <tr>
@@ -47,19 +111,54 @@ Filmlerin soğuk küçük resimlere indirgendiği bu çağda CineTV'nin kalbinde
 
 <br>
 
+---
+
+## Tasarım Felsefesi: Liquid Glass & Remotion Hareket Motoru
+
+CineTV'nin görsel dili yalnızca estetik değil, düşük RAM'li Android TV donanımlarında dahi **60 FPS kararlılığı** koruyacak sıfır-tahsisli (zero-allocation) grafik mühendisliği üzerine kuruludur:
+
+- **Kyant0 AndroidLiquidGlass Optik Motoru:** Cam panellerde prizmatik kenar dağılımı (chromatic dispersion), üst kenar speküler vurgusu ve derinlik hissi; API 33+ cihazlarda yerel AGSL shader, API 23–32 eski nesil cihazlarda ise önceden hesaplanmış sıfır-GC optik çizim hattıyla çalışır.
+- **Three.js Sinematik Açılış Ekranı:** TV soğuk başlangıçta veya uyku dönüşünde 3D fırçalanmış titanyum + sıvı cam CineTV amblemi, yakut oynat prizması ve projektör ışık parçacıklarıyla sahne alır. Çevrimdışı TV'ler için dahili 2D-projeksiyon yedeği anında devreye girer; ana ekran açıldığında WebView bellekten tamamen serbest bırakılır.
+- **Remotion Hareket Fiziği (`MotionChoreographer`):** Yalın doğrusal solmalar (linear fade) kaldırıldı. Modal pencereler, ayar kategorileri ve kartlar; sönümlü harmonik yaylar (`SPRING_CINEMA`, `SPRING_SNAPPY`, `SPRING_HERO`), yükseliş + ölçek kombinasyonları ve ritmik kademeli girişlerle (stagger) hareket eder. Hareket azaltma ve düşük performans profiline otomatik uyum sağlar.
+
+<br>
+
+---
+
 ## Salonunuza Yakışan Atmosfer
 
 <img src="docs/media/v20-themes.jpg" alt="Temalar: CineTV, Kırmızı Halı, Film Dolabı, Sıvı Cam, Neon Gece, Sinema Salonu" width="100%">
 
-<sub>CineTV · Kırmızı Halı · Film Dolabı · Sıvı Cam · Neon Gece · Sinema Salonu (ve Metalik)</sub>
+<sub>CineTV · Kırmızı Halı · Film Dolabı · Sıvı Cam · Neon Gece · Sinema Salonu · Metalik</sub>
 
 Odaktaki afişin renkleri odanın ışığını boyar. Başlıklar her fotoğraflı arka planda okunur, hiçbir efekt saatin ya da odaktaki filmin üstüne binmez.
 
 Ekran boştayken salonunuz yaşayan bir sergiye dönüşür: **35 mm film şeridi** ekran koruyucusu ikonik kareleri ve replikleri akıtır.
 
+<details>
+<summary><b>7 Mimari Sinema Teması (Profesyonel Tasarım Stüdyosu Detayları)</b></summary>
+
+<br>
+
+| Tema | Mimari Kimlik & Materyal | Optik Palet |
+| :--- | :--- | :--- |
+| **Alptug Default (`cinetv`)** | Obsidyen sinema stüdyosu · İmza filigranı & yakut ışık | Buz Mavisi & Yakut |
+| **Liquid Glass (`glass`)** | Kyant0 prizmatik kristal · Optik kırılma & kutup ışığı kostikleri | Buzul Cam & İris |
+| **Metallic (`metal`)** | B&O / Leica esintili anodize titanyum monolit · Fırçalanmış şampanya metal | Titanyum & Şampanya |
+| **Cinema Hall (`cinema`)** | Tarihi sinema salonu · Kadife perdeler & pirinç sahne ışığı | Altın Pirinç & Bordo |
+| **Film Closet (`closet`)** | Özel arşiv odası · Ceviz ahşap raflar & sıcak galeri aydınlatması | Sıcak Kehribar & Ceviz |
+| **Neon Night (`neon`)** | Yağmurlu Tokyo-Noir · Islak cam yansımaları & sinematik neon ufuk | Elektrik Cyan & Magenta |
+| **Red Carpet (`redcarpet`)** | Gala prömiyer atmosferi · Kadife karanlık & altın spot ışıkları | Gala Kırmızısı & Altın |
+
+</details>
+
+<br>
+
 <p align="center"><img src="docs/media/screensaver-film-strip.gif" alt="35 mm film şeridi ekran koruyucusu" width="70%"></p>
 
 <br>
+
+---
 
 ## Gamze: Konuştuğunuz Bir Sinemasever
 
@@ -71,6 +170,7 @@ Kumandanın mikrofon tuşuna basın ve konuşun: *“90'larda yağmurlu gecelerd
 - **Kurallara uyar.** Verdiğiniz yaş, dönem, ülke ve tema listedeki her filmde geçerlidir; yıl aralığı kodla da denetlenir.
 - **Sahneyi sorabilirsiniz.** Film oynarken mikrofona *“bu sahnede ne var?”*, *“bu yemek ne?”*, *“bu şarkı ne?”* deyin: Gamze filme döner, CineSUB kareye bakar ve en ilginç bulguyu sesli söyler.
 - **Hemen cevap verir.** Hızlı model (Gemini Flash-Lite) ve cümle cümle konuşan saf nöral Türkçe ses (`canberkkkkkk/ema-lightning`); İngilizce adları İngilizce okunuşuyla söyler. Mobil kumandada gerçek zamanlı mimik yapan ve konuşmayla senkron dudak oynatan hologram avatarı eşlik eder. Yapay zekâ anahtarının günlük kotası dolduğunda beklemeden yapay zekâsız aramaya geçer.
+- **Tam Google Gemini Ekosistemi & 3 Katmanlı Nöral TTS:** Arama, küratörlük, sahne analizi ve sohbet tamamen güncel Google Gemini modellerine birleştirildi. Sesli yanıtlar 3 katmanlı akıllı bir motorla çalışır (**Gemini Native Neural TTS → EMA Lightning → Çevrimdışı TV Sistem Sesi**); konuşurken arka plan fragman sesini otomatik kısar (audio ducking) ve Ayarlar Stüdyosu'ndan `0.85x – 1.25x` arası konuşma hızı ayarı sunar.
 
 > [!NOTE]
 > **Yapay zekâ yanıt ve önerilerinin kalitesi, kullandığınız yapay zekâ hesabına göre değişebilir.** Ücretsiz anahtarlar ve hesaplar daha küçük modellere, daha düşük kotaya ve daha yavaş yanıtlara yönlendirilebilir; arama isabeti, vitrin önerileri ve sohbet bu yüzden ücretli bir hesaba göre daha zayıf olabilir. Kota dolduğunda CineTV yapay zekâsız aramaya geçer.
@@ -79,16 +179,32 @@ Kumandanın mikrofon tuşuna basın ve konuşun: *“90'larda yağmurlu gecelerd
 
 <br>
 
+---
+
+## Birleşik Arama: Ana Ekran ↔ Nuvio Köprüsü
+
+Ana sayfadaki arama çubuğu artık yalnızca bir katalog araması değil, **Nuvio içerik ekosistemine doğrudan bağlı birleşik bir arama motorudur**:
+
+- **Paralel Katalog Eşleştirme:** Bir film, dizi veya anime aradığınızda CineTV aynı anda TMDB, Gemini AI ve kurulu **Nuvio / Stremio eklenti kataloglarını** (Cinemeta, Anime Kitsu, küratörlü eklentiler ve `/sdcard/Download/` profilleri) paralel sorgular.
+- **Doğrudan Oynatma Kimliği:** Nuvio kataloglarında eşleşen içerikler kendi yerel Nuvio/IMDb/Kitsu kimlikleriyle zenginleştirilir; böylece afişe tıkladığınızda doğrudan doğru kaynağa açılır.
+- **Tek Tıkla Nuvio'da Ara ↗:** Arama sonuçlarının hemen yanında beliren hızlı geçiş düğmesiyle aynı sorguyu tek tuşla Nuvio'nun kendi arama ekranına aktarabilirsiniz.
+
+<br>
+
+---
+
 ## CineSUB: Ekranda Ne Var?
 
 <img src="docs/media/V20-cinesub-a.JPG" alt="CineSUB film sahnesi üzerinde" width="100%">
 <img src="docs/media/V20-cinesub-b.JPG" alt="CineSUB tv yayını üzerinde" width="100%">
 
-Nuvio'da, YouTube'da ya da harici oynatıcıda film dönerken **sarı tuşa** basın. CineSUB kareye bakar; bilinmeye değer **kişi, mekân, obje, yemek ve tabloların** etrafına halka çizer, notunu konunun yanına, altyazıya değmeden yerleştirir. Altyazıda geçen **isim, yer ve tarihi olayları** da yakalar. ◀ ▶ notlar arasında gezer, OK daha fazlasını anlatır; film hiç durmaz. 
+Nuvio'da, YouTube'da ya da harici oynatıcıda film dönerken **sarı tuşa** basın. CineSUB kareye bakar; bilinmeye değer **kişi, mekân, obje, yemek ve tabloların** etrafına halka çizer, notunu konunun yanına, altyazıya değmeden yerleştirir. Altyazıda geçen **isim, yer ve tarihi olayları** da yakalar. ◀ ▶ notlar arasında gezer, OK daha fazlasını anlatır; film hiç durmaz.
 
 Mikrofon tuşuna basarak sesli de sorabilirsiniz: *“Bu oyuncu kim?”*, *“Bu arabanın modeli ne?”*. Video anında durur, altın rengi ışıma dalgaları eşliğinde sahne Gemini Vision ile analiz edilir ve yanıt sesli olarak verildikten sonra film kaldığı yerden akmaya devam eder. **Eşlik modunda** izlerken ara sıra köşede kısa bir not belirir ve kendiliğinden kaybolur. Korumalı (DRM) içerikte görüntüyü göremediğini söyler, uydurmaz.
 
 <br>
+
+---
 
 ## Shazam: Salonda Çalan Müziği Yakalayın
 
@@ -96,13 +212,15 @@ Kumandanın **MAVİ** tuşuna bastığınızda (veya telefon kumandasından dinl
 
 <br>
 
+---
+
 ## CineParty: TV Sahne, Her Telefon Bir Oyuncu
 
 <img src="docs/media/v20-party.jpg" alt="CineQuiz, CineRoulette, CineSessiz" width="100%">
 
 Herkes TV'deki QR kodu okutur; TV ortak sahneyi, her telefon o oyuncunun kendi ekranını gösterir. Sesler ve titreşimler telefonlarda da çalar, Gamze sunuculuk yapar ve sözünü bitirmeden oyun ilerlemez.
 
-| | |
+| Oyun | Deneyim |
 | :--- | :--- |
 | **CineQuiz** | Süreyi siz seçin. TMDB'den gerçek sahneler, oyuncu portreleri ve kadrolar, üstüne Gamze'nin kendi soruları: *bu sahne hangi filmden, bu oyuncunun oynadığı bir film, bu filmde kim yok, yönetmeni kim, hangi yıl*. Öngörülü ses ön-yüklemesi (TTS prewarming) sayesinde sorular sıfır gecikmeyle anında seslendirilir. Herkes telefondan cevaplar, cevaplar TV'de birlikte açılır, doğru olan 10 puan. Kazanan bu gecenin filmini seçer. |
 | **CineRoulette** | Altı haznede altı film, tek kurşun. Tetik sırayla çekilir: boş çıkan film elenir, kurşun bu gecenin filmini seçer. Kendi filmin namluya gelince riske girer misin? Dinamik QR sahnesiyle katılımcılar oyuna her an dahil olabilir. Süre her turda kısalır, herkesin iki çevirme hakkı var. |
@@ -111,10 +229,14 @@ Herkes TV'deki QR kodu okutur; TV ortak sahneyi, her telefon o oyuncunun kendi e
 
 <br>
 
+---
+
 ## Telefonunuz: Kumanda, Klavye, Oyun Kolu
 
 QR kodu okutun; uygulama indirmeden, hesap açmadan telefonunuz CineTV'nin parçası olur. Ana ekrana eklenince tam ekran bir uygulama gibi açılır.
 
+- **Çoklu-TV Değiştirici & Anında Bağlantı Durumu:** Telefonunuz bir televizyona bağlıyken dahi üst bardaki TV değiştiriciyle aynı ağdaki başka bir CineTV'ye tek dokunuşla geçebilirsiniz. Gerçek zamanlı kalp atışı doğrulaması sayesinde bağlı cihazlarda takılı kalan *"Bağlanıyor"* sorunu tamamen giderildi.
+- **Etkileşimli Three.js 3D DVD Kutusu & Kusursuz Gezinme:** Film detay sayfasında filmin kapağını parmağınızla çevirebileceğiniz fotogerçekçi 3D 4K UHD koleksiyon kutusu yer alır; detay kartlarından geri adım atma akışı geçmiş yığınıyla (history stack) güvenceye alındı.
 - **Hava Faresi (AirMouse) & Doğrudan Tıklama:** Telefonunuzu havada hareket ettirerek TV imlecini yönetin. Sistem düzeyindeki erişilebilirlik köprüsü (`canPerformGestures`) sayesinde televizyonun **her yerinde** (Nuvio, YouTube, sistem menüleri, 3D DVD vitrini ve açılan disk menüleri) doğrudan dokunmatik tıklama hassasiyeti sunar.
 - **Medya ve Sanatçı Filmografisi:** Film kartlarında yönetmen ve oyuncu kadrosu fotoğraflarıyla listelenir, kişiye dokunulduğunda tüm filmografisi mobil ekranda açılır. Çalan şarkılar geçmişiyle saklanır.
 - **Tek Tıkla Ekran Görüntüsü:** Kumandanın mavi tuşuna basılı tutarak aldığınız ekran görüntüleri saniyeler içinde telefonunuza aktarılır ve galeriye kaydedilebilir.
@@ -122,6 +244,19 @@ QR kodu okutun; uygulama indirmeden, hesap açmadan telefonunuz CineTV'nin parç
 <p align="center"><img src="docs/media/phone-strip.jpg" alt="Telefon kumandası" width="88%"></p>
 
 <br>
+
+---
+
+## TV Sistem Beyni & Donanım Entegrasyonu
+
+CineTV, televizyonunuzun yalnızca üst katmanında duran bir arayüz değil; işletim sistemi ve donanım alt sistemleriyle derinlemesine bütünleşik bir kontrol merkezidir:
+
+- **Canlı Donanım Beyni (`TvSystemBrain`):** Ayarlar Stüdyosu'ndaki *TV Sistemi & Donanım* sekmesinde TV'nizin SoC işlemcisi, panel çözünürlüğü, yenileme hızı (Hz), HDR10/HDR10+/Dolby Vision/HLG yetenekleri, boş RAM/depolama ve aktif ses çıkışı (eARC / ARC / Optik / Bluetooth / TV Hoparlörü) canlı olarak izlenir.
+- **HDMI-CEC, AFR 24p, ALLM & eARC Passthrough:** Tek tuşla HDMI-CEC senkronizasyonu, otomatik uyandırma, One-Touch-Play sinyali, **Kare Hızı Eşleştirme (24p Sinema)**, **ALLM Düşük Gecikmeli Oyun Modu** ve **Dolby/DTS Surround Passthrough** doğrudan CineTV içinden yönetilir.
+- **Canlı Fiziksel Girişler & Üretici Ayarları:** `TvInputManager` üzerinden bağlı HDMI ve Tuner girişleri anlık durumlarıyla listelenir ve tek tıkla geçiş yapılır; Görüntü, Ses, Bluetooth, Ağ ve Depolama gibi yerel TV ayarlarına doğrudan derin bağlantılar sunulur.
+- **Geniş Eski Nesil Uyumluluk (Android 6.0+ / API 23–36):** Eski Android TV sürümlerinde çökmeye yol açabilecek modern dosya/grafik çağrıları temizlendi; düşük bellekli cihazlarda sıfır-tahsisli çizim yolları ve akıllı bellek koruması otomatik devreye girer.
+
+---
 
 ## Donanımınızı Tanır, Ona Göre Davranır
 
@@ -138,6 +273,8 @@ QR kodu okutun; uygulama indirmeden, hesap açmadan telefonunuz CineTV'nin parç
 
 <br>
 
+---
+
 ## Dakikalar İçinde Kurulum
 
 | Yol | Nasıl |
@@ -151,11 +288,15 @@ Gemini ve TMDB anahtarları **ücretsizdir** (kredi kartı gerekmez); sihirbaz Q
 
 <br>
 
+---
+
 ## Televizyonunuzdan Gelen Geri Bildirimle Gelişir
 
 TV Denetçisi'ndeki **Rapor gönder** QR'ı, telefonunuzda hazır bir GitHub kaydı açar. Cihazınız [uyumluluk listesine](docs/COMPATIBLE_DEVICES.md) işlenir; bir sorun bildirdiyseniz otomatik bir inceleme başlar ve düzeltme bir pull request olarak gelir. Hiçbir şey kendiliğinden birleştirilmez.
 
 <br>
+
+---
 
 ## Yasal Bilgilendirme
 
@@ -165,10 +306,15 @@ TV Denetçisi'ndeki **Rapor gönder** QR'ı, telefonunuzda hazır bir GitHub kay
 <details>
 <summary><b>English</b></summary>
 
+<br>
+
 CineTV is not a streaming service, media host or piracy provider. It is an open-source Android TV launcher and interface: it hosts, stores and transmits no media. Playback is handed over through standard Android intents to independent apps the viewer installed (Nuvio, YouTube, VLC…), which are responsible for themselves and what they access. Posters, synopses and casts come from TMDB's public API for cataloguing only.
+
 </details>
 
 <br>
+
+---
 
 ## Yaratıcı Hakkında: Alptuğ Dağ
 
@@ -178,10 +324,14 @@ CineTV is not a streaming service, media host or piracy provider. It is an open-
 
 **Alptuğ Dağ** · Yönetmen, senarist, kurgucu, seslendirme sanatçısı ve yaratıcı teknoloji geliştiricisi. Film, reklam, kurgu, seslendirme ve yaratıcı teknoloji iş birlikleri için:
 
+<br>
+
 [![Instagram](https://img.shields.io/badge/INSTAGRAM-%40alptugdag-E4405F?style=for-the-badge&logo=instagram&logoColor=white)](https://instagram.com/alptugdag) &nbsp;
 [![LinkedIn](https://img.shields.io/badge/LINKEDIN-ALPTUG%20DAG-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white)](https://www.linkedin.com/in/AlptugDag/)
 
 [YouTube](https://youtube.com/@AlptugDag) · [TMDB](https://www.themoviedb.org/person/6564105) · [IMDb](https://www.imdb.com/name/nm14913967) · [GitHub](https://github.com/AlptugDag)
+
+<br>
 
 [PolyForm Strict License 1.0.0](LICENSE)
 

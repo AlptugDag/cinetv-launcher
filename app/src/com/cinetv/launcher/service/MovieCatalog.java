@@ -71,6 +71,10 @@ public final class MovieCatalog {
         /** "IMDb 8.3 · RT 91%" with an MDBList key; empty otherwise. */
         public String ratings = "";
         public double rating;
+        /** Exact Nuvio/Stremio catalog item id (e.g. tt..., kitsu:..., anthology:...) when linked via NuvioSearchBridge. */
+        public String nuvioId = "";
+        /** Nuvio addon catalog label(s) that matched this item (e.g. "Nuvio · Anthology"). */
+        public String nuvioSource = "";
 
         public String formattedRuntime() {
             if (runtimeMinutes <= 0) return "";
@@ -99,7 +103,8 @@ public final class MovieCatalog {
             try {
                 o.put("title", title).put("original", originalTitle).put("year", year).put("imdb", imdbId).put("tmdb", tmdbId)
                         .put("type", type).put("poster", posterUrl).put("backdrop", backdropUrl)
-                        .put("overview", overview).put("rating", rating).put("runtime", runtimeMinutes).put("tagline", tagline);
+                        .put("overview", overview).put("rating", rating).put("runtime", runtimeMinutes).put("tagline", tagline)
+                        .put("nuvioId", nuvioId).put("nuvioSource", nuvioSource);
             } catch (Throwable ignored) {
             }
             return o;
@@ -162,58 +167,61 @@ public final class MovieCatalog {
         return category(ctx, category, max, 0);
     }
 
-    /** {@code spin} moves on to another page of the category, so a refresh brings other films. */
+    /** {@code spin} moves on to another page of the category, so a refresh brings completely fresh films. */
     public static List<Movie> category(Context ctx, Category category, int max, int spin) {
         java.util.Calendar cal = java.util.Calendar.getInstance();
         int slot = (cal.get(java.util.Calendar.DAY_OF_YEAR) * 24 + cal.get(java.util.Calendar.HOUR_OF_DAY));
         if (hasTmdb(ctx)) {
             try {
-                int page = ((slot + spin * 2) % 5) + 1;
+                // Prime-stride page selection across up to 35 pages so periodic rotations never loop the same 5 pages
+                int page = ((slot * 3 + spin * 7) % 35) + 1;
                 String base = category.tmdbPath;
                 if (!base.endsWith("&") && !base.endsWith("?")) base += "&";
                 JSONObject res = tmdb(ctx, base + "page=" + page + "&language=" + language());
-                int totalPages = Math.max(1, res.optInt("total_pages", 1));
+                int totalPages = Math.max(1, Math.min(40, res.optInt("total_pages", 1)));
                 if (page > totalPages) {
-                    page = ((slot + spin) % totalPages) + 1;
+                    page = ((slot * 3 + spin * 5) % totalPages) + 1;
                     res = tmdb(ctx, base + "page=" + page + "&language=" + language());
                 }
-                List<Movie> list = parseTmdbResults(res, "movie", Math.max(max, 20));
-                if (list.size() < Math.min(6, max) && page > 1) {
-                    List<Movie> p1 = parseTmdbResults(tmdb(ctx, base + "page=1&language=" + language()), "movie", 20);
-                    for (Movie m : p1) {
-                        boolean exists = false;
-                        for (Movie ex : list) {
-                            if (ex.tmdbId == m.tmdbId && ex.tmdbId > 0) { exists = true; break; }
-                        }
-                        if (!exists) list.add(m);
+                List<Movie> poolList = new ArrayList<>(parseTmdbResults(res, "movie", Math.max(max + 10, 24)));
+                // Fetch a second distant page when available so ShowcaseHistory filtering always has deep fresh supply
+                if (totalPages > 1) {
+                    int page2 = ((page + Math.max(1, totalPages / 3)) % totalPages) + 1;
+                    if (page2 != page) {
+                        try {
+                            List<Movie> p2 = parseTmdbResults(tmdb(ctx, base + "page=" + page2 + "&language=" + language()), "movie", 20);
+                            poolList.addAll(p2);
+                        } catch (Throwable ignored) {}
                     }
                 }
-                if (!list.isEmpty()) {
-                    if (spin > 0 && list.size() > 4) {
-                        Collections.rotate(list, -((spin * 4) % list.size()));
+                if (!poolList.isEmpty()) {
+                    if (spin > 0 && poolList.size() > 4) {
+                        Collections.rotate(poolList, -((spin * 5) % poolList.size()));
                     }
-                    if (list.size() > max) list = new ArrayList<>(list.subList(0, max));
-                    fillImdbIds(ctx, list);
-                    return list;
+                    List<Movie> fresh = ShowcaseHistory.filterFresh(ctx, poolList, max);
+                    fillImdbIds(ctx, fresh);
+                    return fresh;
                 }
             } catch (Throwable t) {
                 Log.w(TAG, "TMDB category failed: " + t.getMessage());
             }
         }
         if (category.cinemetaUrl != null && category.cinemetaUrl.startsWith("curated:")) {
-            return curatedRegionalCategory(category.cinemetaUrl.substring("curated:".length()), max, slot + spin);
+            List<Movie> reg = curatedRegionalCategory(category.cinemetaUrl.substring("curated:".length()), max + 8, slot + spin);
+            return ShowcaseHistory.filterFresh(ctx, reg, max);
         }
         String url = category.cinemetaUrl;
-        int skip = ((slot + spin * 3) % 4) * 15;
+        int skip = ((slot * 2 + spin * 3) % 12) * 15;
         if (skip > 0 && url != null && url.endsWith(".json")) {
             url = url.substring(0, url.length() - 5) + "/skip=" + skip + ".json";
         }
-        List<Movie> cm = cinemetaList(url, "movie", max);
-        if (cm.isEmpty() && skip > 0) {
-            cm = cinemetaList(category.cinemetaUrl, "movie", max);
+        List<Movie> cm = cinemetaList(url, "movie", max + 10);
+        if (cm.size() < max && skip > 0) {
+            List<Movie> fallback = cinemetaList(category.cinemetaUrl, "movie", max + 10);
+            cm.addAll(fallback);
             if (cm.size() > 4 && spin > 0) Collections.rotate(cm, -((spin * 3) % cm.size()));
         }
-        return cm;
+        return ShowcaseHistory.filterFresh(ctx, cm, max);
     }
 
     private static List<Movie> curatedRegionalCategory(String key, int max, int rotationSeed) {
@@ -422,24 +430,34 @@ public final class MovieCatalog {
         String cleaned = cleanSearchQuery(query);
         String searchStr = cleaned.isEmpty() ? query.trim() : cleaned;
         String q = enc(searchStr);
+        List<Movie> tmdbList = Collections.emptyList();
         if (hasTmdb(ctx)) {
             try {
                 JSONObject root = tmdb(ctx, "search/multi?include_adult=false&language=" + language() + "&query=" + q + "&page=" + Math.max(1, page));
-                List<Movie> list = parseTmdbResults(root, null, max);
-                if (!list.isEmpty()) return list;
-                if (!searchStr.equals(query.trim())) {
+                tmdbList = parseTmdbResults(root, null, max);
+                if (tmdbList.isEmpty() && !searchStr.equals(query.trim())) {
                     JSONObject origRoot = tmdb(ctx, "search/multi?include_adult=false&language=" + language() + "&query=" + enc(query.trim()) + "&page=" + Math.max(1, page));
-                    List<Movie> origList = parseTmdbResults(origRoot, null, max);
-                    if (!origList.isEmpty()) return origList;
+                    tmdbList = parseTmdbResults(origRoot, null, max);
                 }
             } catch (Throwable t) {
                 Log.w(TAG, "TMDB search failed: " + t.getMessage());
             }
         }
+        if (page <= 1) {
+            // Unify Home/TMDB search results with Nuvio's live Stremio-protocol addon catalogs
+            List<Movie> nuvioHits = NuvioSearchBridge.searchNuvio(ctx, query, max);
+            if (!tmdbList.isEmpty() || !nuvioHits.isEmpty()) {
+                return NuvioSearchBridge.merge(tmdbList, nuvioHits, max);
+            }
+        } else if (!tmdbList.isEmpty()) {
+            return tmdbList;
+        }
         List<Movie> out = cinemetaList(CINEMETA + "movie/top/search=" + q + ".json", "movie", max);
         out.addAll(cinemetaList(CINEMETA + "series/top/search=" + q + ".json", "series", Math.max(0, max - out.size())));
         return out;
     }
+
+    private interface CandidateAdder { void add(List<Movie> list, int baseBonus); }
 
     public static List<Movie> similar(Context ctx, int tmdbId, String type, String title, int max) {
         int want = Math.max(max, 28);
@@ -487,7 +505,7 @@ public final class MovieCatalog {
                     final int fPrimaryGenre = primaryGenre;
                     final int fId = id;
 
-                    java.util.function.BiConsumer<List<Movie>, Integer> addCandidates = (list, baseBonus) -> {
+                    CandidateAdder addCandidates = (list, baseBonus) -> {
                         if (list == null) return;
                         int rank = 0;
                         for (Movie m : list) {
@@ -524,21 +542,21 @@ public final class MovieCatalog {
 
                     // 1. Curated TMDB Recommendations (Pages 1 & 2: viewer-behavior collaborative filtering)
                     JSONObject rec1 = detail.optJSONObject("recommendations");
-                    if (rec1 != null) addCandidates.accept(parseTmdbResults(rec1, "tv".equals(kind) ? "series" : "movie", 24), 50);
+                    if (rec1 != null) addCandidates.add(parseTmdbResults(rec1, "tv".equals(kind) ? "series" : "movie", 24), 50);
                     if (candidateMap.size() < want) {
                         try {
                             JSONObject rec2 = tmdb(ctx, kind + "/" + id + "/recommendations?language=" + language() + "&page=2");
-                            addCandidates.accept(parseTmdbResults(rec2, "tv".equals(kind) ? "series" : "movie", 24), 42);
+                            addCandidates.add(parseTmdbResults(rec2, "tv".equals(kind) ? "series" : "movie", 24), 42);
                         } catch (Throwable ignored) {}
                     }
 
                     // 2. TMDB Similar (Pages 1 & 2: thematic and metadata similarity)
                     JSONObject sim1 = detail.optJSONObject("similar");
-                    if (sim1 != null) addCandidates.accept(parseTmdbResults(sim1, "tv".equals(kind) ? "series" : "movie", 24), 30);
+                    if (sim1 != null) addCandidates.add(parseTmdbResults(sim1, "tv".equals(kind) ? "series" : "movie", 24), 30);
                     if (candidateMap.size() < want) {
                         try {
                             JSONObject sim2 = tmdb(ctx, kind + "/" + id + "/similar?language=" + language() + "&page=2");
-                            addCandidates.accept(parseTmdbResults(sim2, "tv".equals(kind) ? "series" : "movie", 24), 24);
+                            addCandidates.add(parseTmdbResults(sim2, "tv".equals(kind) ? "series" : "movie", 24), 24);
                         } catch (Throwable ignored) {}
                     }
 

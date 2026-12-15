@@ -126,8 +126,11 @@ public final class CineSubOverlay {
         });
     }
 
+    /** API 23-safe callback (avoids java.util.function.Consumer which requires API 24+). */
+    public interface StringCallback { void onResult(String value); }
+
     /** A question typed on the phone, answered on the TV. */
-    public static void searchTriviaAndDiscovery(Context ctx, final String query, final java.util.function.Consumer<String> done) {
+    public static void searchTriviaAndDiscovery(Context ctx, final String query, final StringCallback done) {
         if (TvKeyInterceptorService.isLiveTvOrTunerActive(ctx)) return;
         main.post(() -> {
             if (TvKeyInterceptorService.isLiveTvOrTunerActive(ctx)) return;
@@ -140,7 +143,7 @@ public final class CineSubOverlay {
             new Thread(() -> {
                 final String a = SceneInspector.answer(app, query);
                 main.post(() -> {
-                    if (done != null) done.accept(a);
+                    if (done != null) done.onResult(a);
                     if (active != o) return;
                     SceneInspector.Scene s = new SceneInspector.Scene();
                     Poi p = new Poi();

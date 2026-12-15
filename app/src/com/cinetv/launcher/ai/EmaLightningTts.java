@@ -2,10 +2,16 @@ package com.cinetv.launcher.ai;
 
 import android.content.Context;
 import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
 import android.media.MediaPlayer;
+import android.media.PlaybackParams;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 import android.util.Log;
 
 import com.cinetv.launcher.service.Prefs;
@@ -63,10 +69,10 @@ public final class EmaLightningTts {
     private static volatile long cpuFailedAt = -SKIP_FAILED_MS, gpuFailedAt = -SKIP_FAILED_MS;
 
     private static final int SAMPLE_RATE = 24000;
-    private static final int MAX_CACHE_FILES = 96;
+    private static final int MAX_CACHE_FILES = 128;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
-    /** Synthesis orchestration runs here; sentence WAVs are fetched in parallel on SYNTH. */
+    /** Synthesis orchestration runs here; sentence WAVs are fetched in parallel on bounded SYNTH pool. */
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "cinetv-gamze-voice");
         t.setPriority(Thread.NORM_PRIORITY - 1);
@@ -77,9 +83,46 @@ public final class EmaLightningTts {
     private static MediaPlayer activePlayer;
     private static volatile boolean speaking;
 
+    // AudioFocus transient ducking (API 23-25 & API 26+) so trailers/background video lower cleanly while Gamze speaks
+    private static final Object FOCUS_LOCK = new Object();
+    private static AudioManager focusAudioManager;
+    private static Object focusRequestObj; // android.media.AudioFocusRequest on API 26+
+    private static final AudioManager.OnAudioFocusChangeListener FOCUS_LISTENER = change -> {
+        if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+            stop();
+        }
+    };
+
+    // Offline safety net: Android native TextToSpeech (used only if Gemini Native TTS & EMA remote spaces fail/offline)
+    private static final Object NATIVE_LOCK = new Object();
+    private static volatile TextToSpeech nativeTts;
+    private static volatile boolean nativeReady;
+    private static volatile CountDownLatch nativeInitLatch;
+
     /** What Gamze says while she thinks; synthesised once and kept. */
     public static final String[] FILLERS_TR = {"Hemen bakıyorum.", "Bir saniye.", "Hmm, güzel soru.", "Tamam, açıyorum.",
             "Şuna bir bakayım.", "Anladım.", "Harika seçim."};
+
+    /** Returns configured speech speed (0.85x .. 1.30x, default 1.0x). */
+    public static float speechSpeed(Context ctx) {
+        if (ctx == null) return 1.0f;
+        float v = Prefs.get(ctx).getFloat("tts_speed", 1.0f);
+        return Math.max(0.85f, Math.min(1.30f, v));
+    }
+
+    /** Returns preferred Gemini prebuilt voice name (default "Aoede"). */
+    public static String geminiVoice(Context ctx) {
+        if (ctx == null) return "Aoede";
+        String v = Prefs.get(ctx).getString("tts_gemini_voice", "Aoede");
+        return (v == null || v.trim().isEmpty()) ? "Aoede" : v.trim();
+    }
+
+    /** Returns voice engine mode: "auto" (Gemini Native -> EMA -> System), "gemini", "ema", or "system". */
+    public static String engineMode(Context ctx) {
+        if (ctx == null) return "auto";
+        String m = Prefs.get(ctx).getString("tts_engine", "auto");
+        return (m == null || m.trim().isEmpty()) ? "auto" : m.trim();
+    }
 
     private EmaLightningTts() {}
 
@@ -145,8 +188,8 @@ public final class EmaLightningTts {
         start(ctx.getApplicationContext(), rawText.toString(), onDone);
     }
 
-    private static final ExecutorService SYNTH = Executors.newCachedThreadPool(r -> {
-        Thread t = new Thread(r, "ema-synth");
+    private static final ExecutorService SYNTH = Executors.newFixedThreadPool(3, r -> {
+        Thread t = new Thread(r, "cinetv-tts-synth");
         t.setDaemon(true);
         return t;
     });
@@ -199,26 +242,38 @@ public final class EmaLightningTts {
             return;
         }
         speaking = true;
+        requestTransientDucking(app);
         WORKER.execute(() -> {
             try {
+                boolean forceSystem = "system".equalsIgnoreCase(engineMode(app));
                 List<String> parts = sentences(clean);
+                if (forceSystem) {
+                    speakWithNativeFallback(app, clean, gen);
+                    return;
+                }
                 List<Future<File>> futures = new ArrayList<>(parts.size());
                 for (final String part : parts) {
                     futures.add(SYNTH.submit(() -> getOrSynthesizeWav(app, part, gen)));
                 }
                 CountDownLatch previous = null;
+                boolean playedAny = false;
                 for (int i = 0; i < futures.size(); i++) {
                     if (gen != GENERATION.get()) return;
                     File wav = null;
                     try {
-                        wav = futures.get(i).get(18, TimeUnit.SECONDS);
+                        wav = futures.get(i).get(16, TimeUnit.SECONDS);
                     } catch (Throwable ignored) {
                     }
                     if (gen != GENERATION.get()) return;
                     if (previous != null) previous.await(30, TimeUnit.SECONDS);
                     if (gen != GENERATION.get()) return;
-                    if (wav != null) {
+                    if (wav != null && wav.exists() && wav.length() > 512) {
+                        playedAny = true;
                         previous = playWavFile(app, wav, gen);
+                    } else if (!playedAny && i == 0) {
+                        // Seamless offline/error safety fallback: never leave the viewer in silence
+                        speakWithNativeFallback(app, clean, gen);
+                        return;
                     }
                 }
                 if (previous != null) previous.await(30, TimeUnit.SECONDS);
@@ -227,6 +282,7 @@ public final class EmaLightningTts {
             } finally {
                 if (gen == GENERATION.get()) {
                     speaking = false;
+                    abandonTransientDucking();
                     if (onDone != null) MAIN.post(onDone);
                 }
             }
@@ -256,6 +312,7 @@ public final class EmaLightningTts {
         GENERATION.incrementAndGet();
         speaking = false;
         stopActivePlayback();
+        abandonTransientDucking();
     }
 
     private static void stopActivePlayback() {
@@ -268,6 +325,53 @@ public final class EmaLightningTts {
                     activePlayer.release();
                 } catch (Throwable ignored) {}
                 activePlayer = null;
+            }
+        }
+        synchronized (NATIVE_LOCK) {
+            if (nativeTts != null) {
+                try { nativeTts.stop(); } catch (Throwable ignored) {}
+            }
+        }
+    }
+
+    private static void requestTransientDucking(Context ctx) {
+        synchronized (FOCUS_LOCK) {
+            try {
+                AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+                if (am == null) return;
+                focusAudioManager = am;
+                if (Build.VERSION.SDK_INT >= 26) {
+                    AudioAttributes attrs = new AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build();
+                    AudioFocusRequest req = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                            .setAudioAttributes(attrs)
+                            .setOnAudioFocusChangeListener(FOCUS_LISTENER)
+                            .build();
+                    focusRequestObj = req;
+                    am.requestAudioFocus(req);
+                } else {
+                    //noinspection deprecation
+                    am.requestAudioFocus(FOCUS_LISTENER, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK);
+                }
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    private static void abandonTransientDucking() {
+        synchronized (FOCUS_LOCK) {
+            try {
+                if (focusAudioManager == null) return;
+                if (Build.VERSION.SDK_INT >= 26 && focusRequestObj instanceof AudioFocusRequest) {
+                    focusAudioManager.abandonAudioFocusRequest((AudioFocusRequest) focusRequestObj);
+                } else {
+                    //noinspection deprecation
+                    focusAudioManager.abandonAudioFocus(FOCUS_LISTENER);
+                }
+            } catch (Throwable ignored) {
+            } finally {
+                focusRequestObj = null;
             }
         }
     }
@@ -329,7 +433,7 @@ public final class EmaLightningTts {
                 .replaceAll("(?i)\\bOLED(?='|\\b)", "Oled")
                 .replaceAll("(?i)\\bQLED(?='|\\b)", "Kyuled")
                 .replaceAll("(?i)\\bLED(?='|\\b)", "Led")
-                .replaceAll("(?i)\\bHDMI(?='|\\b)", "Eyç Di Ar".equals("") ? "" : "Eyç Di Em Ay")
+                .replaceAll("(?i)\\bHDMI(?='|\\b)", "Eyç Di Em Ay")
                 .replaceAll("(?i)\\bUSB(?='|\\b)", "Yu Es Bi")
                 .replaceAll("(?i)\\bDNS(?='|\\b)", "Di En Es")
                 .replaceAll("(?i)\\bzRAM(?='|\\b)", "Zet Ram")
@@ -616,35 +720,57 @@ public final class EmaLightningTts {
         File dir = new File(ctx.getCacheDir(), "ema_tts");
         if (!dir.exists()) //noinspection ResultOfMethodCallIgnored
             dir.mkdirs();
-        File cached = new File(dir, sha256(text) + ".wav");
+        String mode = engineMode(ctx);
+        String voice = geminiVoice(ctx);
+        boolean tryGemini = LlmClient.isConfigured(ctx) && ("auto".equalsIgnoreCase(mode) || "gemini".equalsIgnoreCase(mode));
+        String cacheKey = (tryGemini ? "gem_" + voice + "_" : "ema_") + text;
+        File cached = new File(dir, sha256(cacheKey) + ".wav");
         if (cached.exists() && cached.length() > 512) {
             //noinspection ResultOfMethodCallIgnored
             cached.setLastModified(System.currentTimeMillis());
             return cached;
         }
         if (gen != GENERATION.get() || !online(ctx)) return null;
-        long now = SystemClock.elapsedRealtime();
-        String wavUrl = null;
-        if (now - cpuFailedAt > SKIP_FAILED_MS) {
-            wavUrl = callGradioSpace(CPU_SPACE, payload(text, true), gen);
-            if (wavUrl == null && gen == GENERATION.get()) cpuFailedAt = now;
+
+        byte[] wavBytes = null;
+        // Tier 1: Google Gemini Native Neural TTS (zero cold-start, broadcast-grade Turkish/English prosody)
+        if (tryGemini) {
+            wavBytes = LlmClient.synthesizeGeminiTts(ctx, text, voice, false);
         }
-        if (wavUrl == null && gen == GENERATION.get() && now - gpuFailedAt > SKIP_FAILED_MS) {
-            wavUrl = callGradioSpace(GPU_SPACE, payload(text, false), gen);
-            if (wavUrl == null && gen == GENERATION.get()) gpuFailedAt = now;
+
+        // Tier 2: EMA Lightning Neural TTS (free zero-key Hugging Face flow-matching neural speech)
+        if ((wavBytes == null || wavBytes.length <= 512) && gen == GENERATION.get() && !"gemini".equalsIgnoreCase(mode)) {
+            File emaCached = new File(dir, sha256("ema_" + text) + ".wav");
+            if (emaCached.exists() && emaCached.length() > 512) {
+                //noinspection ResultOfMethodCallIgnored
+                emaCached.setLastModified(System.currentTimeMillis());
+                return emaCached;
+            }
+            long now = SystemClock.elapsedRealtime();
+            String wavUrl = null;
+            if (now - cpuFailedAt > SKIP_FAILED_MS) {
+                wavUrl = callGradioSpace(CPU_SPACE, payload(text, true), gen);
+                if (wavUrl == null && gen == GENERATION.get()) cpuFailedAt = now;
+            }
+            if (wavUrl == null && gen == GENERATION.get() && now - gpuFailedAt > SKIP_FAILED_MS) {
+                wavUrl = callGradioSpace(GPU_SPACE, payload(text, false), gen);
+                if (wavUrl == null && gen == GENERATION.get()) gpuFailedAt = now;
+            }
+            if (wavUrl == null && gen == GENERATION.get()) {
+                wavUrl = callGradioSpace(CPU_SPACE, payload(text, true), gen);
+                if (wavUrl != null) cpuFailedAt = -SKIP_FAILED_MS;
+            }
+            if (wavUrl == null && gen == GENERATION.get()) {
+                wavUrl = callGradioSpace(GPU_SPACE, payload(text, false), gen);
+                if (wavUrl != null) gpuFailedAt = -SKIP_FAILED_MS;
+            }
+            if (wavUrl != null && gen == GENERATION.get()) {
+                wavBytes = downloadBytes(wavUrl, 12_000);
+                cached = emaCached;
+            }
         }
-        // Direct retry if both spaces were cold or skipped
-        if (wavUrl == null && gen == GENERATION.get()) {
-            wavUrl = callGradioSpace(CPU_SPACE, payload(text, true), gen);
-            if (wavUrl != null) cpuFailedAt = -SKIP_FAILED_MS;
-        }
-        if (wavUrl == null && gen == GENERATION.get()) {
-            wavUrl = callGradioSpace(GPU_SPACE, payload(text, false), gen);
-            if (wavUrl != null) gpuFailedAt = -SKIP_FAILED_MS;
-        }
-        if (wavUrl == null || gen != GENERATION.get()) return null;
-        byte[] wavBytes = downloadBytes(wavUrl, 12_000);
-        if (wavBytes == null || wavBytes.length <= 512) return null;
+
+        if (wavBytes == null || wavBytes.length <= 512 || gen != GENERATION.get()) return null;
         File tmp = new File(dir, cached.getName() + ".tmp");
         try (FileOutputStream fos = new FileOutputStream(tmp)) {
             fos.write(wavBytes);
@@ -819,6 +945,14 @@ public final class EmaLightningTts {
                     }
                 }
                 mp.setVolume(leftVol, rightVol);
+                float rate = speechSpeed(ctx);
+                if (Math.abs(rate - 1.0f) > 0.02f) {
+                    try {
+                        PlaybackParams pp = mp.getPlaybackParams();
+                        pp.setSpeed(rate);
+                        mp.setPlaybackParams(pp);
+                    } catch (Throwable ignored) {}
+                }
                 activePlayer = mp;
                 mp.start();
             } catch (Throwable t) {
@@ -829,8 +963,52 @@ public final class EmaLightningTts {
         return done;
     }
 
+    /** Offline safety fallback via Android native TextToSpeech when remote neural synthesis is unreachable. */
+    private static void speakWithNativeFallback(Context ctx, String text, int gen) {
+        if (gen != GENERATION.get() || text == null || text.isEmpty()) return;
+        try {
+            ensureNativeTts(ctx);
+            if (nativeInitLatch != null) {
+                nativeInitLatch.await(3, TimeUnit.SECONDS);
+            }
+            TextToSpeech tts = nativeTts;
+            if (!nativeReady || tts == null || gen != GENERATION.get()) return;
+            Locale loc = "tr".equals(Locale.getDefault().getLanguage()) ? new Locale("tr", "TR") : Locale.US;
+            try { tts.setLanguage(loc); } catch (Throwable ignored) {}
+            try { tts.setSpeechRate(speechSpeed(ctx)); } catch (Throwable ignored) {}
+            final String uid = "cinetv-" + gen;
+            final CountDownLatch done = new CountDownLatch(1);
+            tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                @Override public void onStart(String utteranceId) {}
+                @Override public void onDone(String utteranceId) { if (uid.equals(utteranceId)) done.countDown(); }
+                @Override public void onError(String utteranceId) { if (uid.equals(utteranceId)) done.countDown(); }
+            });
+            tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, uid);
+            done.await(25, TimeUnit.SECONDS);
+        } catch (Throwable t) {
+            Log.d(TAG, "Native TTS fallback skipped: " + t.getMessage());
+        }
+    }
+
+    private static void ensureNativeTts(Context ctx) {
+        synchronized (NATIVE_LOCK) {
+            if (nativeTts != null) return;
+            nativeInitLatch = new CountDownLatch(1);
+            final Context app = ctx.getApplicationContext();
+            try {
+                nativeTts = new TextToSpeech(app, status -> {
+                    nativeReady = (status == TextToSpeech.SUCCESS);
+                    if (nativeInitLatch != null) nativeInitLatch.countDown();
+                });
+            } catch (Throwable t) {
+                nativeReady = false;
+                if (nativeInitLatch != null) nativeInitLatch.countDown();
+            }
+        }
+    }
+
     public static void prewarmNativeFallback(final Context ctx) {
-        // Native Android TextToSpeech fallback is disabled; all speech runs directly through EMA.
+        if (ctx != null) ensureNativeTts(ctx);
         prewarmFillers(ctx);
     }
 

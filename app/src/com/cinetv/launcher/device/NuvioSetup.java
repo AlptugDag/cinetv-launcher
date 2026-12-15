@@ -102,7 +102,7 @@ public final class NuvioSetup {
             boolean needsPrefUpdate = !prefFile.exists();
             if (prefFile.exists()) {
                 try {
-                    String existing = new String(java.nio.file.Files.readAllBytes(prefFile.toPath()), java.nio.charset.StandardCharsets.UTF_8);
+                    String existing = new String(readFileBytes(prefFile), java.nio.charset.StandardCharsets.UTF_8);
                     if (!existing.contains("scraper_cache")
                             || !existing.contains("low_ram_scraper_v2")
                             || !existing.contains("scraper_freeze_guard_v3")) {
@@ -116,7 +116,7 @@ public final class NuvioSetup {
             }
             if (prefFile.exists()) {
                 try {
-                    byte[] prefBytes = java.nio.file.Files.readAllBytes(prefFile.toPath());
+                    byte[] prefBytes = readFileBytes(prefFile);
                     java.util.List<String> pkgs = AppLauncher.installedNuvioPackages(app);
                     if (pkgs.isEmpty()) pkgs = java.util.Arrays.asList("com.nuvio.tv", "com.nuvio.app");
                     for (String pkg : pkgs) {
@@ -132,6 +132,16 @@ public final class NuvioSetup {
             }
         } catch (Throwable t) {
             Log.w(TAG, "deployConfigs failed: " + t);
+        }
+    }
+
+    private static byte[] readFileBytes(File file) throws java.io.IOException {
+        try (java.io.FileInputStream in = new java.io.FileInputStream(file)) {
+            java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = in.read(buf)) != -1) baos.write(buf, 0, n);
+            return baos.toByteArray();
         }
     }
 

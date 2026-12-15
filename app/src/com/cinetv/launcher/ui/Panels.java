@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.media.MediaCodecInfo;
 import android.media.MediaCodecList;
 import android.os.Build;
@@ -38,6 +39,7 @@ import com.cinetv.launcher.HomeGuard;
 import com.cinetv.launcher.MainActivity;
 import com.cinetv.launcher.R;
 import com.cinetv.launcher.TvKeyInterceptorService;
+import com.cinetv.launcher.ai.EmaLightningTts;
 import com.cinetv.launcher.ai.LlmClient;
 import com.cinetv.launcher.device.DeviceTweaks;
 import com.cinetv.launcher.device.HardwareKeys;
@@ -45,6 +47,7 @@ import com.cinetv.launcher.device.MemoryOptimizer;
 import com.cinetv.launcher.device.NuvioSetup;
 import com.cinetv.launcher.device.PerformanceProfile;
 import com.cinetv.launcher.device.PictureCalibration;
+import com.cinetv.launcher.device.TvSystemBrain;
 import com.cinetv.launcher.remote.RemotePairing;
 import com.cinetv.launcher.service.AppCatalog;
 import com.cinetv.launcher.service.AppLauncher;
@@ -86,63 +89,144 @@ public final class Panels {
 
     private Panels() {}
 
-    // ---- Settings (Paginated: Temalar, Görsel Deneyim, Yapay Zeka & Ağ, Sistem & TV) ------------
+    /** API 23-safe local functional interfaces (avoiding java.util.function.* which requires API 24+). */
+    private interface CategoryRenderer { void render(int page, boolean animate); }
+    private interface KeyActionChooser { void show(int keyCode, int scanCode); }
+
+    // ---- Settings Studio (2-Pane Apple tvOS + Projectivy Kyant0 Liquid Glass Architecture) ------
 
     public static final int PAGE_THEMES = 0;
     public static final int PAGE_VISUAL = 1;
     public static final int PAGE_AI = 2;
     public static final int PAGE_SYSTEM = 3;
+    public static final int PAGE_CONTROL = 4;
+    public static final int PAGE_ABOUT = 5;
+
+    private static final int CATEGORY_COUNT = 6;
+    private static final int[] CATEGORY_ACCENTS = {
+            0xFFF59E0B, // 0: Themes & Atmosphere (Amber Gold)
+            0xFF38BDF8, // 1: Cinema & 3D Showcase (Optical Cyan)
+            0xFFC084FC, // 2: Gemini AI & Voice (Iris Violet)
+            0xFF34D399, // 3: TV System & Hardware (Emerald Signal)
+            0xFF60A5FA, // 4: Performance & Control (Cobalt Blue)
+            0xFFFB7185  // 5: About & Recovery (Ruby Rose)
+    };
 
     public static void settings(final Context ctx, final ModalHost host, final Actions a) {
-        host.push(() -> buildSettings(ctx, host, a, null));
+        host.push(() -> buildSettings(ctx, host, a, PAGE_THEMES, null));
     }
 
     private static View buildSettings(final Context ctx, final ModalHost host, final Actions a) {
-        return buildSettings(ctx, host, a, null);
-    }
-
-    private static View buildSettings(final Context ctx, final ModalHost host, final Actions a, final int pageIndex, final String focusTag) {
-        return buildSettings(ctx, host, a, focusTag);
+        return buildSettings(ctx, host, a, PAGE_THEMES, null);
     }
 
     private static View buildSettings(final Context ctx, final ModalHost host, final Actions a, final String focusTag) {
-        // One unified, continuous scrollable settings screen containing all settings sequentially.
-        final android.util.DisplayMetrics dm = ctx.getResources().getDisplayMetrics();
-        final int settingsW = Math.round(dm.widthPixels * 0.82f);
-        final int settingsH = Math.round(dm.heightPixels * 0.78f);
-        final boolean wide = settingsW >= UiKit.px(1100);
-        final boolean tr = "tr".equals(Locale.getDefault().getLanguage());
+        return buildSettings(ctx, host, a, inferSettingsPage(focusTag), focusTag);
+    }
 
-        LinearLayout root = new LinearLayout(ctx);
+    private static int inferSettingsPage(String focusTag) {
+        if (focusTag == null) return PAGE_THEMES;
+        if (focusTag.startsWith("theme_") || focusTag.startsWith("opt_night")) return PAGE_THEMES;
+        if (focusTag.startsWith("opt_bevel") || focusTag.startsWith("opt_ambilight")
+                || focusTag.startsWith("opt_trailers") || focusTag.startsWith("opt_cinematic")
+                || focusTag.startsWith("opt_trailer") || focusTag.startsWith("opt_sys_audio")
+                || focusTag.startsWith("opt_game") || focusTag.startsWith("opt_cinesub")
+                || focusTag.startsWith("opt_dvd")) return PAGE_VISUAL;
+        if (focusTag.startsWith("opt_ema") || focusTag.startsWith("opt_gamze")
+                || focusTag.startsWith("opt_tts") || focusTag.startsWith("opt_ai")) return PAGE_AI;
+        if (focusTag.startsWith("opt_sys_") || focusTag.startsWith("opt_cec")
+                || focusTag.startsWith("opt_afr") || focusTag.startsWith("opt_allm")
+                || focusTag.startsWith("opt_surround") || focusTag.startsWith("opt_livetv")
+                || focusTag.startsWith("opt_input_")) return PAGE_SYSTEM;
+        if (focusTag.startsWith("opt_nuvio") || focusTag.startsWith("opt_home")
+                || focusTag.startsWith("opt_accessibility") || focusTag.startsWith("opt_adb")) return PAGE_CONTROL;
+        return PAGE_THEMES;
+    }
+
+    private static View buildSettings(final Context ctx, final ModalHost host, final Actions a, final int initialPage, final String focusTag) {
+        final android.util.DisplayMetrics dm = ctx.getResources().getDisplayMetrics();
+        final int settingsW = Math.round(dm.widthPixels * 0.88f);
+        final int settingsH = Math.round(dm.heightPixels * 0.82f);
+        final boolean tr = "tr".equals(Locale.getDefault().getLanguage());
+        final ThemeManager.Theme curTheme = ThemeManager.current(ctx);
+        final TvSystemBrain.Snapshot snap = TvSystemBrain.inspectCached(ctx);
+        final int startPage = Math.max(0, Math.min(CATEGORY_COUNT - 1, initialPage));
+
+        final LinearLayout root = new LinearLayout(ctx);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setClipChildren(true);
         root.setClipToPadding(true);
         root.setLayoutParams(new LinearLayout.LayoutParams(settingsW, settingsH));
 
+        // ── Top Studio Header Bar ────────────────────────────────────────────
         LinearLayout head = new LinearLayout(ctx);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        head.setPadding(UiKit.px(44), UiKit.px(8), UiKit.px(44), UiKit.px(6));
+        head.setPadding(UiKit.px(32), UiKit.px(14), UiKit.px(32), UiKit.px(12));
 
         ImageView logo = new ImageView(ctx);
         logo.setImageBitmap(Brand.mark(ctx));
-        head.addView(logo, new LinearLayout.LayoutParams(UiKit.px(36), UiKit.px(36)));
+        head.addView(logo, new LinearLayout.LayoutParams(UiKit.px(34), UiKit.px(34)));
 
-        TextView sub = UiKit.label(ctx, 13, UiKit.INK_DIM);
-        ThemeManager.Theme curTheme = ThemeManager.current(ctx);
-        sub.setText("   " + (tr ? "Atmosfer: " : "Theme: ") + themeName(ctx, curTheme) + "  ·  v" + AppUpdater.currentVersion(ctx));
-        head.addView(sub, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView titleTv = UiKit.bold(ctx, 22, UiKit.INK);
+        titleTv.setText(tr ? "  Ayarlar Stüdyosu" : "  Settings Studio");
+        head.addView(titleTv);
 
-        TextView navHint = UiKit.label(ctx, 13, UiKit.INK_DIM);
-        navHint.setText(tr ? "Yukarı / Aşağı Dairesel Gezin  ·  Geri: Kapat" : "Up / Down Circular Scroll  ·  Back: Close");
+        // Dual swatch badge for active theme
+        View themeSwatch = makeThemeSwatchBadge(ctx, curTheme.accent, curTheme.accentSecondary, 14);
+        LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(UiKit.px(26), UiKit.px(14));
+        swLp.setMargins(UiKit.px(16), 0, UiKit.px(8), 0);
+        head.addView(themeSwatch, swLp);
+
+        TextView statusTv = UiKit.label(ctx, 13, UiKit.INK_DIM);
+        statusTv.setSingleLine(true);
+        statusTv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        statusTv.setText(themeName(ctx, curTheme) + "  ·  " + snap.compactStatusLine(tr) + "  ·  v" + AppUpdater.currentVersion(ctx));
+        head.addView(statusTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView navHint = UiKit.label(ctx, 12, UiKit.withAlpha(UiKit.INK, 155));
+        navHint.setText(tr ? "← / → Bölümler  ·  OK Seç  ·  Geri: Kapat" : "← / → Sections  ·  OK Select  ·  Back: Close");
         head.addView(navHint);
         root.addView(head);
 
-        final LinearLayout cols = new LinearLayout(ctx);
-        cols.setOrientation(LinearLayout.VERTICAL);
-        cols.setClipChildren(false);
-        cols.setClipToPadding(false);
-        cols.setPadding(UiKit.px(24), UiKit.px(18), UiKit.px(24), UiKit.px(26));
+        // Subtle horizontal optical hairline divider
+        View divider = new View(ctx);
+        divider.setBackgroundColor(UiKit.withAlpha(UiKit.INK, 26));
+        LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, UiKit.px(1)));
+        divLp.setMargins(UiKit.px(28), 0, UiKit.px(28), UiKit.px(8));
+        root.addView(divider, divLp);
+
+        // ── 2-Pane Architectural Workspace (Left Rail + Right Detail Stage) ──
+        LinearLayout body = new LinearLayout(ctx);
+        body.setOrientation(LinearLayout.HORIZONTAL);
+        body.setClipChildren(false);
+        body.setClipToPadding(false);
+        body.setPadding(UiKit.px(24), UiKit.px(6), UiKit.px(24), UiKit.px(16));
+        root.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        final int railWidth = Math.max(UiKit.px(250), Math.min(UiKit.px(300), Math.round(settingsW * 0.245f)));
+        final LinearLayout railBox = new LinearLayout(ctx);
+        railBox.setOrientation(LinearLayout.VERTICAL);
+        railBox.setClipChildren(false);
+        railBox.setClipToPadding(false);
+        railBox.setPadding(UiKit.px(12), UiKit.px(14), UiKit.px(12), UiKit.px(14));
+        railBox.setBackground(new Glass(railBox, UiKit.pxf(22), Glass.Style.PANEL));
+        LinearLayout.LayoutParams railLp = new LinearLayout.LayoutParams(railWidth, ViewGroup.LayoutParams.MATCH_PARENT);
+        railLp.rightMargin = UiKit.px(18);
+        body.addView(railBox, railLp);
+
+        // Right Workspace container with scroll & indicators
+        final FrameLayout rightFrame = new FrameLayout(ctx);
+        rightFrame.setClipChildren(true);
+        rightFrame.setClipToPadding(true);
+        rightFrame.setBackground(new Glass(rightFrame, UiKit.pxf(22), Glass.Style.PANEL));
+        body.addView(rightFrame, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+
+        final LinearLayout workspace = new LinearLayout(ctx);
+        workspace.setOrientation(LinearLayout.VERTICAL);
+        workspace.setClipChildren(false);
+        workspace.setClipToPadding(false);
+        workspace.setPadding(UiKit.px(24), UiKit.px(18), UiKit.px(24), UiKit.px(28));
 
         final ScrollView scroll = new ScrollView(ctx);
         scroll.setVerticalScrollBarEnabled(false);
@@ -150,54 +234,388 @@ public final class Panels {
         scroll.setClipToPadding(true);
         scroll.setFillViewport(true);
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        scroll.addView(cols, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        scroll.addView(workspace, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        rightFrame.addView(scroll, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        final FrameLayout frame = new FrameLayout(ctx);
-        frame.setClipChildren(true);
-        frame.setClipToPadding(true);
-        FrameLayout.LayoutParams slp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-        slp.setMargins(UiKit.px(30), UiKit.px(8), UiKit.px(30), UiKit.px(14));
-        frame.addView(scroll, slp);
-        LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
-        flp.topMargin = UiKit.px(2);
-        root.addView(frame, flp);
+        final String[] catGlyphs = {"◈", "▶", "✦", "⚙", "⚡", "◎"};
+        final String[] catTitles = {
+                tr ? "Temalar & Atmosfer" : "Themes & Atmosphere",
+                tr ? "Sinema & 3D Vitrin" : "Cinema & 3D Showcase",
+                tr ? "Gemini AI & Ses" : "Gemini AI & Voice",
+                tr ? "TV Sistemi & Donanım" : "TV System & Hardware",
+                tr ? "Performans & Kontrol" : "Performance & Control",
+                tr ? "Hakkında & Kurtarma" : "About & Recovery"
+        };
+        final String[] catSubs = {
+                themeName(ctx, curTheme),
+                tr ? "Liquid Glass · 3D · Ses" : "Liquid Glass · 3D · Audio",
+                (LlmClient.isConfigured(ctx) ? "Gemini" : (tr ? "Kurulum Bekliyor" : "Setup Needed"))
+                        + " · " + String.format(Locale.US, "%.2fx", EmaLightningTts.speechSpeed(ctx)),
+                snap.resolutionBadge() + " · " + (snap.cecEnabled ? "CEC" : "TV"),
+                ctx.getString(tierRes(PerformanceProfile.tier(ctx))),
+                "v" + AppUpdater.currentVersion(ctx)
+        };
 
-        final int colWidth = 0; // sections lay their tiles out in a full-width, self-filling grid
+        final int[] activePage = { -1 };
+        final LinearLayout[] railItems = new LinearLayout[CATEGORY_COUNT];
+        final Glass[] railGlasses = new Glass[CATEGORY_COUNT];
+        final View[] railIndicators = new View[CATEGORY_COUNT];
+        final TextView[] railTitleViews = new TextView[CATEGORY_COUNT];
+        final TextView[] railSubViews = new TextView[CATEGORY_COUNT];
+        final TextView[] railGlyphViews = new TextView[CATEGORY_COUNT];
+        final List<LinearLayout> currentRows = new ArrayList<>();
 
-        // =========================================================================
-        // 1. SECTION: TEMALAR & ATMOSFER (THEMES & ATMOSPHERE)
-        // =========================================================================
-        LinearLayout c1 = column(ctx, cols, R.string.col_themes, colWidth);
+        final Runnable refreshRailStyles = () -> {
+            for (int i = 0; i < CATEGORY_COUNT; i++) {
+                boolean selected = (i == activePage[0]);
+                boolean focused = railItems[i] != null && railItems[i].hasFocus();
+                int accent = CATEGORY_ACCENTS[i % CATEGORY_ACCENTS.length];
+                if (railGlasses[i] != null) {
+                    railGlasses[i].setStyle(focused ? Glass.Style.FOCUSED : (selected ? Glass.Style.CONTROL : Glass.Style.PANEL));
+                }
+                if (railIndicators[i] != null) {
+                    railIndicators[i].setBackgroundColor(focused ? UiKit.INK_DARK : accent);
+                    railIndicators[i].setAlpha(selected || focused ? 1f : 0f);
+                }
+                if (railGlyphViews[i] != null) {
+                    railGlyphViews[i].setTextColor(focused ? UiKit.INK_DARK : (selected ? accent : UiKit.withAlpha(UiKit.INK, 170)));
+                }
+                if (railTitleViews[i] != null) {
+                    railTitleViews[i].setTextColor(focused ? UiKit.INK_DARK : (selected ? UiKit.INK : UiKit.withAlpha(UiKit.INK, 205)));
+                }
+                if (railSubViews[i] != null) {
+                    railSubViews[i].setTextColor(focused ? UiKit.withAlpha(UiKit.INK_DARK, 175) : UiKit.INK_DIM);
+                }
+            }
+        };
+
+        final int workspaceCols = (settingsW - railWidth) >= UiKit.px(980) ? 2 : 2;
+        final CategoryRenderer renderCategory = (page, animate) -> {
+            if (activePage[0] == page && workspace.getChildCount() > 0) return;
+            activePage[0] = page;
+            refreshRailStyles.run();
+
+            workspace.removeAllViews();
+            workspace.setTag(null);
+            currentRows.clear();
+            scroll.scrollTo(0, 0);
+
+            int accent = CATEGORY_ACCENTS[page % CATEGORY_ACCENTS.length];
+
+            // Category Hero Banner inside Right Workspace
+            LinearLayout catHero = new LinearLayout(ctx);
+            catHero.setTag("cat_hero");
+            catHero.setOrientation(LinearLayout.HORIZONTAL);
+            catHero.setGravity(Gravity.CENTER_VERTICAL);
+            catHero.setPadding(UiKit.px(6), UiKit.px(2), UiKit.px(6), UiKit.px(16));
+
+            View accentPill = new View(ctx);
+            GradientDrawable pillBg = new GradientDrawable();
+            pillBg.setCornerRadius(UiKit.pxf(4));
+            pillBg.setColor(accent);
+            accentPill.setBackground(pillBg);
+            LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(UiKit.px(6), UiKit.px(32));
+            pillLp.rightMargin = UiKit.px(14);
+            catHero.addView(accentPill, pillLp);
+
+            LinearLayout heroTexts = new LinearLayout(ctx);
+            heroTexts.setOrientation(LinearLayout.VERTICAL);
+            TextView hTitle = UiKit.bold(ctx, 24, UiKit.INK);
+            hTitle.setText(catTitles[page]);
+            heroTexts.addView(hTitle);
+            TextView hSub = UiKit.label(ctx, 13, UiKit.INK_DIM);
+            hSub.setText(categoryHeroCaption(page, tr));
+            heroTexts.addView(hSub);
+            catHero.addView(heroTexts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            workspace.addView(catHero);
+
+            // Populate chosen category
+            switch (page) {
+                case PAGE_THEMES:
+                    populateThemesCategory(ctx, host, a, workspace, tr);
+                    break;
+                case PAGE_VISUAL:
+                    populateCinemaCategory(ctx, host, a, workspace, tr);
+                    break;
+                case PAGE_AI:
+                    populateAiCategory(ctx, host, a, workspace, tr);
+                    break;
+                case PAGE_SYSTEM:
+                    populateSystemBrainCategory(ctx, host, a, workspace, snap, tr);
+                    break;
+                case PAGE_CONTROL:
+                    populateControlCategory(ctx, host, a, workspace, tr);
+                    break;
+                case PAGE_ABOUT:
+                default:
+                    populateAboutCategory(ctx, host, a, workspace, tr);
+                    break;
+            }
+
+            // Gridify every section (skip child 0 which is catHero, and any custom telemetry banner tagged "raw_banner")
+            int secIdx = page;
+            for (int i = 1; i < workspace.getChildCount(); i++) {
+                View child = workspace.getChildAt(i);
+                if (child instanceof LinearLayout && !"raw_banner".equals(child.getTag())) {
+                    gridify(ctx, (LinearLayout) child, workspaceCols, secIdx++, currentRows);
+                }
+            }
+
+            // Wire ergonomic D-pad navigation: Left on col 0 jumps cleanly back to active Left Rail item
+            for (int r = 0; r < currentRows.size(); r++) {
+                final LinearLayout row = currentRows.get(r);
+                final boolean isFirstRow = (r == 0);
+                final boolean isLastRow = (r == currentRows.size() - 1);
+                final int count = row.getChildCount();
+                for (int c = 0; c < count; c++) {
+                    final View tile = row.getChildAt(c);
+                    final boolean isFirstCol = (c == 0);
+                    final int colIdx = c;
+                    tile.setOnKeyListener((v, keyCode, event) -> {
+                        if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
+                        if (isFirstCol && keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
+                            LinearLayout railBtn = railItems[activePage[0]];
+                            if (railBtn != null) {
+                                railBtn.requestFocus();
+                                return true;
+                            }
+                        }
+                        if (isFirstRow && keyCode == KeyEvent.KEYCODE_DPAD_UP && currentRows.size() > 1) {
+                            scroll.scrollTo(0, workspace.getBottom());
+                            LinearLayout lastRow = currentRows.get(currentRows.size() - 1);
+                            int target = Math.min(colIdx, lastRow.getChildCount() - 1);
+                            lastRow.getChildAt(target).post(() -> lastRow.getChildAt(target).requestFocus());
+                            return true;
+                        }
+                        if (isLastRow && keyCode == KeyEvent.KEYCODE_DPAD_DOWN && currentRows.size() > 1) {
+                            scroll.scrollTo(0, 0);
+                            LinearLayout firstRow = currentRows.get(0);
+                            int target = Math.min(colIdx, firstRow.getChildCount() - 1);
+                            firstRow.getChildAt(target).post(() -> firstRow.getChildAt(target).requestFocus());
+                            return true;
+                        }
+                        return false;
+                    });
+                }
+            }
+
+            if (animate) {
+                MotionChoreographer.enterSlideHorizontal(workspace, 20f, 230);
+                MotionChoreographer.staggerChildren(workspace, 36, 15, 6);
+            }
+        };
+
+        // Build Left Navigation Rail Items
+        for (int i = 0; i < CATEGORY_COUNT; i++) {
+            final int idx = i;
+            LinearLayout item = new LinearLayout(ctx);
+            item.setOrientation(LinearLayout.HORIZONTAL);
+            item.setGravity(Gravity.CENTER_VERTICAL);
+            item.setFocusable(true);
+            item.setClickable(true);
+            item.setClipChildren(false);
+            item.setClipToPadding(false);
+            item.setPadding(UiKit.px(12), UiKit.px(14), UiKit.px(14), UiKit.px(14));
+            Glass g = new Glass(item, UiKit.pxf(16), Glass.Style.PANEL);
+            item.setBackground(g);
+
+            View ind = new View(ctx);
+            LinearLayout.LayoutParams indLp = new LinearLayout.LayoutParams(UiKit.px(4), UiKit.px(28));
+            indLp.rightMargin = UiKit.px(12);
+            item.addView(ind, indLp);
+
+            TextView glyph = UiKit.bold(ctx, 18, CATEGORY_ACCENTS[i]);
+            glyph.setText(catGlyphs[i]);
+            glyph.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams glLp = new LinearLayout.LayoutParams(UiKit.px(26), ViewGroup.LayoutParams.WRAP_CONTENT);
+            glLp.rightMargin = UiKit.px(10);
+            item.addView(glyph, glLp);
+
+            LinearLayout texts = new LinearLayout(ctx);
+            texts.setOrientation(LinearLayout.VERTICAL);
+            TextView t = UiKit.bold(ctx, 15, UiKit.INK);
+            t.setText(catTitles[i]);
+            t.setSingleLine(true);
+            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            texts.addView(t);
+
+            TextView s = UiKit.label(ctx, 12, UiKit.INK_DIM);
+            s.setText(catSubs[i]);
+            s.setSingleLine(true);
+            s.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            texts.addView(s);
+            item.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            railItems[i] = item;
+            railGlasses[i] = g;
+            railIndicators[i] = ind;
+            railGlyphViews[i] = glyph;
+            railTitleViews[i] = t;
+            railSubViews[i] = s;
+
+            item.setOnFocusChangeListener((v, has) -> {
+                if (has) {
+                    com.cinetv.launcher.device.SystemAudio.tick(ctx);
+                    if (activePage[0] != idx) {
+                        renderCategory.render(idx, true);
+                    }
+                }
+                refreshRailStyles.run();
+                UiKit.lift(v, has, 1.032f, PerformanceProfile.animationMs(ctx, 140));
+            });
+
+            item.setOnClickListener(v -> {
+                com.cinetv.launcher.device.SystemAudio.click(ctx);
+                if (activePage[0] != idx) renderCategory.render(idx, true);
+                if (!currentRows.isEmpty() && currentRows.get(0).getChildCount() > 0) {
+                    currentRows.get(0).getChildAt(0).requestFocus();
+                }
+            });
+
+            item.setOnKeyListener((v, keyCode, event) -> {
+                if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
+                if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                    if (!currentRows.isEmpty() && currentRows.get(0).getChildCount() > 0) {
+                        currentRows.get(0).getChildAt(0).requestFocus();
+                        return true;
+                    }
+                }
+                if (keyCode == KeyEvent.KEYCODE_DPAD_UP && idx == 0) {
+                    railItems[CATEGORY_COUNT - 1].requestFocus();
+                    return true;
+                }
+                if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN && idx == CATEGORY_COUNT - 1) {
+                    railItems[0].requestFocus();
+                    return true;
+                }
+                return false;
+            });
+
+            LinearLayout.LayoutParams itemLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+            itemLp.bottomMargin = (i < CATEGORY_COUNT - 1) ? UiKit.px(8) : 0;
+            railBox.addView(item, itemLp);
+        }
+
+        // Initial render & scroll arrows
+        renderCategory.render(startPage, false);
+        attachScrollArrows(ctx, rightFrame, scroll, workspace);
+
+        root.post(() -> {
+            if (focusTag != null) {
+                View target = root.findViewWithTag(focusTag);
+                if (target != null) {
+                    target.requestFocus();
+                    return;
+                }
+            }
+            if (railItems[startPage] != null) {
+                railItems[startPage].requestFocus();
+            }
+        });
+        return root;
+    }
+
+    private static String categoryHeroCaption(int page, boolean tr) {
+        switch (page) {
+            case PAGE_THEMES:
+                return tr ? "7 mimari sinema odası, özel duvar kağıdı ve gece göz koruma atmosferi"
+                          : "7 architectural cinema rooms, custom wallpaper & night eye-care ambiance";
+            case PAGE_VISUAL:
+                return tr ? "Kyant0 Liquid Glass optikleri, 3D DVD açılışı, Ambilight ve akustik ses"
+                          : "Kyant0 Liquid Glass optics, 3D DVD opening, Ambilight & spatial audio";
+            case PAGE_AI:
+                return tr ? "Google Gemini ekosistemi, TMDB/MDBList anahtarları ve Gamze nöral TTS motoru"
+                          : "Google Gemini ecosystem, TMDB/MDBList keys & Gamze neural TTS engine";
+            case PAGE_SYSTEM:
+                return tr ? "TV donanım beyni, canlı HDMI-CEC, AFR 24p, ALLM oyun modu, eARC ve fiziksel girişler"
+                          : "TV hardware brain, live HDMI-CEC, AFR 24p, ALLM game mode, eARC & physical inputs";
+            case PAGE_CONTROL:
+                return tr ? "Performans profili, kumanda tuşları, başlatıcı kilidi, Nuvio ve güvenlik"
+                          : "Performance tier, remote keys, launcher lock, Nuvio & security";
+            default:
+                return tr ? "CineTV rehberi, TV Denetçisi, güncellemeler ve güvenli kurtarma"
+                          : "CineTV tour, TV Inspector, GitHub updates & safe recovery";
+        }
+    }
+
+    /** Creates a sleek dual-orb palette badge previewing a theme's primary & secondary optical accents. */
+    private static View makeThemeSwatchBadge(Context ctx, int primary, int secondary, int sizeDp) {
+        LinearLayout box = new LinearLayout(ctx);
+        box.setOrientation(LinearLayout.HORIZONTAL);
+        box.setGravity(Gravity.CENTER_VERTICAL);
+        int sz = UiKit.px(sizeDp);
+
+        View d1 = new View(ctx);
+        GradientDrawable gd1 = new GradientDrawable();
+        gd1.setShape(GradientDrawable.OVAL);
+        gd1.setColor(primary);
+        gd1.setStroke(Math.max(1, UiKit.px(1)), 0x88FFFFFF);
+        d1.setBackground(gd1);
+        box.addView(d1, new LinearLayout.LayoutParams(sz, sz));
+
+        View d2 = new View(ctx);
+        GradientDrawable gd2 = new GradientDrawable();
+        gd2.setShape(GradientDrawable.OVAL);
+        gd2.setColor(secondary);
+        gd2.setStroke(Math.max(1, UiKit.px(1)), 0x88FFFFFF);
+        d2.setBackground(gd2);
+        LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(sz, sz);
+        lp2.leftMargin = -UiKit.px(Math.max(3, sizeDp / 3));
+        box.addView(d2, lp2);
+        return box;
+    }
+
+    /** Designer Theme Studio card with dual color swatch, mood tagline & active glass highlight. */
+    private static LinearLayout themeStudioTile(Context ctx, ThemeManager.Theme t, boolean active, boolean tr, View.OnClickListener onClick) {
+        String tagline = tr ? t.taglineTr : t.taglineEn;
+        if (tagline == null || tagline.isEmpty()) tagline = t.material;
+        LinearLayout tile = Controls.tile(ctx, themeName(ctx, t), tagline, active, onClick);
+        View topRow = tile.getChildCount() > 0 ? tile.getChildAt(0) : null;
+        if (topRow instanceof LinearLayout) {
+            View badge = makeThemeSwatchBadge(ctx, t.accent, t.accentSecondary, 16);
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            blp.rightMargin = UiKit.px(10);
+            ((LinearLayout) topRow).addView(badge, 0, blp);
+        }
+        return tile;
+    }
+
+    // ── Category 0: Temalar & Atmosfer ──────────────────────────────────────────────────────────
+    private static void populateThemesCategory(final Context ctx, final ModalHost host, final Actions a, LinearLayout cols, final boolean tr) {
+        LinearLayout c1 = column(ctx, cols, tr ? "Mimari Sinema Temaları (7 Stüdyo Odası)" : "Architectural Cinema Themes (7 Studio Rooms)", 0);
         ThemeManager.Theme current = ThemeManager.current(ctx);
         for (int k = 0; k < ThemeManager.THEMES.length; k++) {
             final ThemeManager.Theme t = ThemeManager.THEMES[k];
             final String themeTag = "theme_" + t.id;
-            LinearLayout tile = Controls.tile(ctx, themeName(ctx, t), null, t.id.equals(current.id), v -> {
+            LinearLayout tile = themeStudioTile(ctx, t, t.id.equals(current.id), tr, v -> {
                 a.applyTheme(t.id);
-                host.replace(() -> buildSettings(ctx, host, a, themeTag));
+                host.replace(() -> buildSettings(ctx, host, a, PAGE_THEMES, themeTag));
             });
             tile.setTag(themeTag);
             c1.addView(tile);
         }
+
         boolean customBg = ThemeManager.usesCustomWallpaper(ctx);
-        c1.addView(Controls.tile(ctx, ctx.getString(R.string.background), ctx.getString(customBg ? R.string.background_custom : R.string.background_hint), customBg,
+        c1.addView(Controls.tile(ctx, ctx.getString(R.string.background),
+                ctx.getString(customBg ? R.string.background_custom : R.string.background_hint), customBg,
                 v -> host.push(() -> buildPairing(ctx, host, "background"))));
         if (customBg) {
-            c1.addView(Controls.tile(ctx, "tr".equals(Locale.getDefault().getLanguage()) ? "Temanın Arka Planına Dön" : "Restore Theme Background",
-                    "tr".equals(Locale.getDefault().getLanguage()) ? "Gönderdiğin resmi kaldırıp temanın kendi arka planını geri getir" : "Remove your picture and bring back the theme's own background", false,
-                    v -> {
+            c1.addView(Controls.tile(ctx,
+                    tr ? "Temanın Arka Planına Dön" : "Restore Theme Background",
+                    tr ? "Özel fotoğrafı kaldırıp temanın mimari sahnesine dön" : "Remove custom picture and restore architectural room scene",
+                    false, v -> {
                         a.applyTheme(ThemeManager.current(ctx).id);
-                        host.replace(() -> buildSettings(ctx, host, a, "theme_" + ThemeManager.current(ctx).id));
+                        host.replace(() -> buildSettings(ctx, host, a, PAGE_THEMES, "theme_" + ThemeManager.current(ctx).id));
                     }));
         }
 
-        LinearLayout c2 = column(ctx, cols, tr ? "Gece İzleme & Atmosfer" : "Night Viewing & Atmosphere", colWidth);
+        LinearLayout c2 = column(ctx, cols, tr ? "Gece İzleme & Uyku Atmosferi" : "Night Viewing & Sleep Ambiance", 0);
         boolean nightViewActive = com.cinetv.launcher.device.NightCare.isNightViewingModeActive(ctx);
         boolean visualPref = com.cinetv.launcher.device.NightCare.isVisualPrefEnabled(ctx);
         boolean audioPref = com.cinetv.launcher.device.NightCare.isAudioPrefEnabled(ctx);
 
         final LinearLayout visualTile = Controls.toggleTile(ctx,
-                tr ? "↳ Gece Göz Koruma Filtresi (Sıcak Amber Ton)" : "↳ Night Eye-Care Warm Tone",
+                tr ? "↳ Gece Göz Koruma Filtresi" : "↳ Night Eye-Care Warm Tone",
                 visualPref ? (tr ? "Açık · Sıcak amber ton" : "On · Warm amber tone") : (tr ? "Kapalı" : "Off"),
                 visualPref, (newActive, subLabel, sw) -> {
                     com.cinetv.launcher.device.NightCare.setVisualActive(ctx, newActive);
@@ -207,7 +625,7 @@ public final class Panels {
         visualTile.setTag("opt_night_visual");
 
         final LinearLayout audioTileNight = Controls.toggleTile(ctx,
-                tr ? "↳ Gece Dinamik Ses Dengeleme (Fısıltı Seviyesi)" : "↳ Night Dynamic Audio Leveling",
+                tr ? "↳ Gece Dinamik Ses Dengeleme" : "↳ Night Dynamic Audio Leveling",
                 audioPref ? (tr ? "Açık · Fısıltı & ses sınırı aktif" : "On · Volume capped & leveled") : (tr ? "Kapalı" : "Off"),
                 audioPref, (newActive, subLabel, sw) -> {
                     com.cinetv.launcher.device.NightCare.setAudioActive(ctx, newActive);
@@ -217,14 +635,10 @@ public final class Panels {
 
         LinearLayout nightTile = Controls.toggleTile(ctx,
                 tr ? "Gece İzleme Modu (23:00 - 05:00)" : "Night Viewing Mode (23:00 - 05:00)",
-                nightViewActive
-                        ? (tr ? "Açık · 23:00-05:00 saatleri aktif" : "On · Active 23:00-05:00")
-                        : (tr ? "Kapalı" : "Off"),
+                nightViewActive ? (tr ? "Açık · 23:00-05:00 arası otomatik" : "On · Active 23:00-05:00") : (tr ? "Kapalı" : "Off"),
                 nightViewActive, (newActive, subLabel, sw) -> {
                     com.cinetv.launcher.device.NightCare.setNightViewingMode(ctx, newActive);
-                    subLabel.setText(newActive
-                            ? (tr ? "Açık · 23:00-05:00 saatleri aktif" : "On · Active 23:00-05:00")
-                            : (tr ? "Kapalı" : "Off"));
+                    subLabel.setText(newActive ? (tr ? "Açık · 23:00-05:00 arası otomatik" : "On · Active 23:00-05:00") : (tr ? "Kapalı" : "Off"));
                     visualTile.setAlpha(newActive ? 1.0f : 0.5f);
                     audioTileNight.setAlpha(newActive ? 1.0f : 0.5f);
                     a.applyAppearance();
@@ -235,34 +649,43 @@ public final class Panels {
         c2.addView(nightTile);
         c2.addView(visualTile);
         c2.addView(audioTileNight);
-
-        c2.addView(Controls.tile(ctx, ctx.getString(R.string.night_title), nightState(ctx), com.cinetv.launcher.device.NightCare.sleepMinutesLeft(ctx) > 0,
+        c2.addView(Controls.tile(ctx, ctx.getString(R.string.night_title), nightState(ctx),
+                com.cinetv.launcher.device.NightCare.sleepMinutesLeft(ctx) > 0,
                 v -> host.push(() -> buildNight(ctx, host, a))));
+    }
 
-        // =========================================================================
-        // 2. SECTION: SİNEMA DENEYİMİ & 3D (CINEMA & 3D EXPERIENCE)
-        // =========================================================================
-        LinearLayout cVisual = column(ctx, cols, R.string.col_visual, colWidth);
+    // ── Category 1: Sinema & 3D Vitrin ──────────────────────────────────────────────────────────
+    private static void populateCinemaCategory(final Context ctx, final ModalHost host, final Actions a, LinearLayout cols, final boolean tr) {
+        LinearLayout cVisual = column(ctx, cols, tr ? "Optik Cam & 3D Vitrin Deneyimi" : "Optical Glass & 3D Showcase", 0);
 
         boolean bevel = Prefs.glassBevel(ctx);
         LinearLayout bevelTile = Controls.toggleTile(ctx, ctx.getString(R.string.glass_bevel),
-                bevel ? (tr ? "Açık · Prizmatik Kristal Kontur" : "On · Prismatic Crystal Contour") : ctx.getString(R.string.state_off),
+                bevel ? (tr ? "Açık · Kyant0 Prizmatik Kristal Kırılma" : "On · Kyant0 Prismatic Refraction") : ctx.getString(R.string.state_off),
                 bevel, (newActive, subLabel, sw) -> {
-            Prefs.setFlag(ctx, Prefs.GLASS_BEVEL, newActive);
-            subLabel.setText(newActive ? (tr ? "Açık · Prizmatik Kristal Kontur" : "On · Prismatic Crystal Contour") : ctx.getString(R.string.state_off));
-            GlassBevelView.setAberrationEnabled(newActive);
-        });
+                    Prefs.setFlag(ctx, Prefs.GLASS_BEVEL, newActive);
+                    subLabel.setText(newActive ? (tr ? "Açık · Kyant0 Prizmatik Kristal Kırılma" : "On · Kyant0 Prismatic Refraction") : ctx.getString(R.string.state_off));
+                    GlassBevelView.setAberrationEnabled(newActive);
+                });
         bevelTile.setTag("opt_bevel");
         cVisual.addView(bevelTile);
+
+        boolean dvd = Prefs.dvdAnimation(ctx);
+        LinearLayout dvdTile = Controls.toggleTile(ctx, ctx.getString(R.string.dvd_animation),
+                dvd ? (tr ? "Açık · 3D Kapak Açılışı & Disk Işıltısı" : "On · 3D Case Opening & Disc Sheen") : ctx.getString(R.string.state_off),
+                dvd, (newActive, subLabel, sw) -> {
+                    Prefs.setFlag(ctx, Prefs.DVD_ANIMATION, newActive);
+                    subLabel.setText(newActive ? (tr ? "Açık · 3D Kapak Açılışı & Disk Işıltısı" : "On · 3D Case Opening & Disc Sheen") : ctx.getString(R.string.state_off));
+                });
+        dvdTile.setTag("opt_dvd");
+        cVisual.addView(dvdTile);
 
         boolean ambilight = com.cinetv.launcher.device.AmbilightSync.isEnabled(ctx);
         LinearLayout ambilightTile = Controls.toggleTile(ctx,
                 tr ? "Ambilight & Arka Işık Senkronu" : "Ambilight & Backlight Sync",
-                ambilight ? (tr ? "Açık · Ortam ışıkları vitrin renkleriyle senkronize" : "On · Synced with poster colors")
-                          : (tr ? "Kapalı" : "Off"),
+                ambilight ? (tr ? "Açık · Ortam ışıkları vitrin renkleriyle senkron" : "On · Synced with poster colors") : (tr ? "Kapalı" : "Off"),
                 ambilight, (newActive, subLabel, sw) -> {
                     com.cinetv.launcher.device.AmbilightSync.setEnabled(ctx, newActive);
-                    subLabel.setText(newActive ? (tr ? "Açık · Ortam ışıkları vitrin renkleriyle senkronize" : "On · Synced with poster colors") : (tr ? "Kapalı" : "Off"));
+                    subLabel.setText(newActive ? (tr ? "Açık · Ortam ışıkları vitrin renkleriyle senkron" : "On · Synced with poster colors") : (tr ? "Kapalı" : "Off"));
                 });
         ambilightTile.setTag("opt_ambilight");
         cVisual.addView(ambilightTile);
@@ -271,10 +694,10 @@ public final class Panels {
         LinearLayout trailersTile = Controls.toggleTile(ctx, ctx.getString(R.string.trailer_moments),
                 trailers ? ctx.getString(R.string.trailer_moments_on) : ctx.getString(R.string.state_off),
                 trailers, (newActive, subLabel, sw) -> {
-            Prefs.setFlag(ctx, Prefs.TRAILER_MOMENTS, newActive);
-            subLabel.setText(newActive ? ctx.getString(R.string.trailer_moments_on) : ctx.getString(R.string.state_off));
-            a.setTrailerMoments(newActive);
-        });
+                    Prefs.setFlag(ctx, Prefs.TRAILER_MOMENTS, newActive);
+                    subLabel.setText(newActive ? ctx.getString(R.string.trailer_moments_on) : ctx.getString(R.string.state_off));
+                    a.setTrailerMoments(newActive);
+                });
         trailersTile.setTag("opt_trailers");
         cVisual.addView(trailersTile);
 
@@ -284,361 +707,486 @@ public final class Panels {
                 stageOn ? stageSub : ctx.getString(R.string.state_off), stageOn, (newActive, subLabel, sw) -> {
                     Prefs.setFlag(ctx, Prefs.CINEMATIC_STAGE, newActive);
                     subLabel.setText(newActive ? stageSub : ctx.getString(R.string.state_off));
-                    if (ctx instanceof com.cinetv.launcher.MainActivity) ((com.cinetv.launcher.MainActivity) ctx).applyCinematic();
+                    if (ctx instanceof MainActivity) ((MainActivity) ctx).applyCinematic();
                 });
         stageTile.setTag("opt_cinematic_stage");
         cVisual.addView(stageTile);
 
+        boolean ambient = Prefs.cinesubAmbient(ctx);
+        LinearLayout ambientTile = Controls.toggleTile(ctx, tr ? "CineSUB Eşlik Modu" : "CineSUB Companion",
+                ambient ? (tr ? "Açık · Sahneleri ve altyazıları otomatik tarar" : "On · Automatically scans scenes & subtitles")
+                        : (tr ? "Kapalı · Sarı tuşla istediğinde açılır" : "Off · Yellow key opens on demand"),
+                ambient, (newActive, subLabel, sw) -> {
+                    Prefs.setCinesubAmbient(ctx, newActive);
+                    subLabel.setText(newActive
+                            ? (tr ? "Açık · Sahneleri ve altyazıları otomatik tarar" : "On · Automatically scans scenes & subtitles")
+                            : (tr ? "Kapalı · Sarı tuşla istediğinde açılır" : "Off · Yellow key opens on demand"));
+                });
+        ambientTile.setTag("opt_cinesub_ambient");
+        cVisual.addView(ambientTile);
+
+        LinearLayout cAudio = column(ctx, cols, tr ? "Ses Tasarımı, Ekran Koruyucu & Tipografi" : "Sound Design, Screensaver & Typography", 0);
+
         boolean trailerAudio = Prefs.trailerAudio(ctx);
-        LinearLayout audioTile = Controls.toggleTile(ctx,
-                tr ? "Fragman Sesi" : "Trailer Audio",
-                Prefs.trailerAudioLabel(ctx),
-                trailerAudio, (newActive, subLabel, sw) -> {
+        LinearLayout audioTile = Controls.toggleTile(ctx, tr ? "Fragman Sesi" : "Trailer Audio",
+                Prefs.trailerAudioLabel(ctx), trailerAudio, (newActive, subLabel, sw) -> {
                     Prefs.setTrailerAudio(ctx, newActive);
                     subLabel.setText(Prefs.trailerAudioLabel(ctx));
                 });
         audioTile.setTag("opt_trailer_audio");
-        cVisual.addView(audioTile);
+        cAudio.addView(audioTile);
 
         boolean sysAudio = com.cinetv.launcher.device.SystemAudio.isEnabled(ctx);
-        LinearLayout sysAudioTile = Controls.toggleTile(ctx,
-                tr ? "Arayüz & Sistem Sesleri" : "UI & System Audio",
-                sysAudio ? (tr ? "Açık · Hans Zimmer & Apple Akustik Tınılar" : "On · Hans Zimmer & Apple Acoustics") : ctx.getString(R.string.state_off),
+        LinearLayout sysAudioTile = Controls.toggleTile(ctx, tr ? "Arayüz & Sistem Sesleri" : "UI & System Audio",
+                sysAudio ? (tr ? "Açık · Akustik sinema tınıları" : "On · Acoustic cinema chimes") : ctx.getString(R.string.state_off),
                 sysAudio, (newActive, subLabel, sw) -> {
-            com.cinetv.launcher.device.SystemAudio.setEnabled(ctx, newActive);
-            subLabel.setText(newActive ? (tr ? "Açık · Hans Zimmer & Apple Akustik Tınılar" : "On · Hans Zimmer & Apple Acoustics") : ctx.getString(R.string.state_off));
-        });
+                    com.cinetv.launcher.device.SystemAudio.setEnabled(ctx, newActive);
+                    subLabel.setText(newActive ? (tr ? "Açık · Akustik sinema tınıları" : "On · Acoustic cinema chimes") : ctx.getString(R.string.state_off));
+                });
         sysAudioTile.setTag("opt_sys_audio");
-        cVisual.addView(sysAudioTile);
+        cAudio.addView(sysAudioTile);
 
         boolean gameAudio = com.cinetv.launcher.device.SystemAudio.isGameEnabled(ctx);
         LinearLayout gameAudioTile = Controls.toggleTile(ctx, tr ? "Oyun Sesleri" : "Game Sounds",
                 gameAudio ? (tr ? "Açık · TV ve telefonlarda" : "On · TV and phones") : ctx.getString(R.string.state_off),
                 gameAudio, (newActive, subLabel, sw) -> {
-            com.cinetv.launcher.device.SystemAudio.setGameEnabled(ctx, newActive);
-            subLabel.setText(newActive ? (tr ? "Açık · TV ve telefonlarda" : "On · TV and phones") : ctx.getString(R.string.state_off));
-        });
+                    com.cinetv.launcher.device.SystemAudio.setGameEnabled(ctx, newActive);
+                    subLabel.setText(newActive ? (tr ? "Açık · TV ve telefonlarda" : "On · TV and phones") : ctx.getString(R.string.state_off));
+                });
         gameAudioTile.setTag("opt_game_audio");
-        cVisual.addView(gameAudioTile);
+        cAudio.addView(gameAudioTile);
 
         boolean gameVoice = Prefs.get(ctx).getBoolean("game_voice", true);
         LinearLayout gameVoiceTile = Controls.toggleTile(ctx, tr ? "Gamze Oyun Sunuculuğu" : "Gamze Hosts Games",
                 gameVoice ? (tr ? "Açık · Soruları ve sonuçları okur" : "On · Reads questions and results") : ctx.getString(R.string.state_off),
                 gameVoice, (newActive, subLabel, sw) -> {
-            Prefs.get(ctx).edit().putBoolean("game_voice", newActive).apply();
-            subLabel.setText(newActive ? (tr ? "Açık · Soruları ve sonuçları okur" : "On · Reads questions and results") : ctx.getString(R.string.state_off));
-        });
+                    Prefs.get(ctx).edit().putBoolean("game_voice", newActive).apply();
+                    subLabel.setText(newActive ? (tr ? "Açık · Soruları ve sonuçları okur" : "On · Reads questions and results") : ctx.getString(R.string.state_off));
+                });
         gameVoiceTile.setTag("opt_game_voice");
-        cVisual.addView(gameVoiceTile);
+        cAudio.addView(gameVoiceTile);
 
-        boolean ambient = Prefs.cinesubAmbient(ctx);
-        LinearLayout ambientTile = Controls.toggleTile(ctx, tr ? "CineSUB Eşlik Modu" : "CineSUB Companion",
-                ambient ? (tr ? "Açık · Sahneleri ve altyazıları sık sık tarar, zengin detayları kendiliğinden gösterir" : "On · Frequently scans scenes & subtitles, automatically surfacing rich details")
-                        : (tr ? "Kapalı · Sarı tuşla istediğinde açılır" : "Off · Yellow key opens it when you ask"),
-                ambient, (newActive, subLabel, sw) -> {
-            Prefs.setCinesubAmbient(ctx, newActive);
-            subLabel.setText(newActive ? (tr ? "Açık · Sahneleri ve altyazıları sık sık tarar, zengin detayları kendiliğinden gösterir" : "On · Frequently scans scenes & subtitles, automatically surfacing rich details")
-                    : (tr ? "Kapalı · Sarı tuşla istediğinde açılır" : "Off · Yellow key opens it when you ask"));
-        });
-        ambientTile.setTag("opt_cinesub_ambient");
-        cVisual.addView(ambientTile);
-
-        LinearLayout cAnim = column(ctx, cols, tr ? "Animasyon & Performans" : "Animation & Performance", colWidth);
-        boolean dvd = Prefs.dvdAnimation(ctx);
-        LinearLayout dvdTile = Controls.toggleTile(ctx, ctx.getString(R.string.dvd_animation),
-                dvd ? (tr ? "Açık · 3D Kapak Açılışı & Disk" : "On · 3D Case Opening & Disc") : ctx.getString(R.string.state_off),
-                dvd, (newActive, subLabel, sw) -> {
-            Prefs.setFlag(ctx, Prefs.DVD_ANIMATION, newActive);
-            subLabel.setText(newActive ? (tr ? "Açık · 3D Kapak Açılışı & Disk" : "On · 3D Case Opening & Disc") : ctx.getString(R.string.state_off));
-        });
-        dvdTile.setTag("opt_dvd");
-        cAnim.addView(dvdTile);
-
-        cAnim.addView(Controls.tile(ctx, ctx.getString(R.string.screensaver), screensaverLabel(ctx, tr), false,
+        cAudio.addView(Controls.tile(ctx, ctx.getString(R.string.screensaver), screensaverLabel(ctx, tr), false,
                 v -> host.push(() -> buildScreensaverPicker(ctx, host, a))));
 
-        cAnim.addView(Controls.tile(ctx,
+        cAudio.addView(Controls.tile(ctx,
                 tr ? "Arayüz Ölçeği & Yazı Boyutu" : "UI Scale & Typography Size",
-                tr ? (Prefs.uiScaleLabel(ctx) + " · " + Prefs.fontScaleLabel(ctx) + " (Canlı Önizlemeli)")
-                   : (Prefs.uiScaleLabel(ctx) + " · " + Prefs.fontScaleLabel(ctx) + " (Live Preview)"),
+                Prefs.uiScaleLabel(ctx) + " · " + Prefs.fontScaleLabel(ctx) + (tr ? " (Canlı Önizlemeli)" : " (Live Preview)"),
                 false, v -> host.push(() -> buildScalePreviewModal(ctx, host, a))));
+    }
 
-        String perfMode = PerformanceProfile.mode(ctx);
-        String perfSub = ctx.getString(perfModeRes(perfMode)) + " · " + ctx.getString(tierRes(PerformanceProfile.tier(ctx)));
-        cAnim.addView(Controls.tile(ctx, ctx.getString(R.string.performance), perfSub,
-                !PerformanceProfile.MODE_AUTO.equals(perfMode),
-                v -> host.push(() -> buildPerformancePicker(ctx, host, a))));
+    // ── Category 2: Gemini AI & Ses (TTS) ───────────────────────────────────────────────────────
+    private static void populateAiCategory(final Context ctx, final ModalHost host, final Actions a, LinearLayout cols, final boolean tr) {
+        LinearLayout cKeys = column(ctx, cols, tr ? "Google Gemini Ekosistemi & Veri Anahtarları" : "Google Gemini Ecosystem & API Keys", 0);
 
-        java.util.List<String> nuvioPkgs = AppLauncher.installedNuvioPackages(ctx);
-        if (nuvioPkgs.size() > 1) {
-            String currentSelected = AppLauncher.resolveNuvioPackage(ctx);
-            String currentPkgLabel = AppArtwork.getCleanLabel(currentSelected, currentSelected);
-            cAnim.addView(Controls.tile(ctx,
-                    tr ? "Varsayılan Film Oynatıcı" : "Default Movie Player",
-                    currentPkgLabel, true, v -> {
-                        int idx = nuvioPkgs.indexOf(currentSelected);
-                        int nextIdx = (idx + 1) % nuvioPkgs.size();
-                        Prefs.setPreferredNuvioPackage(ctx, nuvioPkgs.get(nextIdx));
-                        host.replace(() -> buildSettings(ctx, host, a, "opt_nuvio_player"));
-                    }));
-        }
-
-        // =========================================================================
-        // 3. SECTION: YAPAY ZEKA & KİŞİSEL ASİSTAN (AI & PERSONAL ASSISTANT)
-        // =========================================================================
-        LinearLayout cAi = column(ctx, cols, R.string.col_ai, colWidth);
         String provider = LlmClient.providerName(ctx);
-        cAi.addView(Controls.tile(ctx, ctx.getString(R.string.ai_key), provider != null ? provider : ctx.getString(R.string.not_set),
-                provider != null, v -> host.push(() -> buildSecretInput(ctx, host, SecretStore.AI_KEY, R.string.ai_key, R.string.ai_key_hint))));
+        LinearLayout aiKeyTile = Controls.tile(ctx, ctx.getString(R.string.ai_key),
+                provider != null ? (provider + (tr ? " · Aktif (Arama, Küratörlük, CineSUB, TTS)" : " · Active (Search, Curation, CineSUB, TTS)"))
+                                 : (tr ? "Ayarlı değil · Google Gemini API anahtarı gir" : "Not set · Enter Google Gemini API key"),
+                provider != null, v -> host.push(() -> buildSecretInput(ctx, host, SecretStore.AI_KEY, R.string.ai_key, R.string.ai_key_hint)));
+        aiKeyTile.setTag("opt_ai_key");
+        cKeys.addView(aiKeyTile);
+
         boolean tmdb = MovieCatalog.hasTmdb(ctx);
-        cAi.addView(Controls.tile(ctx, ctx.getString(R.string.tmdb_key), ctx.getString(tmdb ? R.string.state_on : R.string.not_set), tmdb,
+        cKeys.addView(Controls.tile(ctx, ctx.getString(R.string.tmdb_key), ctx.getString(tmdb ? R.string.state_on : R.string.not_set), tmdb,
                 v -> host.push(() -> buildSecretInput(ctx, host, SecretStore.TMDB_KEY, R.string.tmdb_key, R.string.tmdb_key_hint))));
+
         boolean mdb = SecretStore.has(ctx, SecretStore.MDBLIST_KEY);
-        cAi.addView(Controls.tile(ctx, ctx.getString(R.string.mdblist_key), ctx.getString(mdb ? R.string.state_on : R.string.not_set), mdb,
+        cKeys.addView(Controls.tile(ctx, ctx.getString(R.string.mdblist_key), ctx.getString(mdb ? R.string.state_on : R.string.not_set), mdb,
                 v -> host.push(() -> buildSecretInput(ctx, host, SecretStore.MDBLIST_KEY, R.string.mdblist_key, R.string.mdblist_key_hint))));
 
+        String city = Prefs.city(ctx);
+        cKeys.addView(Controls.tile(ctx, ctx.getString(R.string.weather_city), city != null ? city : ctx.getString(R.string.weather_auto), city != null,
+                v -> host.push(() -> buildCityInput(ctx, host, a))));
+
+        LinearLayout cVoice = column(ctx, cols, tr ? "Gamze Sesli Asistan & Nöral TTS Motoru" : "Gamze Voice Assistant & Neural TTS Engine", 0);
+
         boolean emaOn = Prefs.emaTts(ctx);
-        boolean emaSupported = com.cinetv.launcher.ai.EmaLightningTts.isSupportedHardware(ctx);
         int level = Prefs.ttsLevel(ctx);
-        String levelLabel = level == Prefs.TTS_LEVEL_SEARCH_ONLY
-                ? (tr ? "Sadece Arama" : "Search Only")
-                : level == Prefs.TTS_LEVEL_PROACTIVE
-                ? (tr ? "Tam Proaktif" : "Full Proactive")
+        String levelLabel = level == Prefs.TTS_LEVEL_SEARCH_ONLY ? (tr ? "Sadece Arama" : "Search Only")
+                : level == Prefs.TTS_LEVEL_PROACTIVE ? (tr ? "Tam Proaktif" : "Full Proactive")
                 : (tr ? "Dengeli" : "Balanced");
-        String emaTitle = tr
-                ? "Gamze Sesli Asistan (EMA Lightning & Uzamsal Ses)"
-                : "Gamze Voice Assistant (EMA Lightning & Spatial Audio)";
-        String emaSub = emaOn
-                ? (tr
-                        ? "Açık · " + levelLabel + " · Akustik uzamsal ses devrede · Seviyeyi ayarlamak için dokunun"
-                        : "On · " + levelLabel + " · Spatial acoustics active · Tap to adjust")
-                : (tr
-                        ? (emaSupported ? "Kapalı · Sesli yanıtları ve asistanı etkinleştirmek için dokunun" : "Kapalı · Yalnızca orta ve üst performans profilinde önerilir")
-                        : "Off · Recommended for Mid and High performance profiles");
-        LinearLayout emaTile = Controls.tile(ctx, emaTitle, emaSub, emaOn, v -> {
-            host.push(() -> buildTtsSettings(ctx, host, a));
-        });
+        LinearLayout emaTile = Controls.tile(ctx,
+                tr ? "Gamze Sesli Asistan (Proaktif Seviye)" : "Gamze Voice Assistant (Proactivity)",
+                emaOn ? ((tr ? "Açık · " : "On · ") + levelLabel + (tr ? " · Uzamsal ses aktif" : " · Spatial audio active"))
+                      : (tr ? "Kapalı · Sesli yanıtları açmak için dokunun" : "Off · Tap to enable voice replies"),
+                emaOn, v -> host.push(() -> buildTtsSettings(ctx, host, a)));
         emaTile.setTag("opt_ema_tts");
-        cAi.addView(emaTile);
+        cVoice.addView(emaTile);
+
+        // Live TTS Speech Speed Cycler (0.85x · 1.00x · 1.15x · 1.25x)
+        final float[] speeds = {0.85f, 1.00f, 1.15f, 1.25f};
+        float curSpeed = EmaLightningTts.speechSpeed(ctx);
+        LinearLayout speedTile = Controls.tile(ctx,
+                tr ? "Konuşma Hızı (TTS)" : "Voice Speech Speed (TTS)",
+                String.format(Locale.US, "%.2fx", curSpeed) + (tr ? " · Değiştirmek için OK'a basın" : " · Press OK to cycle"),
+                Math.abs(curSpeed - 1.0f) > 0.02f, v -> {
+                    float now = EmaLightningTts.speechSpeed(ctx);
+                    int nextIdx = 0;
+                    for (int s = 0; s < speeds.length; s++) {
+                        if (Math.abs(speeds[s] - now) < 0.05f) {
+                            nextIdx = (s + 1) % speeds.length;
+                            break;
+                        }
+                    }
+                    float next = speeds[nextIdx];
+                    Prefs.get(ctx).edit().putFloat("tts_speed", next).apply();
+                    UiKit.toast(ctx, (tr ? "Konuşma hızı: " : "Speech speed: ") + String.format(Locale.US, "%.2fx", next));
+                    host.replace(() -> buildSettings(ctx, host, a, PAGE_AI, "opt_tts_speed"));
+                });
+        speedTile.setTag("opt_tts_speed");
+        cVoice.addView(speedTile);
+
+        // Live Voice Engine Mode Cycler (Auto: Gemini -> EMA -> System | Gemini | EMA | System)
+        final String[] engines = {"auto", "gemini", "ema", "system"};
+        String curEngine = EmaLightningTts.engineMode(ctx);
+        LinearLayout engineTile = Controls.tile(ctx,
+                tr ? "Nöral Ses Motoru Önceliği" : "Neural Voice Engine Priority",
+                ttsEngineLabel(curEngine, tr),
+                !"system".equalsIgnoreCase(curEngine), v -> {
+                    String now = EmaLightningTts.engineMode(ctx);
+                    int idx = 0;
+                    for (int e = 0; e < engines.length; e++) {
+                        if (engines[e].equalsIgnoreCase(now)) {
+                            idx = (e + 1) % engines.length;
+                            break;
+                        }
+                    }
+                    String next = engines[idx];
+                    Prefs.get(ctx).edit().putString("tts_engine", next).apply();
+                    UiKit.toast(ctx, ttsEngineLabel(next, tr));
+                    host.replace(() -> buildSettings(ctx, host, a, PAGE_AI, "opt_tts_engine"));
+                });
+        engineTile.setTag("opt_tts_engine");
+        cVoice.addView(engineTile);
 
         LinearLayout gamzeChatTile = Controls.tile(ctx,
-                tr ? "Gamze · Sinema Asistanı" : "Gamze · Cinema Assistant",
-                tr ? "Sinema teorisi, felsefe, sahne analizi ve canlı vitrin küratörlüğü için çok turlu akıllı sohbet"
-                   : "Multi-turn smart chat for cinema theory, scene analysis & live curation",
+                tr ? "Gamze · Sinema Sohbeti" : "Gamze · Cinema Chat",
+                tr ? "Film analizi, felsefe ve anlık vitrin küratörlüğü için canlı sohbet"
+                   : "Live multi-turn chat for film analysis & instant shelf curation",
                 LlmClient.isConfigured(ctx),
                 v -> host.push(() -> buildGamzeChatModal(ctx, host, a)));
         gamzeChatTile.setTag("opt_gamze_chat");
-        cAi.addView(gamzeChatTile);
+        cVoice.addView(gamzeChatTile);
+    }
 
-        String city = Prefs.city(ctx);
-        cAi.addView(Controls.tile(ctx, ctx.getString(R.string.weather_city), city != null ? city : ctx.getString(R.string.weather_auto), city != null,
-                v -> host.push(() -> buildCityInput(ctx, host, a))));
+    private static String ttsEngineLabel(String mode, boolean tr) {
+        if ("gemini".equalsIgnoreCase(mode)) return tr ? "Sadece Gemini Nöral TTS (Yüksek Kalite)" : "Gemini Neural TTS Only (Studio)";
+        if ("ema".equalsIgnoreCase(mode)) return tr ? "EMA Lightning (Ücretsiz Türkçe Nöral)" : "EMA Lightning (Free Neural)";
+        if ("system".equalsIgnoreCase(mode)) return tr ? "Çevrimdışı TV Sistem Sesi" : "Offline TV System TTS";
+        return tr ? "Otomatik (Gemini → EMA → Sistem)" : "Auto (Gemini → EMA → System)";
+    }
 
-        // =========================================================================
-        // 4. SECTION: SİSTEM & TV DONANIMI (SYSTEM & TV HARDWARE)
-        // =========================================================================
-        LinearLayout cTv = column(ctx, cols, R.string.col_tv, colWidth);
-        boolean isHome = com.cinetv.launcher.HomeGuard.isDefault(ctx);
-        LinearLayout homeTile = Controls.tile(ctx, tr ? "Varsayılan Başlatıcı & Ana Ekran" : "Default Home Launcher",
-                isHome ? (tr ? "CineTV varsayılan ana ekran · Yönetmek veya TV başlatıcısını geri getirmek için dokunun"
-                             : "CineTV is default home · Tap to manage or restore TV launcher")
-                       : (tr ? "CineTV'yi tek ana ekran yapmak için dokunun" : "Tap to make CineTV the default Home"),
-                isHome, v -> host.push(() -> buildHomeLaunchers(ctx, host)));
-        homeTile.setTag("opt_home_launchers");
-        cTv.addView(homeTile);
+    // ── Category 3: TV Sistemi & Donanım Beyni ──────────────────────────────────────────────────
+    private static void populateSystemBrainCategory(final Context ctx, final ModalHost host, final Actions a,
+                                                    LinearLayout cols, final TvSystemBrain.Snapshot snap, final boolean tr) {
+        // Live Hardware Telemetry Hero Banner (raw_banner — excluded from gridify)
+        LinearLayout banner = new LinearLayout(ctx);
+        banner.setTag("raw_banner");
+        banner.setOrientation(LinearLayout.VERTICAL);
+        banner.setPadding(UiKit.px(20), UiKit.px(16), UiKit.px(20), UiKit.px(16));
+        banner.setBackground(new Glass(banner, UiKit.pxf(18), Glass.Style.CONTROL));
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        blp.bottomMargin = UiKit.px(18);
 
-        boolean a11y = com.cinetv.launcher.TvKeyInterceptorService.getInstance() != null;
-        cTv.addView(Controls.tile(ctx,
-                tr ? "Fiziksel Kumanda & Renkli Tuş Özelleştirme" : "Remote & Color Key Customization",
-                a11y ? (tr ? "Kırmızı, Yeşil, Sarı, Mavi ve özel tuşlara CineSub veya eylem ata (Global servis aktif)"
-                           : "Assign CineSub and actions to colored keys (Global service active)")
-                     : (tr ? "Kırmızı, Yeşil, Sarı, Mavi tuşlara CineSub ve eylem ata"
-                           : "Assign CineSub and actions to colored keys"),
-                true, v -> host.push(() -> buildKeyCapture(ctx, host, a))));
+        TextView hwTitle = UiKit.bold(ctx, 17, 0xFF34D399);
+        hwTitle.setText(snap.manufacturer + " " + snap.model + "  ·  " + snap.soc + " (" + snap.cpuCores + " Core)");
+        banner.addView(hwTitle);
 
-        LinearLayout a11yTile = Controls.tile(ctx, tr ? "Erişilebilirlik" : "Accessibility",
-                tr ? "Kontrast, hareket azaltma, arayüz/yazı boyutu ve TV erişilebilirliği" : "Contrast, reduce motion, UI/text scale & TV accessibility", false,
-                v -> host.push(() -> buildAccessibility(ctx, host, a)));
-        a11yTile.setTag("opt_accessibility");
-        cTv.addView(a11yTile);
+        TextView hwLine1 = UiKit.label(ctx, 14, UiKit.INK);
+        hwLine1.setPadding(0, UiKit.px(6), 0, 0);
+        hwLine1.setText((tr ? "Panel: " : "Panel: ") + snap.resolutionBadge() + " @ " + Math.round(snap.refreshHz) + "Hz"
+                + "  ·  HDR: " + snap.hdrSummary()
+                + "  ·  " + (tr ? "Ses Çıkışı: " : "Audio Route: ") + snap.activeAudioRoute + " (%" + snap.volumePercent + ")");
+        banner.addView(hwLine1);
 
-        cTv.addView(Controls.tile(ctx, tr ? "Görüntü, Ses, Ağ & Optimizasyon" : "Picture, Sound, Network & Optimization",
-                tr ? "TV Denetçisi verilerine göre optimize et, DNS seç ve test et" : "Optimize from TV Inspector data, pick DNS, test",
-                false, v -> setup(ctx, host, true)));
+        TextView hwLine2 = UiKit.label(ctx, 13, UiKit.INK_DIM);
+        hwLine2.setPadding(0, UiKit.px(4), 0, 0);
+        hwLine2.setText("Android " + snap.androidVersion + " (API " + snap.apiLevel + ")"
+                + "  ·  RAM: " + snap.ramAvailMb + " / " + snap.ramTotalMb + " MB " + (tr ? "boş" : "free")
+                + "  ·  " + (tr ? "Depolama: " : "Storage: ") + snap.storageFreeGb + " / " + snap.storageTotalGb + " GB");
+        banner.addView(hwLine2);
+        cols.addView(banner, blp);
+
+        // Section 3A: HDMI-CEC, Panel & Audio Passthrough Brain
+        LinearLayout cBrain = column(ctx, cols, tr ? "HDMI-CEC, Görüntü Motoru & eARC Ses" : "HDMI-CEC, Display Engine & eARC Audio", 0);
+
+        LinearLayout cecTile = Controls.toggleTile(ctx,
+                tr ? "HDMI-CEC Kontrolü" : "HDMI-CEC Control",
+                snap.cecEnabled ? (tr ? "Açık · TV, Soundbar ve cihazlar tek kumandayla senkron" : "On · TV, Soundbar & devices synced")
+                                : (tr ? "Kapalı" : "Off"),
+                snap.cecEnabled, (newActive, subLabel, sw) -> {
+                    TvSystemBrain.setHdmiCecEnabled(ctx, newActive);
+                    subLabel.setText(newActive
+                            ? (tr ? "Açık · TV, Soundbar ve cihazlar tek kumandayla senkron" : "On · TV, Soundbar & devices synced")
+                            : (tr ? "Kapalı" : "Off"));
+                });
+        cecTile.setTag("opt_cec_enabled");
+        cBrain.addView(cecTile);
+
+        LinearLayout cecWakeTile = Controls.toggleTile(ctx,
+                tr ? "HDMI Otomatik Uyandırma" : "HDMI Auto-Wake",
+                snap.cecAutoWake ? (tr ? "Açık · Cihaz açılınca TV otomatik uyanır" : "On · TV wakes with connected device")
+                                 : (tr ? "Kapalı" : "Off"),
+                snap.cecAutoWake, (newActive, subLabel, sw) -> {
+                    TvSystemBrain.setHdmiAutoWake(ctx, newActive);
+                    subLabel.setText(newActive
+                            ? (tr ? "Açık · Cihaz açılınca TV otomatik uyanır" : "On · TV wakes with connected device")
+                            : (tr ? "Kapalı" : "Off"));
+                });
+        cecWakeTile.setTag("opt_cec_wake");
+        cBrain.addView(cecWakeTile);
+
+        LinearLayout afrTile = Controls.tile(ctx,
+                tr ? "Kare Hızı Eşleştirme (AFR 24p)" : "Match Content Frame Rate (AFR)",
+                TvSystemBrain.matchFrameRateLabel(snap.matchFrameRateMode, tr),
+                snap.matchFrameRateMode != TvSystemBrain.AFR_NEVER, v -> {
+                    int next = TvSystemBrain.cycleMatchFrameRate(ctx);
+                    UiKit.toast(ctx, TvSystemBrain.matchFrameRateLabel(next, tr));
+                    host.replace(() -> buildSettings(ctx, host, a, PAGE_SYSTEM, "opt_afr_mode"));
+                });
+        afrTile.setTag("opt_afr_mode");
+        cBrain.addView(afrTile);
+
+        LinearLayout allmTile = Controls.toggleTile(ctx,
+                tr ? "ALLM Düşük Gecikmeli Oyun Modu" : "ALLM Low-Latency Game Mode",
+                snap.allmEnabled ? (tr ? "Açık · Minimum görüntü işleme gecikmesi" : "On · Minimal post-processing latency")
+                                 : (tr ? "Kapalı · Sinema görüntü işleme" : "Off · Cinema image processing"),
+                snap.allmEnabled, (newActive, subLabel, sw) -> {
+                    TvSystemBrain.setAllmGameMode(ctx, newActive);
+                    subLabel.setText(newActive
+                            ? (tr ? "Açık · Minimum görüntü işleme gecikmesi" : "On · Minimal post-processing latency")
+                            : (tr ? "Kapalı · Sinema görüntü işleme" : "Off · Cinema image processing"));
+                });
+        allmTile.setTag("opt_allm_mode");
+        cBrain.addView(allmTile);
+
+        LinearLayout surroundTile = Controls.tile(ctx,
+                tr ? "Surround & eARC Passthrough" : "Surround & eARC Passthrough",
+                TvSystemBrain.surroundModeLabel(snap.surroundMode, tr),
+                snap.surroundMode != TvSystemBrain.SURROUND_NEVER, v -> {
+                    int next = TvSystemBrain.cycleSurroundMode(ctx);
+                    UiKit.toast(ctx, TvSystemBrain.surroundModeLabel(next, tr));
+                    host.replace(() -> buildSettings(ctx, host, a, PAGE_SYSTEM, "opt_surround_mode"));
+                });
+        surroundTile.setTag("opt_surround_mode");
+        cBrain.addView(surroundTile);
+
+        cBrain.addView(Controls.tile(ctx,
+                tr ? "CEC Tek Tuşla Uyandırma Sinyali" : "Send CEC One-Touch-Play Pulse",
+                tr ? "Bağlı AVR, Soundbar veya TV girişini anında aktif et" : "Instantly wake connected AVR, Soundbar or HDMI input",
+                false, v -> {
+                    TvSystemBrain.sendCecWakePulse(ctx);
+                    UiKit.toast(ctx, tr ? "HDMI-CEC uyandırma sinyali gönderildi" : "HDMI-CEC wake pulse sent");
+                }));
+
+        if (AppLauncher.liveTvPackage(ctx.getPackageManager()) != null || AppLauncher.hasHdmiSource(ctx)) {
+            boolean liveTv = AppCatalog.liveTvShown(ctx);
+            LinearLayout liveTvTile = Controls.toggleTile(ctx, ctx.getString(R.string.live_tv_tile),
+                    liveTv ? ctx.getString(R.string.live_tv_tile_on) : ctx.getString(R.string.state_off),
+                    liveTv, (newActive, subLabel, sw) -> {
+                        if (!newActive) AppCatalog.hide(ctx, AppLauncher.LIVE_TV);
+                        else AppCatalog.addToHome(ctx, AppLauncher.LIVE_TV);
+                        subLabel.setText(newActive ? ctx.getString(R.string.live_tv_tile_on) : ctx.getString(R.string.state_off));
+                        a.onAppsChanged();
+                    });
+            liveTvTile.setTag("opt_livetv");
+            cBrain.addView(liveTvTile);
+        }
+
+        // Section 3B: Live Physical HDMI & Tuner Inputs
+        if (!snap.inputs.isEmpty()) {
+            LinearLayout cInputs = column(ctx, cols, tr ? "Canlı Fiziksel TV Girişleri" : "Live Physical TV Inputs", 0);
+            int maxIn = Math.min(snap.inputs.size(), 6);
+            for (int i = 0; i < maxIn; i++) {
+                final TvSystemBrain.HardwareInput hi = snap.inputs.get(i);
+                String state = hi.connected ? (tr ? "Bağlı · Geçmek için OK" : "Connected · OK to switch")
+                        : (hi.standby ? (tr ? "Beklemede" : "Standby") : (tr ? "Sinyal Yok" : "No Signal"));
+                LinearLayout inTile = Controls.tile(ctx, hi.label + " (" + hi.kind + ")", state, hi.connected, v -> {
+                    host.closeImmediate();
+                    AppLauncher.openInput(ctx, hi.id);
+                });
+                inTile.setTag("opt_input_" + i);
+                cInputs.addView(inTile);
+            }
+        }
+
+        // Section 3C: Native TV OEM Settings Deep Links & Room Acoustics
+        LinearLayout cNative = column(ctx, cols, tr ? "TV Yerel Sistem Ayarları & Akustik" : "Native TV System Settings & Acoustics", 0);
+        cNative.addView(Controls.tile(ctx, tr ? "TV Görüntü & HDR Ayarları" : "TV Picture & HDR Settings",
+                tr ? "Panel parlaklığı, renk modu ve HDR menüsünü aç" : "Open native TV picture, color & HDR settings",
+                false, v -> TvSystemBrain.openPictureSettings(ctx)));
+        cNative.addView(Controls.tile(ctx, tr ? "TV Ses & Hoparlör Ayarları" : "TV Sound & Speaker Settings",
+                tr ? "Yerel ses çıkışı, eARC ve ekolayzer ayarları" : "Native audio output, eARC & equalizer settings",
+                false, v -> TvSystemBrain.openSoundSettings(ctx)));
+        cNative.addView(Controls.tile(ctx, tr ? "Bluetooth & Aksesuarlar" : "Bluetooth & Accessories",
+                tr ? "Kulaklık, soundbar ve kumanda eşleştirme" : "Headphones, soundbar & remote pairing",
+                false, v -> TvSystemBrain.openBluetoothSettings(ctx)));
+        cNative.addView(Controls.tile(ctx, tr ? "Ağ & Wi-Fi Ayarları" : "Network & Wi-Fi Settings",
+                tr ? "Bağlı ağ, Ethernet ve IP yapılandırması" : "Wi-Fi, Ethernet & IP configuration",
+                false, v -> TvSystemBrain.openNetworkSettings(ctx)));
+        cNative.addView(Controls.tile(ctx, tr ? "Depolama & Bellek" : "Storage & Memory",
+                snap.storageFreeGb + " GB " + (tr ? "boş · TV depolama yöneticisini aç" : "free · Open TV storage manager"),
+                false, v -> TvSystemBrain.openStorageSettings(ctx)));
+        cNative.addView(Controls.tile(ctx, ctx.getString(R.string.tv_settings), ctx.getString(R.string.tv_settings_hint),
+                false, v -> AppLauncher.openSystemSettings(ctx)));
 
         com.cinetv.launcher.device.AcousticsCalibrator.AudioOutputInfo outInfo = com.cinetv.launcher.device.AcousticsCalibrator.detectAudioOutput(ctx);
         boolean isCalibrated = com.cinetv.launcher.device.AcousticsCalibrator.isCalibrated(ctx);
-        cTv.addView(Controls.tile(ctx,
+        cNative.addView(Controls.tile(ctx,
                 tr ? "Oda Akustiği & Ses Kalibrasyonu" : "Room Acoustics & Sound Calibration",
-                isCalibrated ? (tr ? "Kalibre Edildi · " + outInfo.name : "Calibrated · " + outInfo.name)
-                             : (tr ? outInfo.name + " · Kalibre etmek veya test etmek için dokunun" : outInfo.name + " · Tap to test & calibrate"),
+                isCalibrated ? ((tr ? "Kalibre Edildi · " : "Calibrated · ") + outInfo.name)
+                             : (outInfo.name + (tr ? " · Test & kalibrasyon için dokunun" : " · Tap to test & calibrate")),
                 isCalibrated || outInfo.isExternal,
                 v -> host.push(() -> buildAcousticsCalibrationModal(ctx, host))));
 
         boolean notificationAccess = com.cinetv.launcher.service.NuvioPlaybackListenerService.hasNotificationAccess(ctx);
-        cTv.addView(Controls.tile(ctx, ctx.getString(R.string.nuvio_progress_title),
+        cNative.addView(Controls.tile(ctx, ctx.getString(R.string.nuvio_progress_title),
                 notificationAccess ? ctx.getString(R.string.nuvio_progress_enabled) : ctx.getString(R.string.nuvio_progress_hint),
                 notificationAccess, v -> {
                     if (!AppLauncher.openNotificationAccessSettings(ctx)) {
                         UiKit.toast(ctx, R.string.nuvio_progress_settings_unavailable);
                     }
                 }));
+    }
 
-        cTv.addView(Controls.tile(ctx, ctx.getString(R.string.tv_settings), ctx.getString(R.string.tv_settings_hint), false,
-                v -> AppLauncher.openSystemSettings(ctx)));
-        if (AppLauncher.liveTvPackage(ctx.getPackageManager()) != null || AppLauncher.hasHdmiSource(ctx)) {
-            boolean liveTv = AppCatalog.liveTvShown(ctx);
-            LinearLayout liveTvTile = Controls.toggleTile(ctx, ctx.getString(R.string.live_tv_tile),
-                    liveTv ? ctx.getString(R.string.live_tv_tile_on) : ctx.getString(R.string.state_off),
-                    liveTv, (newActive, subLabel, sw) -> {
-                if (!newActive) AppCatalog.hide(ctx, AppLauncher.LIVE_TV);
-                else AppCatalog.addToHome(ctx, AppLauncher.LIVE_TV);
-                subLabel.setText(newActive ? ctx.getString(R.string.live_tv_tile_on) : ctx.getString(R.string.state_off));
-                a.onAppsChanged();
-            });
-            liveTvTile.setTag("opt_livetv");
-            cTv.addView(liveTvTile);
+    // ── Category 4: Performans & Kontrol ────────────────────────────────────────────────────────
+    private static void populateControlCategory(final Context ctx, final ModalHost host, final Actions a, LinearLayout cols, final boolean tr) {
+        LinearLayout cPerf = column(ctx, cols, tr ? "Performans, Başlatıcı & Kumanda" : "Performance, Launcher & Remote", 0);
+
+        String perfMode = PerformanceProfile.mode(ctx);
+        String perfSub = ctx.getString(perfModeRes(perfMode)) + " · " + ctx.getString(tierRes(PerformanceProfile.tier(ctx)));
+        cPerf.addView(Controls.tile(ctx, ctx.getString(R.string.performance), perfSub,
+                !PerformanceProfile.MODE_AUTO.equals(perfMode),
+                v -> host.push(() -> buildPerformancePicker(ctx, host, a))));
+
+        cPerf.addView(Controls.tile(ctx,
+                tr ? "Görüntü, Ses, Ağ & Optimizasyon" : "Picture, Sound, Network & Optimization",
+                tr ? "TV Denetçisi verilerine göre optimize et, DNS seç ve test et" : "Optimize from TV Inspector data, pick DNS & test",
+                false, v -> setup(ctx, host, true)));
+
+        boolean isHome = HomeGuard.isDefault(ctx);
+        LinearLayout homeTile = Controls.tile(ctx, tr ? "Varsayılan Başlatıcı & Ana Ekran" : "Default Home Launcher",
+                isHome ? (tr ? "CineTV varsayılan ana ekran · Yönetmek için dokunun" : "CineTV is default home · Tap to manage")
+                       : (tr ? "CineTV'yi tek ana ekran yapmak için dokunun" : "Tap to make CineTV the default Home"),
+                isHome, v -> host.push(() -> buildHomeLaunchers(ctx, host)));
+        homeTile.setTag("opt_home_launchers");
+        cPerf.addView(homeTile);
+
+        boolean a11y = TvKeyInterceptorService.getInstance() != null;
+        cPerf.addView(Controls.tile(ctx,
+                tr ? "Fiziksel Kumanda & Renkli Tuşlar" : "Remote & Color Key Customization",
+                a11y ? (tr ? "Renkli tuşlara CineSub veya eylem ata (Global servis aktif)" : "Assign CineSub & actions to colored keys (Active)")
+                     : (tr ? "Kırmızı, Yeşil, Sarı, Mavi tuşlara eylem ata" : "Assign actions to colored remote keys"),
+                a11y, v -> host.push(() -> buildKeyCapture(ctx, host, a))));
+
+        LinearLayout a11yTile = Controls.tile(ctx, tr ? "Erişilebilirlik" : "Accessibility",
+                tr ? "Kontrast, hareket azaltma, yazı boyutu ve TV erişilebilirliği" : "Contrast, reduce motion, scale & TV accessibility",
+                false, v -> host.push(() -> buildAccessibility(ctx, host, a)));
+        a11yTile.setTag("opt_accessibility");
+        cPerf.addView(a11yTile);
+
+        LinearLayout cNuvio = column(ctx, cols, tr ? "Nuvio Ekosistemi & Güvenlik" : "Nuvio Ecosystem & Security", 0);
+
+        List<String> nuvioPkgs = AppLauncher.installedNuvioPackages(ctx);
+        if (nuvioPkgs.size() > 1) {
+            String currentSelected = AppLauncher.resolveNuvioPackage(ctx);
+            String currentPkgLabel = AppArtwork.getCleanLabel(currentSelected, currentSelected);
+            LinearLayout playerTile = Controls.tile(ctx,
+                    tr ? "Varsayılan Film Oynatıcı" : "Default Movie Player",
+                    currentPkgLabel, true, v -> {
+                        int idx = nuvioPkgs.indexOf(currentSelected);
+                        int nextIdx = (idx + 1) % nuvioPkgs.size();
+                        Prefs.setPreferredNuvioPackage(ctx, nuvioPkgs.get(nextIdx));
+                        host.replace(() -> buildSettings(ctx, host, a, PAGE_CONTROL, "opt_nuvio_player"));
+                    });
+            playerTile.setTag("opt_nuvio_player");
+            cNuvio.addView(playerTile);
         }
 
-        // =========================================================================
-        // 5. SECTION: REHBER, BAKIM & GÜVENLİK (GUIDE, MAINTENANCE & SECURITY)
-        // =========================================================================
-        LinearLayout cMaint = column(ctx, cols, tr ? "Rehber, Bakım & Donanım" : "Guide, Maintenance & Hardware", colWidth);
-        cMaint.addView(Controls.tile(ctx,
-                tr ? "CineTV Turu" : "CineTV Tour",
-                tr ? "Kumanda tuşları, vitrin ve tüm CineTV özelliklerini keşfet" : "Explore remote keys, shelves and all CineTV features", false,
-                v -> {
-                    host.closeImmediate();
-                    if (a != null) a.startTour();
-                }));
-        cMaint.addView(Controls.tile(ctx, tr ? "Kurulum Sihirbazı & Bileşen Kontrolü" : "Setup Wizard & Component Health",
-                tr ? "Eksik bileşenleri, anahtarları ve profilleri kontrol et" : "Check and setup components, keys & profiles", false,
-                v -> wizard(ctx, host)));
-        cMaint.addView(Controls.tile(ctx, tr ? "TV Denetçisi (Donanım, Panel & Telemetri)" : "TV Inspector (Hardware, Panel & Telemetry)",
-                tr ? "Ekran, HDR, ses çözücüleri, GitHub telemetrisi ve canlı tuşlar" : "Display, HDR, audio codecs, GitHub telemetry & live keys", false,
-                v -> host.push(() -> buildTvInspector(ctx, host))));
-        String curVer = AppUpdater.currentVersion(ctx);
-        cMaint.addView(Controls.tile(ctx, tr ? "Sürüm & Güncelleme" : "Version & Updates",
-                "v" + curVer + (tr ? " · Güncellemeleri Denetle" : " · Check for Updates"), false, v -> {
-            UiKit.toast(ctx, tr ? "GitHub güncellemeleri denetleniyor..." : "Checking GitHub updates...");
-            AppUpdater.checkForUpdates(ctx, new AppUpdater.UpdateCheckCallback() {
-                @Override
-                public void onUpdateAvailable(AppUpdater.ReleaseInfo info) {
-                    if (ctx instanceof android.app.Activity) {
-                        AppUpdater.showUpdateDialog((android.app.Activity) ctx, info);
-                    }
-                }
+        cNuvio.addView(Controls.tile(ctx,
+                tr ? "Nuvio Eklentilerini Yönet & Kur" : "Manage & Install Nuvio Addons",
+                tr ? "Küratörlü eklenti ve profil seçim penceresini aç" : "Select and install curated addons & profiles",
+                false, v -> host.push(() -> buildNuvioUpdateAddons(ctx, host))));
 
-                @Override
-                public void onUpToDate(String currentVersion) {
-                    UiKit.toast(ctx, tr
-                            ? "CineTV en güncel sürümde (v" + currentVersion + ")"
-                            : "CineTV is up to date (v" + currentVersion + ")");
-                }
-
-                @Override
-                public void onError(String message) {
-                    UiKit.toast(ctx, tr
-                            ? "Güncelleme denetimi başarısız: " + message
-                            : "Update check failed: " + message);
-                }
-            });
-        }));
         boolean adbActive = false;
         try {
             adbActive = android.provider.Settings.Global.getInt(ctx.getContentResolver(), android.provider.Settings.Global.ADB_ENABLED, 0) == 1;
         } catch (Throwable ignored) {}
-        final boolean finalAdb = adbActive;
         LinearLayout adbTile = Controls.toggleTile(ctx,
                 tr ? "Geliştirici & Hata Ayıklama Güvenliği" : "Developer & Debugging Security",
-                finalAdb ? (tr ? "Açık (Ağda aktif) · Kapatıp TV'yi izole etmek için dokunun" : "Active (Enabled on network) · Tap to disable & isolate TV")
-                         : (tr ? "Kapalı (Güvenli) · Mobil kumanda güvenle çalışır" : "Disabled (Secure) · Mobile remote works securely"),
-                finalAdb, (newActive, subLabel, sw) -> {
+                adbActive ? (tr ? "Açık (Ağda aktif) · Kapatıp TV'yi izole etmek için dokunun" : "Active on network · Tap to isolate TV")
+                          : (tr ? "Kapalı (Güvenli) · Mobil kumanda güvenle çalışır" : "Disabled (Secure) · Mobile remote works"),
+                adbActive, (newActive, subLabel, sw) -> {
                     try {
                         android.provider.Settings.Global.putInt(ctx.getContentResolver(), android.provider.Settings.Global.ADB_ENABLED, newActive ? 1 : 0);
                     } catch (Throwable ignored) {}
                     com.cinetv.launcher.remote.LocalAdb.shell(ctx, "settings put global adb_enabled " + (newActive ? "1" : "0"), 1500);
                     subLabel.setText(newActive
-                            ? (tr ? "Açık (Ağda aktif) · Kapatıp TV'yi izole etmek için dokunun" : "Active (Enabled on network) · Tap to disable & isolate TV")
-                            : (tr ? "Kapalı (Güvenli) · Mobil kumanda güvenle çalışır" : "Disabled (Secure) · Mobile remote works securely"));
+                            ? (tr ? "Açık (Ağda aktif) · Kapatıp TV'yi izole etmek için dokunun" : "Active on network · Tap to isolate TV")
+                            : (tr ? "Kapalı (Güvenli) · Mobil kumanda güvenle çalışır" : "Disabled (Secure) · Mobile remote works"));
                     UiKit.toast(ctx, newActive
                             ? (tr ? "Ağda hata ayıklama etkinleştirildi" : "Debugging enabled")
                             : (tr ? "USB Hata ayıklama kapatıldı. TV'niz güvenli modda." : "USB debugging disabled. TV is secured."));
                 });
         adbTile.setTag("opt_adb_sec");
-        cMaint.addView(adbTile);
-        cMaint.addView(Controls.tile(ctx, tr ? "Nuvio Eklentilerini Yönet & Kur" : "Manage & Install Nuvio Addons",
-                tr ? "Eklenti ve profil seçim penceresini aç" : "Select and install curated addons", false,
-                v -> host.push(() -> buildNuvioUpdateAddons(ctx, host))));
-        cMaint.addView(Controls.tile(ctx, ctx.getString(R.string.reboot), null, false, v -> a.reboot()));
-        cMaint.addView(Controls.alarm(ctx, ctx.getString(R.string.destroy), v -> host.push(() -> buildDestroy(ctx, host))));
+        cNuvio.addView(adbTile);
+    }
 
-        // Lay all columns into multi-column responsive grids
-        final int gridCols = wide ? 3 : 2;
-        final List<LinearLayout> allRows = new ArrayList<>();
-        for (int i = 0; i < cols.getChildCount(); i++) {
-            if (cols.getChildAt(i) instanceof LinearLayout) {
-                gridify(ctx, (LinearLayout) cols.getChildAt(i), gridCols, i, allRows);
-            }
-        }
+    // ── Category 5: Hakkında & Kurtarma ─────────────────────────────────────────────────────────
+    private static void populateAboutCategory(final Context ctx, final ModalHost host, final Actions a, LinearLayout cols, final boolean tr) {
+        LinearLayout cInfo = column(ctx, cols, tr ? "Rehber, Denetçi & Güncellemeler" : "Guide, Inspector & Updates", 0);
 
-        // Circular Navigation: Seamless loop from bottom-most tiles to top-most tiles and vice versa
-        if (!allRows.isEmpty()) {
-            final LinearLayout firstRow = allRows.get(0);
-            final LinearLayout lastRow = allRows.get(allRows.size() - 1);
+        cInfo.addView(Controls.tile(ctx,
+                tr ? "CineTV Turu" : "CineTV Tour",
+                tr ? "Kumanda tuşları, vitrin ve tüm CineTV özelliklerini keşfet" : "Explore remote keys, shelves and all CineTV features",
+                false, v -> {
+                    host.closeImmediate();
+                    if (a != null) a.startTour();
+                }));
 
-            for (int r = 0; r < allRows.size(); r++) {
-                final LinearLayout row = allRows.get(r);
-                final boolean isFirstRow = (r == 0);
-                final boolean isLastRow = (r == allRows.size() - 1);
-                final int rowCount = row.getChildCount();
+        cInfo.addView(Controls.tile(ctx,
+                tr ? "Kurulum Sihirbazı & Bileşen Kontrolü" : "Setup Wizard & Component Health",
+                tr ? "Eksik bileşenleri, anahtarları ve profilleri kontrol et" : "Check and setup components, keys & profiles",
+                false, v -> wizard(ctx, host)));
 
-                for (int c = 0; c < rowCount; c++) {
-                    final View tile = row.getChildAt(c);
-                    final int colIdx = c;
-                    final boolean isFirstCol = (c == 0);
-                    final boolean isLastCol = (c == rowCount - 1);
+        cInfo.addView(Controls.tile(ctx,
+                tr ? "TV Denetçisi (Donanım, Panel & Telemetri)" : "TV Inspector (Hardware, Panel & Telemetry)",
+                tr ? "Ekran, HDR, ses çözücüleri ve canlı kumanda tuşları" : "Display, HDR, audio codecs & live remote keys",
+                false, v -> host.push(() -> buildTvInspector(ctx, host))));
 
-                    tile.setOnKeyListener((v, keyCode, event) -> {
-                        if (event.getAction() == KeyEvent.ACTION_DOWN) {
-                            if (isFirstRow && keyCode == KeyEvent.KEYCODE_DPAD_UP) {
-                                scroll.scrollTo(0, cols.getBottom());
-                                int target = Math.min(colIdx, lastRow.getChildCount() - 1);
-                                lastRow.getChildAt(target).post(() -> lastRow.getChildAt(target).requestFocus());
-                                return true;
-                            }
-                            if (isLastRow && keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
-                                scroll.scrollTo(0, 0);
-                                int target = Math.min(colIdx, firstRow.getChildCount() - 1);
-                                firstRow.getChildAt(target).post(() -> firstRow.getChildAt(target).requestFocus());
-                                return true;
-                            }
-                            if (isFirstCol && rowCount > 1 && keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
-                                row.getChildAt(rowCount - 1).requestFocus();
-                                return true;
-                            }
-                            if (isLastCol && rowCount > 1 && keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
-                                row.getChildAt(0).requestFocus();
-                                return true;
+        String curVer = AppUpdater.currentVersion(ctx);
+        cInfo.addView(Controls.tile(ctx,
+                tr ? "Sürüm & Güncelleme" : "Version & Updates",
+                "v" + curVer + (tr ? " · Güncellemeleri Denetle" : " · Check for Updates"),
+                false, v -> {
+                    UiKit.toast(ctx, tr ? "GitHub güncellemeleri denetleniyor..." : "Checking GitHub updates...");
+                    AppUpdater.checkForUpdates(ctx, new AppUpdater.UpdateCheckCallback() {
+                        @Override
+                        public void onUpdateAvailable(AppUpdater.ReleaseInfo info) {
+                            if (ctx instanceof android.app.Activity) {
+                                AppUpdater.showUpdateDialog((android.app.Activity) ctx, info);
                             }
                         }
-                        return false;
+                        @Override
+                        public void onUpToDate(String currentVersion) {
+                            UiKit.toast(ctx, tr
+                                    ? "CineTV en güncel sürümde (v" + currentVersion + ")"
+                                    : "CineTV is up to date (v" + currentVersion + ")");
+                        }
+                        @Override
+                        public void onError(String message) {
+                            UiKit.toast(ctx, tr
+                                    ? "Güncelleme denetimi başarısız: " + message
+                                    : "Update check failed: " + message);
+                        }
                     });
-                }
-            }
-        }
+                }));
 
-        attachScrollArrows(ctx, frame, scroll, cols);
-
-        if (focusTag != null) {
-            root.post(() -> {
-                View target = root.findViewWithTag(focusTag);
-                if (target != null) {
-                    target.requestFocus();
-                }
-            });
-        }
-        return root;
+        LinearLayout cDanger = column(ctx, cols, tr ? "Güç & Güvenli Kurtarma" : "Power & Safe Recovery", 0);
+        cDanger.addView(Controls.tile(ctx, ctx.getString(R.string.reboot),
+                tr ? "TV'yi temiz biçimde yeniden başlat" : "Cleanly restart the TV", false, v -> a.reboot()));
+        cDanger.addView(Controls.alarm(ctx, ctx.getString(R.string.destroy), v -> host.push(() -> buildDestroy(ctx, host))));
     }
 
     private static LinearLayout column(Context ctx, LinearLayout cols, int titleRes, int widthDesign) {
@@ -738,20 +1286,26 @@ public final class Panels {
                 int rowsCount = 0;
                 for (int i = 0; i < content.getChildCount(); i++) {
                     View s = content.getChildAt(i);
+                    Object tag = s.getTag();
+                    if ("cat_hero".equals(tag) || "raw_banner".equals(tag)) continue;
                     if (s instanceof LinearLayout) rowsCount += Math.max(0, ((LinearLayout) s).getChildCount() - 1);
                 }
                 if (rowsCount > 0) {
-                    int add = (viewport - used) / rowsCount;
-                    for (int i = 0; i < content.getChildCount(); i++) {
-                        View s = content.getChildAt(i);
-                        if (!(s instanceof LinearLayout)) continue;
-                        LinearLayout sec = (LinearLayout) s;
-                        for (int k = 1; k < sec.getChildCount(); k++) {
-                            View row = sec.getChildAt(k);
-                            if (row instanceof LinearLayout) {
-                                for (int t = 0; t < ((LinearLayout) row).getChildCount(); t++) {
-                                    View tile = ((LinearLayout) row).getChildAt(t);
-                                    tile.setMinimumHeight(tile.getMinimumHeight() + add);
+                    int add = Math.min(UiKit.px(26), (viewport - used) / rowsCount);
+                    if (add > 0) {
+                        for (int i = 0; i < content.getChildCount(); i++) {
+                            View s = content.getChildAt(i);
+                            Object tag = s.getTag();
+                            if ("cat_hero".equals(tag) || "raw_banner".equals(tag)) continue;
+                            if (!(s instanceof LinearLayout)) continue;
+                            LinearLayout sec = (LinearLayout) s;
+                            for (int k = 1; k < sec.getChildCount(); k++) {
+                                View row = sec.getChildAt(k);
+                                if (row instanceof LinearLayout) {
+                                    for (int t = 0; t < ((LinearLayout) row).getChildCount(); t++) {
+                                        View tile = ((LinearLayout) row).getChildAt(t);
+                                        tile.setMinimumHeight(tile.getMinimumHeight() + add);
+                                    }
                                 }
                             }
                         }
@@ -2190,7 +2744,7 @@ public final class Panels {
                 {HardwareKeys.ALL_APPS, tr ? "Tüm Uygulamalar" : "All Applications"}
         };
 
-        final java.util.function.BiConsumer<Integer, Integer> showActionChooser = (kc, sc) -> {
+        final KeyActionChooser showActionChooser = (kc, sc) -> {
             choices.removeAllViews();
             TextView subH = UiKit.bold(ctx, 18, Color.parseColor("#34C759"));
             subH.setText(tr ? "Bu tuş basıldığında ne açılsın?" : "What should this button open?");
@@ -2269,7 +2823,7 @@ public final class Panels {
                 com.cinetv.launcher.device.SystemAudio.click(ctx);
                 body.setText(name + (tr ? " tuşu seçildi. Yeni görevini belirleyin:" : " selected. Choose action:"));
                 colorKeysGrid.setVisibility(View.GONE);
-                showActionChooser.accept(pkc, psc);
+                showActionChooser.show(pkc, psc);
             });
             LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             if (i % 3 > 0) blp.leftMargin = UiKit.px(12);
@@ -2284,7 +2838,7 @@ public final class Panels {
             final int kc = keyCode, sc = e.getScanCode();
             body.setText(ctx.getString(R.string.remote_keys_captured, kc, sc));
             colorKeysGrid.setVisibility(View.GONE);
-            showActionChooser.accept(kc, sc);
+            showActionChooser.show(kc, sc);
             return true;
         });
 

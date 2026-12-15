@@ -246,8 +246,7 @@ public final class DeviceTweaks {
         java.io.File baselineFile = new java.io.File(BASELINE_FILE);
         if (!p.contains(ORIGINALS) && baselineFile.isFile() && baselineFile.length() > 10) {
             try {
-                byte[] bytes = java.nio.file.Files.readAllBytes(baselineFile.toPath());
-                String jsonStr = new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
+                String jsonStr = readFileUtf8(baselineFile);
                 org.json.JSONObject existing = new org.json.JSONObject(jsonStr);
                 p.edit().putString(ORIGINALS, existing.toString()).apply();
                 String origHome = existing.optString("meta:original_home_pkg", "");
@@ -290,6 +289,16 @@ public final class DeviceTweaks {
         }
     }
 
+    private static String readFileUtf8(java.io.File file) throws java.io.IOException {
+        try (java.io.FileInputStream in = new java.io.FileInputStream(file)) {
+            java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = in.read(buf)) != -1) baos.write(buf, 0, n);
+            return new String(baos.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+        }
+    }
+
     /** Puts back what CineTV changed (timeouts, screensaver, accessibility, animations, DNS, audio, etc.) and drops its own keys. */
     public static void restoreOriginals(Context ctx) {
         if (ctx == null) return;
@@ -298,7 +307,7 @@ public final class DeviceTweaks {
             String raw = com.cinetv.launcher.service.Prefs.get(ctx).getString(ORIGINALS, "");
             java.io.File baselineFile = new java.io.File(BASELINE_FILE);
             if ((raw == null || raw.isEmpty() || "{}".equals(raw)) && baselineFile.isFile()) {
-                raw = new String(java.nio.file.Files.readAllBytes(baselineFile.toPath()), java.nio.charset.StandardCharsets.UTF_8);
+                raw = readFileUtf8(baselineFile);
             }
             org.json.JSONObject o = new org.json.JSONObject(raw == null || raw.isEmpty() ? "{}" : raw);
             String origHome = o.optString("meta:original_home_pkg", "");

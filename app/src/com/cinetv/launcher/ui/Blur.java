@@ -3,20 +3,39 @@ package com.cinetv.launcher.ui;
 import android.graphics.Bitmap;
 
 /**
- * Three-pass box blur (close to Gaussian) for small bitmaps. RenderEffect blur needs Android 12, most
- * TVs run 9-11, so glass samples a pre-blurred low-resolution copy of the environment instead.
+ * Three-pass separable box blur (mathematically close to true Gaussian) for small bitmaps.
+ * Uses bounded ThreadLocal scratch buffers to avoid repeated GC churn during theme switches.
  */
 public final class Blur {
+
+    private static final int MAX_POOLED_PIXELS = 256 * 256;
+    private static final ThreadLocal<int[][]> BUFFERS = new ThreadLocal<>();
 
     private Blur() {}
 
     /** Blurs in place and returns the same bitmap. Intended for bitmaps of a few hundred pixels. */
     public static Bitmap stack(Bitmap bmp, int radius) {
+        if (bmp == null || bmp.isRecycled() || radius <= 0) return bmp;
         int w = bmp.getWidth(), h = bmp.getHeight();
-        int[] px = new int[w * h];
-        int[] tmp = new int[w * h];
+        if (w <= 1 || h <= 1) return bmp;
+        int len = w * h;
+        int[] px;
+        int[] tmp;
+        if (len <= MAX_POOLED_PIXELS) {
+            int[][] pair = BUFFERS.get();
+            if (pair == null || pair[0].length < len) {
+                pair = new int[][]{new int[len], new int[len]};
+                BUFFERS.set(pair);
+            }
+            px = pair[0];
+            tmp = pair[1];
+        } else {
+            px = new int[len];
+            tmp = new int[len];
+        }
         bmp.getPixels(px, 0, w, 0, 0, w, h);
-        for (int pass = 0; pass < 2; pass++) {
+        // Three separable box passes closely approximate an optical Gaussian kernel
+        for (int pass = 0; pass < 3; pass++) {
             boxH(px, tmp, w, h, radius);
             boxV(tmp, px, w, h, radius);
         }
@@ -31,7 +50,10 @@ public final class Blur {
             int a = 0, rr = 0, g = 0, b = 0;
             for (int i = -r; i <= r; i++) {
                 int c = in[row + clamp(i, w)];
-                a += c >>> 24; rr += (c >> 16) & 255; g += (c >> 8) & 255; b += c & 255;
+                a += c >>> 24;
+                rr += (c >> 16) & 255;
+                g += (c >> 8) & 255;
+                b += c & 255;
             }
             for (int x = 0; x < w; x++) {
                 out[row + x] = ((a / div) << 24) | ((rr / div) << 16) | ((g / div) << 8) | (b / div);
@@ -51,7 +73,10 @@ public final class Blur {
             int a = 0, rr = 0, g = 0, b = 0;
             for (int i = -r; i <= r; i++) {
                 int c = in[clamp(i, h) * w + x];
-                a += c >>> 24; rr += (c >> 16) & 255; g += (c >> 8) & 255; b += c & 255;
+                a += c >>> 24;
+                rr += (c >> 16) & 255;
+                g += (c >> 8) & 255;
+                b += c & 255;
             }
             for (int y = 0; y < h; y++) {
                 out[y * w + x] = ((a / div) << 24) | ((rr / div) << 16) | ((g / div) << 8) | (b / div);

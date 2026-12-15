@@ -291,12 +291,22 @@ public class SpatialEnvironment extends View {
     }
 
     public void resume() {
+        if (theme == null) return;
         boolean missingBackdrop = (composited && (baseCache == null || baseCache.isRecycled()))
                 || (!theme.pureBlack && (wallpaper == null || wallpaper.isRecycled()))
-                || (theme != null && theme.signaturePattern && !theme.pureBlack && (pattern == null || pattern.isRecycled()));
-        if (missingBackdrop && !rebuilding && getWidth() > 0 && getHeight() > 0 && theme != null) {
+                || (theme.signaturePattern && !theme.pureBlack && (pattern == null || pattern.isRecycled()));
+        if (missingBackdrop && !rebuilding && getWidth() > 0 && getHeight() > 0) {
             rebuild(getWidth(), getHeight());
         }
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        if (focusAnimator != null) {
+            focusAnimator.cancel();
+            focusAnimator = null;
+        }
+        super.onDetachedFromWindow();
     }
 
     /** Frees heavy backdrop bitmaps (~20-25 MB) when CineTV is hidden behind Nuvio or a video player on low-RAM TVs. */
@@ -377,10 +387,18 @@ public class SpatialEnvironment extends View {
      * A soft shade under the header so the clock, date and shelf title read on every photographic theme.
      * Baked into the cached backdrop: it costs nothing per frame.
      */
+    private LinearGradient headerShadeShader;
+    private int headerShadeHeight = -1;
+
     private void headerShade(Canvas c, int w, int h) {
         float sh = h * 0.34f;
-        shadePaint.setShader(new LinearGradient(0, 0, 0, sh, new int[]{Color.argb(150, 0, 0, 0), Color.argb(70, 0, 0, 0), Color.TRANSPARENT},
-                new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+        if (headerShadeShader == null || headerShadeHeight != h) {
+            headerShadeHeight = h;
+            headerShadeShader = new LinearGradient(0, 0, 0, sh,
+                    new int[]{Color.argb(150, 0, 0, 0), Color.argb(70, 0, 0, 0), Color.TRANSPARENT},
+                    new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP);
+        }
+        shadePaint.setShader(headerShadeShader);
         c.drawRect(0, 0, w, sh, shadePaint);
         shadePaint.setShader(null);
     }

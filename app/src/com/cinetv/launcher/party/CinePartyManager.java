@@ -1309,8 +1309,11 @@ public final class CinePartyManager {
         }
     }
 
+    /** API 23-safe callback (avoids java.util.function.Consumer which requires API 24+). */
+    public interface LoreCallback { void onLore(String lore); }
+
     /** SnakePhile asks Gamze for one line about the film it just ate. */
-    public void getGamzeMovieLore(final String movieTitle, final java.util.function.Consumer<String> callback) {
+    public void getGamzeMovieLore(final String movieTitle, final LoreCallback callback) {
         work.execute(() -> {
             String lore = null;
             if (LlmClient.isConfigured(ctx) && !LlmClient.quotaOut()) {
@@ -1320,7 +1323,7 @@ public final class CinePartyManager {
             }
             if (lore == null || lore.isEmpty()) lore = filmFact(movieTitle);
             final String out = lore;
-            if (callback != null && out != null) main.post(() -> callback.accept(out));
+            if (callback != null && out != null) main.post(() -> callback.onLore(out));
         });
     }
 }

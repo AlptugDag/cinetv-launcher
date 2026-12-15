@@ -377,21 +377,23 @@ public final class AppLauncher {
             tvIntent.setPackage(null);
             if (start(ctx, tvIntent)) return true;
         }
-        if (imdbId != null && (imdbId.startsWith("tt") || imdbId.startsWith("tmdb:"))) {
+        boolean hasDirectNuvioId = imdbId != null && (imdbId.startsWith("tt") || imdbId.startsWith("tmdb:") || imdbId.contains(":"));
+        if (hasDirectNuvioId) {
             String kind = "series".equals(type) || "show".equals(type) ? "series" : "movie";
-            Intent open = new Intent(Intent.ACTION_VIEW, Uri.parse("nuvio://detail/" + kind + "/" + imdbId));
+            String encId = Uri.encode(imdbId, ":");
+            Intent open = new Intent(Intent.ACTION_VIEW, Uri.parse("nuvio://detail/" + kind + "/" + encId));
             if (targetPkg != null) open.setPackage(targetPkg);
             open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             if (start(ctx, open)) {
                 pressPlayWhenReady(ctx.getApplicationContext(), System.currentTimeMillis(), "series".equals(kind), preferResume);
                 return true;
             }
-            Intent detail = new Intent(Intent.ACTION_VIEW, Uri.parse("stremio:///detail/" + kind + "/" + imdbId));
+            Intent detail = new Intent(Intent.ACTION_VIEW, Uri.parse("stremio:///detail/" + kind + "/" + encId));
             if (targetPkg != null) detail.setPackage(targetPkg);
             detail.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             if (start(ctx, detail)) return true;
 
-            Intent nuvioUri = new Intent(Intent.ACTION_VIEW, Uri.parse("nuvio:///detail/" + kind + "/" + imdbId));
+            Intent nuvioUri = new Intent(Intent.ACTION_VIEW, Uri.parse("nuvio:///detail/" + kind + "/" + encId));
             if (targetPkg != null) nuvioUri.setPackage(targetPkg);
             nuvioUri.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             if (start(ctx, nuvioUri)) return true;
@@ -401,21 +403,43 @@ public final class AppLauncher {
         }
         // Fallback: If imdbId is missing or stream intent didn't catch, deep-link search directly into Nuvio
         String searchTarget = (originalTitle != null && !originalTitle.trim().isEmpty()) ? originalTitle.trim() : (title != null ? title.trim() : "");
-        if (!searchTarget.isEmpty()) {
-            try {
-                Intent searchIntent = new Intent(Intent.ACTION_VIEW, Uri.parse("stremio:///search?search=" + Uri.encode(searchTarget)));
-                if (targetPkg != null) searchIntent.setPackage(targetPkg);
-                searchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-                if (start(ctx, searchIntent)) return true;
-                searchIntent.setPackage(null);
-                if (start(ctx, searchIntent)) return true;
-            } catch (Throwable ignored) {}
+        if (!searchTarget.isEmpty() && openNuvioSearch(ctx, searchTarget)) {
+            return true;
         }
         if (targetPkg != null && launch(ctx, targetPkg)) return true;
         for (String p : installedNuvioPackages(ctx)) {
             if (launch(ctx, p)) return true;
         }
         return launchFirst(ctx, NUVIO_PACKAGES);
+    }
+
+    /** Deep-links a Home Screen search query directly into Nuvio's native content search screen. */
+    public static boolean openNuvioSearch(Context ctx, String query) {
+        if (ctx == null || query == null || query.trim().isEmpty()) return false;
+        String q = query.trim();
+        String encoded = Uri.encode(q);
+        String targetPkg = resolveNuvioPackage(ctx);
+        String activePkg = targetPkg != null ? targetPkg : NUVIO;
+        com.cinetv.launcher.TvKeyInterceptorService.launchedNuvioFromCineTv = true;
+        com.cinetv.launcher.TvKeyInterceptorService.markNuvioActive(activePkg);
+        com.cinetv.launcher.device.MemoryOptimizer.prepareForPlayback(ctx, activePkg);
+
+        String[] uris = {
+                "nuvio://search?q=" + encoded,
+                "nuvio:///search?search=" + encoded,
+                "stremio:///search?search=" + encoded
+        };
+        for (String u : uris) {
+            try {
+                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(u));
+                if (targetPkg != null) i.setPackage(targetPkg);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                if (start(ctx, i)) return true;
+                i.setPackage(null);
+                if (start(ctx, i)) return true;
+            } catch (Throwable ignored) {}
+        }
+        return targetPkg != null && launch(ctx, targetPkg);
     }
 
     public static void openWifiSettings(Context ctx) {

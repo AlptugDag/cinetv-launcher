@@ -107,6 +107,24 @@ final class ShelfSet {
 
         private float cachedW = -1, cachedH = -1, cachedLb = -1, cachedRb = -1, cachedDeckD = -1, cachedNosingH = -1;
         private int cachedPtCount = -1;
+        private boolean shadersDirty = true;
+        private float cachedMinFloor, cachedMaxFloor, cachedCenterFloor;
+        private float cachedLocX = Float.NaN;
+
+        // Cached shaders — rebuilt only when layout/curve changes (zero per-frame allocations in onDraw)
+        private Shader wallGradShader;
+        private Shader deckComposeShader;
+        private Shader grainGradShader;
+        private Shader refractionGradShader;
+        private Shader contactGradShader;
+        private Shader rimGradShader;
+        private Shader apexGradShader;
+        private Shader faceComposeShader;
+        private Shader moldingGradShader;
+        private Shader undercutGradShader;
+        private Shader neonWideShader, neonMidShader, neonCoreShader;
+        private Shader dropShadowGradShader;
+        private Shader underSpotShader, centerSpotShader;
 
         Layer(Context ctx, String scene, int caseW, float caseH) {
             super(ctx);
@@ -124,7 +142,18 @@ final class ShelfSet {
             if (this.spatial) {
                 this.spatial = false;
                 cachedW = -1;
+                shadersDirty = true;
                 invalidate();
+            }
+        }
+
+        @Override
+        protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+            super.onLayout(changed, left, top, right, bottom);
+            if (changed) {
+                cachedLocX = Float.NaN;
+                cachedW = -1;
+                shadersDirty = true;
             }
         }
 
@@ -137,20 +166,29 @@ final class ShelfSet {
             System.arraycopy(xs, 0, ptsX, 0, count);
             System.arraycopy(ys, 0, ptsY, 0, count);
             this.ptCount = count;
-            cachedW = -1; // force path rebuild
+            cachedW = -1; // force path & shader rebuild
+            shadersDirty = true;
             invalidate();
         }
 
+        private float resolveLocX() {
+            if (Float.isNaN(cachedLocX)) {
+                getLocationOnScreen(loc);
+                cachedLocX = loc[0];
+            }
+            return cachedLocX;
+        }
+
         private float leftBleed() {
-            getLocationOnScreen(loc);
-            return Math.max(UiKit.pxf(300), (float) Math.max(0, loc[0]) + UiKit.pxf(160));
+            float lx = resolveLocX();
+            return Math.max(UiKit.pxf(300), Math.max(0f, lx) + UiKit.pxf(160));
         }
 
         private float rightBleed() {
-            getLocationOnScreen(loc);
+            float lx = resolveLocX();
             float screenW = getResources().getDisplayMetrics().widthPixels;
-            float r = screenW - (loc[0] + getWidth());
-            return Math.max(UiKit.pxf(300), (float) Math.max(0, r) + UiKit.pxf(160));
+            float r = screenW - (lx + getWidth());
+            return Math.max(UiKit.pxf(300), Math.max(0f, r) + UiKit.pxf(160));
         }
 
         private final float[] tmpDeckBackY = new float[128];
@@ -205,15 +243,16 @@ final class ShelfSet {
             }
         }
 
-        private void ensurePaths(float w, float h, float lb, float rb, float deckDepth, float nosingH) {
+        private boolean ensurePaths(float w, float h, float lb, float rb, float deckDepth, float nosingH) {
             if (w == cachedW && h == cachedH && lb == cachedLb && rb == cachedRb
                     && deckDepth == cachedDeckD && nosingH == cachedNosingH
                     && ptCount == cachedPtCount) {
-                return;
+                return false;
             }
             cachedW = w; cachedH = h; cachedLb = lb; cachedRb = rb;
             cachedDeckD = deckDepth; cachedNosingH = nosingH;
             cachedPtCount = ptCount;
+            shadersDirty = true;
 
             float shadowH = UiKit.pxf(24);
             float contactH = UiKit.pxf(8);
@@ -235,6 +274,9 @@ final class ShelfSet {
 
             if (ptCount < 2) {
                 float fl = h * 0.78f;
+                cachedMinFloor = fl;
+                cachedMaxFloor = fl;
+                cachedCenterFloor = fl;
                 float startX = -lb, endX = w + rb;
                 wallShadowPath.addRect(startX, fl - deckDepth - wallShadowH, endX, fl - deckDepth, Path.Direction.CW);
                 deckPath.addRect(startX, fl - deckDepth, endX, fl, Path.Direction.CW);
@@ -249,11 +291,14 @@ final class ShelfSet {
                 grain3Path.moveTo(startX, fl - deckDepth * 0.22f); grain3Path.lineTo(endX, fl - deckDepth * 0.22f);
                 refractionPath.moveTo(startX, fl - deckDepth * 0.10f); refractionPath.lineTo(endX, fl - deckDepth * 0.10f);
                 neonTubePath.moveTo(startX, fl + nosingH + UiKit.pxf(1.0f)); neonTubePath.lineTo(endX, fl + nosingH + UiKit.pxf(1.0f));
-                return;
+                return true;
             }
 
+            float minF = ptsY[0], maxF = ptsY[0];
             float maxDist = Math.max(1f, w * 0.5f + Math.max(lb, rb));
             for (int i = 0; i < ptCount; i++) {
+                if (ptsY[i] < minF) minF = ptsY[i];
+                if (ptsY[i] > maxF) maxF = ptsY[i];
                 float dX = Math.abs(ptsX[i] - w * 0.5f);
                 float norm = Math.min(1f, dX / maxDist);
                 float persp = 1.0f - 0.65f * (norm * norm);
@@ -276,6 +321,9 @@ final class ShelfSet {
                 tmpGrain3Y[i] = ptsY[i] - curDeckD * 0.24f;
                 tmpRefractionY[i] = ptsY[i] - curDeckD * 0.12f;
             }
+            cachedMinFloor = minF;
+            cachedMaxFloor = maxF;
+            cachedCenterFloor = ptsY[ptCount / 2];
 
             // Wall contact shadow
             wallShadowPath.moveTo(ptsX[0], tmpWallShadowY[0]);
@@ -339,6 +387,128 @@ final class ShelfSet {
 
             neonTubePath.moveTo(ptsX[0], tmpNosingBotY[0] + UiKit.pxf(1.0f));
             buildSmoothCurveForward(neonTubePath, ptsX, tmpNosingBotY, ptCount);
+            return true;
+        }
+
+        private void rebuildShaders(int w, float startX, float endX, float deckDepth, float nosingH,
+                                    int[] deckColors, float[] deckPos,
+                                    int rimColor, int rimApexColor,
+                                    int[] faceColors, float[] facePos,
+                                    int moldingColor, int undercutColor,
+                                    int spotColor, int contactShadowColor,
+                                    int grainColor, boolean isGlass, boolean isNeon) {
+            float minFloor = cachedMinFloor;
+            float maxFloor = cachedMaxFloor;
+            float flCenter = cachedCenterFloor;
+
+            int edgeDim = Color.argb(255, 115, 115, 120);
+            int midDim = Color.argb(255, 210, 210, 215);
+            Shader hDimMask = new LinearGradient(
+                    startX, 0, endX, 0,
+                    new int[]{edgeDim, midDim, Color.WHITE, midDim, edgeDim},
+                    new float[]{0f, 0.28f, 0.5f, 0.72f, 1f},
+                    Shader.TileMode.CLAMP);
+
+            wallGradShader = new LinearGradient(0, minFloor - deckDepth - UiKit.pxf(10), 0, minFloor - deckDepth,
+                    Color.TRANSPARENT, Color.argb(135, 0, 0, 0), Shader.TileMode.CLAMP);
+
+            Shader deckV = new LinearGradient(0, minFloor - deckDepth, 0, maxFloor,
+                    deckColors, deckPos, Shader.TileMode.CLAMP);
+            deckComposeShader = new ComposeShader(deckV, hDimMask, PorterDuff.Mode.MULTIPLY);
+
+            grainGradShader = grainColor != 0
+                    ? new LinearGradient(startX, 0, endX, 0,
+                        new int[]{Color.TRANSPARENT, grainColor, Color.TRANSPARENT},
+                        new float[]{0.1f, 0.5f, 0.9f}, Shader.TileMode.CLAMP)
+                    : null;
+
+            refractionGradShader = isGlass
+                    ? new LinearGradient(startX, 0, endX, 0,
+                        new int[]{
+                                Color.argb(46, 56, 189, 248),
+                                Color.argb(175, 224, 242, 254),
+                                Color.argb(145, 244, 198, 255),
+                                Color.argb(46, 56, 189, 248)
+                        },
+                        new float[]{0.05f, 0.44f, 0.62f, 0.95f}, Shader.TileMode.CLAMP)
+                    : null;
+
+            contactGradShader = contactShadowColor != 0
+                    ? new LinearGradient(0, minFloor - UiKit.pxf(8), 0, maxFloor,
+                        Color.TRANSPARENT, contactShadowColor, Shader.TileMode.CLAMP)
+                    : null;
+
+            int rimDim = Color.argb(255,
+                    (int) (Color.red(rimColor) * 0.42f),
+                    (int) (Color.green(rimColor) * 0.42f),
+                    (int) (Color.blue(rimColor) * 0.42f));
+            rimGradShader = new LinearGradient(
+                    startX, 0, endX, 0,
+                    new int[]{rimDim, rimColor, rimDim},
+                    new float[]{0f, 0.5f, 1f},
+                    Shader.TileMode.CLAMP);
+
+            if (rimApexColor != 0) {
+                int apexDim = Color.argb(18, Color.red(rimApexColor), Color.green(rimApexColor), Color.blue(rimApexColor));
+                apexGradShader = new LinearGradient(startX, 0, endX, 0,
+                        new int[]{apexDim, rimApexColor, apexDim},
+                        new float[]{0.15f, 0.5f, 0.85f},
+                        Shader.TileMode.CLAMP);
+            } else {
+                apexGradShader = null;
+            }
+
+            Shader faceV = new LinearGradient(0, minFloor, 0, maxFloor + nosingH,
+                    faceColors, facePos, Shader.TileMode.CLAMP);
+            faceComposeShader = new ComposeShader(faceV, hDimMask, PorterDuff.Mode.MULTIPLY);
+
+            if (moldingColor != 0) {
+                int moldDim = Color.argb(255,
+                        (int) (Color.red(moldingColor) * 0.42f),
+                        (int) (Color.green(moldingColor) * 0.42f),
+                        (int) (Color.blue(moldingColor) * 0.42f));
+                moldingGradShader = new LinearGradient(
+                        startX, 0, endX, 0,
+                        new int[]{moldDim, moldingColor, moldDim},
+                        new float[]{0f, 0.5f, 1f},
+                        Shader.TileMode.CLAMP);
+            } else {
+                moldingGradShader = null;
+            }
+
+            undercutGradShader = undercutColor != 0
+                    ? new LinearGradient(startX, 0, endX, 0,
+                        new int[]{Color.argb(80, 0, 0, 0), undercutColor, Color.argb(80, 0, 0, 0)},
+                        new float[]{0.1f, 0.5f, 0.9f}, Shader.TileMode.CLAMP)
+                    : null;
+
+            if (isNeon) {
+                neonWideShader = new LinearGradient(startX, 0, endX, 0,
+                        new int[]{Color.argb(30, 6, 182, 212), Color.argb(85, 6, 182, 212), Color.argb(30, 6, 182, 212)},
+                        new float[]{0.1f, 0.5f, 0.9f}, Shader.TileMode.CLAMP);
+                neonMidShader = new LinearGradient(startX, 0, endX, 0,
+                        new int[]{Color.argb(60, 244, 114, 182), Color.argb(180, 244, 114, 182), Color.argb(60, 244, 114, 182)},
+                        new float[]{0.15f, 0.5f, 0.85f}, Shader.TileMode.CLAMP);
+                neonCoreShader = new LinearGradient(startX, 0, endX, 0,
+                        new int[]{Color.argb(90, 255, 230, 250), Color.rgb(255, 240, 252), Color.argb(90, 255, 230, 250)},
+                        new float[]{0.2f, 0.5f, 0.8f}, Shader.TileMode.CLAMP);
+            } else {
+                neonWideShader = neonMidShader = neonCoreShader = null;
+            }
+
+            dropShadowGradShader = new LinearGradient(0, minFloor + nosingH, 0, maxFloor + nosingH + UiKit.pxf(24),
+                    Color.argb(190, 0, 0, 0), Color.TRANSPARENT, Shader.TileMode.CLAMP);
+
+            if (spotColor != 0) {
+                float cx = w * 0.5f;
+                underSpotShader = new android.graphics.RadialGradient(cx, flCenter + nosingH + UiKit.pxf(6), UiKit.pxf(300),
+                        spotColor, Color.TRANSPARENT, Shader.TileMode.CLAMP);
+                centerSpotShader = new android.graphics.RadialGradient(cx, flCenter - UiKit.pxf(14), UiKit.pxf(340),
+                        spotColor, Color.TRANSPARENT, Shader.TileMode.CLAMP);
+            } else {
+                underSpotShader = centerSpotShader = null;
+            }
+            shadersDirty = false;
         }
 
         @Override
@@ -375,51 +545,32 @@ final class ShelfSet {
                                        boolean isGlass,
                                        boolean isNeon) {
             int w = getWidth(), h = getHeight();
+            if (w <= 0 || h <= 0) return;
             float lb = leftBleed(), rb = rightBleed();
             ensurePaths(w, h, lb, rb, deckDepth, nosingH);
-
-            float minFloor = ptCount > 0 ? ptsY[0] : h * 0.78f;
-            float maxFloor = ptCount > 0 ? ptsY[0] : h * 0.78f;
-            for (int i = 1; i < ptCount; i++) {
-                if (ptsY[i] < minFloor) minFloor = ptsY[i];
-                if (ptsY[i] > maxFloor) maxFloor = ptsY[i];
+            if (shadersDirty || deckComposeShader == null) {
+                rebuildShaders(w, -lb, w + rb, deckDepth, nosingH,
+                        deckColors, deckPos, rimColor, rimApexColor,
+                        faceColors, facePos, moldingColor, undercutColor,
+                        spotColor, contactShadowColor, grainColor, isGlass, isNeon);
             }
 
-            float startX = -lb, endX = w + rb;
-
-            // Ambient room lighting falloff mask
-            int edgeDim = Color.argb(255, 115, 115, 120);
-            int midDim = Color.argb(255, 210, 210, 215);
-            int centerBright = Color.WHITE;
-            Shader hDimMask = new LinearGradient(
-                    startX, 0, endX, 0,
-                    new int[]{edgeDim, midDim, centerBright, midDim, edgeDim},
-                    new float[]{0f, 0.28f, 0.5f, 0.72f, 1f},
-                    Shader.TileMode.CLAMP);
-
             // 0. Soft ambient contact shadow against the rear wall
-            Shader wallGrad = new LinearGradient(0, minFloor - deckDepth - UiKit.pxf(10), 0, minFloor - deckDepth,
-                    Color.TRANSPARENT, Color.argb(130, 0, 0, 0), Shader.TileMode.CLAMP);
             p.setStyle(Paint.Style.FILL);
-            p.setShader(wallGrad);
+            p.setShader(wallGradShader);
             c.drawPath(wallShadowPath, p);
 
             // 1. Deck surface
-            Shader deckV = new LinearGradient(0, minFloor - deckDepth, 0, maxFloor,
-                    deckColors, deckPos, Shader.TileMode.CLAMP);
-            p.setStyle(Paint.Style.FILL);
-            p.setShader(new ComposeShader(deckV, hDimMask, PorterDuff.Mode.MULTIPLY));
+            p.setShader(deckComposeShader);
             c.drawPath(deckPath, p);
 
             // 1a. Procedural timber grain or brushed hairline passes
-            if (grainColor != 0) {
+            if (grainGradShader != null) {
                 c.save();
                 c.clipPath(deckPath);
                 p.setStyle(Paint.Style.STROKE);
                 p.setStrokeWidth(UiKit.pxf(1.0f));
-                p.setShader(new LinearGradient(startX, 0, endX, 0,
-                        new int[]{Color.TRANSPARENT, grainColor, Color.TRANSPARENT},
-                        new float[]{0.1f, 0.5f, 0.9f}, Shader.TileMode.CLAMP));
+                p.setShader(grainGradShader);
                 c.drawPath(grain1Path, p);
                 c.drawPath(grain2Path, p);
                 c.drawPath(grain3Path, p);
@@ -427,147 +578,104 @@ final class ShelfSet {
             }
 
             // 1b. Optical glass internal refraction caustics
-            if (isGlass) {
+            if (refractionGradShader != null) {
                 c.save();
                 c.clipPath(deckPath);
                 p.setStyle(Paint.Style.STROKE);
                 p.setStrokeWidth(UiKit.pxf(1.6f));
-                p.setShader(new LinearGradient(startX, 0, endX, 0,
-                        new int[]{Color.argb(40, 56, 189, 248), Color.argb(160, 224, 242, 254), Color.argb(40, 56, 189, 248)},
-                        new float[]{0.05f, 0.5f, 0.95f}, Shader.TileMode.CLAMP));
+                p.setShader(refractionGradShader);
                 c.drawPath(refractionPath, p);
                 c.restore();
             }
 
             // 2. Contact shadow under DVD cases
-            if (contactShadowColor != 0) {
+            if (contactGradShader != null) {
                 p.setStyle(Paint.Style.FILL);
-                p.setShader(new LinearGradient(0, minFloor - UiKit.pxf(8), 0, maxFloor,
-                        Color.TRANSPARENT, contactShadowColor, Shader.TileMode.CLAMP));
+                p.setShader(contactGradShader);
                 c.drawPath(contactShadowPath, p);
             }
 
             // 3. Solid front rim bullnose catch line
-            int rimDim = Color.argb(255,
-                    (int) (Color.red(rimColor) * 0.42f),
-                    (int) (Color.green(rimColor) * 0.42f),
-                    (int) (Color.blue(rimColor) * 0.42f));
-            Shader rimShader = new LinearGradient(
-                    startX, 0, endX, 0,
-                    new int[]{rimDim, rimColor, rimDim},
-                    new float[]{0f, 0.5f, 1f},
-                    Shader.TileMode.CLAMP);
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(rimWidth);
-            p.setShader(rimShader);
+            p.setShader(rimGradShader);
             c.drawPath(rimPath, p);
 
             // 3b. Razor-sharp specular apex highlight bead
-            if (rimApexColor != 0) {
-                int apexDim = Color.argb(18, Color.red(rimApexColor), Color.green(rimApexColor), Color.blue(rimApexColor));
+            if (apexGradShader != null) {
                 p.setStyle(Paint.Style.STROKE);
                 p.setStrokeWidth(UiKit.pxf(1.0f));
-                p.setShader(new LinearGradient(startX, 0, endX, 0,
-                        new int[]{apexDim, rimApexColor, apexDim},
-                        new float[]{0.15f, 0.5f, 0.85f},
-                        Shader.TileMode.CLAMP));
+                p.setShader(apexGradShader);
                 c.drawPath(rimPath, p);
             }
 
             // 4. Fascia nosing
-            Shader faceV = new LinearGradient(0, minFloor, 0, maxFloor + nosingH,
-                    faceColors, facePos, Shader.TileMode.CLAMP);
             p.setStyle(Paint.Style.FILL);
-            p.setShader(new ComposeShader(faceV, hDimMask, PorterDuff.Mode.MULTIPLY));
+            p.setShader(faceComposeShader);
             c.drawPath(fasciaPath, p);
 
             // 5. Decorative / joinery molding line
-            if (moldingColor != 0) {
-                int moldDim = Color.argb(255,
-                        (int) (Color.red(moldingColor) * 0.42f),
-                        (int) (Color.green(moldingColor) * 0.42f),
-                        (int) (Color.blue(moldingColor) * 0.42f));
-                p.setShader(new LinearGradient(
-                        startX, 0, endX, 0,
-                        new int[]{moldDim, moldingColor, moldDim},
-                        new float[]{0f, 0.5f, 1f},
-                        Shader.TileMode.CLAMP));
+            if (moldingGradShader != null) {
+                p.setShader(moldingGradShader);
                 p.setStyle(Paint.Style.STROKE);
                 p.setStrokeWidth(UiKit.pxf(1.8f));
                 c.drawPath(moldingPath, p);
             }
 
             // 6. Undercut bottom chamfer line
-            if (undercutColor != 0) {
+            if (undercutGradShader != null) {
                 p.setStyle(Paint.Style.STROKE);
                 p.setStrokeWidth(UiKit.pxf(1.2f));
-                p.setShader(new LinearGradient(startX, 0, endX, 0,
-                        new int[]{Color.argb(80, 0, 0, 0), undercutColor, Color.argb(80, 0, 0, 0)},
-                        new float[]{0.1f, 0.5f, 0.9f}, Shader.TileMode.CLAMP));
+                p.setShader(undercutGradShader);
                 c.drawPath(undercutPath, p);
             }
 
             // 7. Neon diffuser tube & radiant under-glow (Neon Night theme)
-            if (isNeon) {
+            if (isNeon && neonWideShader != null) {
                 p.setStyle(Paint.Style.STROKE);
-                // Wide radiant ambient wash
                 p.setStrokeWidth(UiKit.pxf(12.0f));
-                p.setShader(new LinearGradient(startX, 0, endX, 0,
-                        new int[]{Color.argb(30, 6, 182, 212), Color.argb(85, 6, 182, 212), Color.argb(30, 6, 182, 212)},
-                        new float[]{0.1f, 0.5f, 0.9f}, Shader.TileMode.CLAMP));
+                p.setShader(neonWideShader);
                 c.drawPath(neonTubePath, p);
-                // Vibrant magenta neon tube halo
+
                 p.setStrokeWidth(UiKit.pxf(5.5f));
-                p.setShader(new LinearGradient(startX, 0, endX, 0,
-                        new int[]{Color.argb(60, 244, 114, 182), Color.argb(180, 244, 114, 182), Color.argb(60, 244, 114, 182)},
-                        new float[]{0.15f, 0.5f, 0.85f}, Shader.TileMode.CLAMP));
+                p.setShader(neonMidShader);
                 c.drawPath(neonTubePath, p);
-                // Bright white-hot core tube
+
                 p.setStrokeWidth(UiKit.pxf(1.8f));
-                p.setShader(new LinearGradient(startX, 0, endX, 0,
-                        new int[]{Color.argb(90, 255, 230, 250), Color.rgb(255, 240, 252), Color.argb(90, 255, 230, 250)},
-                        new float[]{0.2f, 0.5f, 0.8f}, Shader.TileMode.CLAMP));
+                p.setShader(neonCoreShader);
                 c.drawPath(neonTubePath, p);
             }
 
             // 8. Architectural drop shadow
             p.setStyle(Paint.Style.FILL);
-            p.setShader(new LinearGradient(0, minFloor + nosingH, 0, maxFloor + nosingH + UiKit.pxf(24),
-                    Color.argb(190, 0, 0, 0), Color.TRANSPARENT, Shader.TileMode.CLAMP));
+            p.setShader(dropShadowGradShader);
             c.drawPath(dropShadowPath, p);
 
             // 8b. Atmospheric stage footlight / underglow wash
-            if (spotColor != 0) {
+            if (underSpotShader != null) {
                 float cx = w * 0.5f;
-                float flCenter = ptCount > 0 ? ptsY[ptCount / 2] : h * 0.78f;
+                float flCenter = cachedCenterFloor;
                 float underR = UiKit.pxf(300);
                 p.setStyle(Paint.Style.FILL);
-                p.setShader(new android.graphics.RadialGradient(cx, flCenter + nosingH + UiKit.pxf(6), underR,
-                        spotColor, Color.TRANSPARENT, Shader.TileMode.CLAMP));
+                p.setShader(underSpotShader);
                 c.save();
                 c.clipPath(dropShadowPath);
                 c.drawRect(cx - underR, flCenter + nosingH, cx + underR, flCenter + nosingH + UiKit.pxf(40), p);
                 c.restore();
-                p.setShader(null);
             }
 
             // 9. Center stage ambient pool
-            p.setShader(null);
-            drawCenterSpotlight(c, w, h, deckDepth, spotColor);
-        }
-
-        private void drawCenterSpotlight(Canvas c, int w, int h, float deckDepth, int spotColor) {
-            if (spotColor == 0) return;
-            float cx = w * 0.5f;
-            float flCenter = ptCount > 0 ? ptsY[ptCount / 2] : h * 0.78f;
-            float spotR = UiKit.pxf(340);
-            p.setStyle(Paint.Style.FILL);
-            p.setShader(new android.graphics.RadialGradient(cx, flCenter - UiKit.pxf(14), spotR,
-                    spotColor, Color.TRANSPARENT, Shader.TileMode.CLAMP));
-            c.save();
-            c.clipPath(deckPath);
-            c.drawRect(cx - spotR, flCenter - deckDepth * 1.5f, cx + spotR, flCenter + UiKit.pxf(10), p);
-            c.restore();
+            if (centerSpotShader != null) {
+                float cx = w * 0.5f;
+                float flCenter = cachedCenterFloor;
+                float spotR = UiKit.pxf(340);
+                p.setStyle(Paint.Style.FILL);
+                p.setShader(centerSpotShader);
+                c.save();
+                c.clipPath(deckPath);
+                c.drawRect(cx - spotR, flCenter - deckDepth * 1.5f, cx + spotR, flCenter + UiKit.pxf(10), p);
+                c.restore();
+            }
             p.setShader(null);
         }
 
@@ -576,97 +684,100 @@ final class ShelfSet {
         }
 
         private void cinemaShelf(Canvas c) {
-            renderCurvedShelf(c, shelfDeckDepth() * 1.12f, UiKit.pxf(26),
-                    new int[]{Color.rgb(18, 9, 6), Color.rgb(38, 17, 11), Color.rgb(58, 26, 17)},
-                    new float[]{0f, 0.65f, 1f},
-                    Color.rgb(238, 190, 62), UiKit.pxf(2.8f),
-                    Color.rgb(255, 246, 196),
-                    new int[]{Color.rgb(44, 20, 14), Color.rgb(28, 12, 8), Color.rgb(16, 7, 5)},
+            renderCurvedShelf(c, shelfDeckDepth() * 1.14f, UiKit.pxf(26),
+                    new int[]{Color.rgb(20, 8, 6), Color.rgb(44, 18, 12), Color.rgb(66, 28, 18)},
+                    new float[]{0f, 0.62f, 1f},
+                    Color.rgb(242, 186, 73), UiKit.pxf(3.0f),
+                    Color.rgb(255, 248, 206),
+                    new int[]{Color.rgb(48, 20, 14), Color.rgb(28, 11, 8), Color.rgb(14, 6, 4)},
                     new float[]{0f, 0.5f, 1f},
-                    Color.rgb(168, 126, 38),
-                    Color.argb(230, 12, 5, 4),
-                    Color.argb(62, 255, 204, 98),
-                    Color.argb(145, 12, 5, 4),
-                    Color.argb(32, 255, 200, 150),
+                    Color.rgb(196, 146, 44),
+                    Color.argb(235, 10, 4, 3),
+                    Color.argb(72, 255, 208, 104),
+                    Color.argb(150, 10, 4, 3),
+                    Color.argb(36, 255, 210, 155),
                     false, false);
         }
 
         private void redCarpetShelf(Canvas c) {
-            renderCurvedShelf(c, shelfDeckDepth() * 1.10f, UiKit.pxf(24),
-                    new int[]{Color.rgb(90, 8, 18), Color.rgb(148, 12, 28), Color.rgb(182, 16, 34)},
+            renderCurvedShelf(c, shelfDeckDepth() * 1.12f, UiKit.pxf(24),
+                    new int[]{Color.rgb(76, 6, 16), Color.rgb(132, 10, 26), Color.rgb(168, 14, 32)},
                     new float[]{0f, 0.65f, 1f},
-                    Color.rgb(255, 220, 72), UiKit.pxf(2.8f),
-                    Color.rgb(255, 250, 195),
-                    new int[]{Color.rgb(44, 6, 14), Color.rgb(28, 4, 10), Color.rgb(16, 2, 6)},
+                    Color.rgb(255, 224, 130), UiKit.pxf(2.8f),
+                    Color.rgb(255, 252, 220),
+                    new int[]{Color.rgb(42, 5, 12), Color.rgb(24, 3, 8), Color.rgb(12, 2, 5)},
                     new float[]{0f, 0.5f, 1f},
-                    Color.rgb(195, 155, 45),
-                    Color.argb(220, 20, 2, 6),
-                    Color.argb(56, 255, 232, 135),
-                    Color.argb(135, 35, 3, 8),
-                    Color.argb(26, 255, 180, 190),
+                    Color.rgb(212, 170, 62),
+                    Color.argb(225, 18, 2, 5),
+                    Color.argb(66, 255, 228, 130),
+                    Color.argb(140, 30, 2, 7),
+                    Color.argb(28, 255, 195, 200),
                     false, false);
         }
 
         private void closetShelf(Canvas c) {
-            renderCurvedShelf(c, shelfDeckDepth() * 0.96f, UiKit.pxf(22),
-                    new int[]{Color.rgb(38, 40, 46), Color.rgb(62, 66, 74), Color.rgb(86, 92, 102)},
+            // Archival gallery oak-edged warm tungsten shelf
+            renderCurvedShelf(c, shelfDeckDepth() * 1.00f, UiKit.pxf(22),
+                    new int[]{Color.rgb(36, 32, 27), Color.rgb(62, 54, 45), Color.rgb(86, 75, 62)},
                     new float[]{0f, 0.60f, 1f},
-                    Color.rgb(180, 185, 196), UiKit.pxf(2.4f),
-                    Color.rgb(248, 250, 254),
-                    new int[]{Color.rgb(102, 106, 116), Color.rgb(76, 80, 88), Color.rgb(52, 55, 62)},
+                    Color.rgb(228, 206, 178), UiKit.pxf(2.4f),
+                    Color.rgb(255, 248, 236),
+                    new int[]{Color.rgb(74, 62, 50), Color.rgb(52, 44, 36), Color.rgb(34, 29, 24)},
                     new float[]{0f, 0.5f, 1f},
-                    Color.rgb(32, 34, 40),
-                    Color.argb(200, 24, 26, 30),
-                    Color.argb(42, 255, 255, 255),
-                    Color.argb(130, 12, 14, 18),
-                    Color.argb(28, 230, 235, 245),
+                    Color.rgb(184, 146, 102),
+                    Color.argb(210, 18, 15, 12),
+                    Color.argb(52, 255, 236, 205),
+                    Color.argb(135, 14, 12, 10),
+                    Color.argb(34, 235, 214, 186),
                     false, false);
         }
 
         private void metalShelf(Canvas c) {
+            // Leica / B&O anodized gunmetal titanium with warm champagne-platinum lip
             renderCurvedShelf(c, shelfDeckDepth(), UiKit.pxf(22),
-                    new int[]{Color.rgb(36, 42, 52), Color.rgb(58, 68, 82), Color.rgb(84, 98, 118)},
+                    new int[]{Color.rgb(28, 31, 38), Color.rgb(46, 51, 61), Color.rgb(68, 74, 86)},
                     new float[]{0f, 0.65f, 1f},
-                    Color.rgb(226, 232, 240), UiKit.pxf(2.2f),
-                    Color.rgb(255, 255, 255),
-                    new int[]{Color.rgb(40, 46, 56), Color.rgb(26, 30, 38), Color.rgb(16, 18, 24)},
+                    Color.rgb(226, 214, 192), UiKit.pxf(2.3f),
+                    Color.rgb(255, 252, 246),
+                    new int[]{Color.rgb(34, 38, 46), Color.rgb(22, 25, 31), Color.rgb(13, 15, 19)},
                     new float[]{0f, 0.5f, 1f},
-                    Color.rgb(100, 116, 139),
-                    Color.argb(210, 10, 12, 16),
-                    Color.argb(46, 241, 245, 249),
-                    Color.argb(120, 12, 16, 22),
-                    Color.argb(32, 203, 213, 225),
+                    Color.rgb(168, 150, 122),
+                    Color.argb(220, 8, 10, 14),
+                    Color.argb(48, 236, 224, 204),
+                    Color.argb(128, 10, 12, 16),
+                    Color.argb(32, 226, 232, 240),
                     false, false);
         }
 
         private void glassShelf(Canvas c) {
-            renderCurvedShelf(c, shelfDeckDepth() * 1.05f, UiKit.pxf(24),
-                    new int[]{Color.rgb(8, 14, 26), Color.rgb(18, 30, 50), Color.rgb(30, 48, 78)},
+            renderCurvedShelf(c, shelfDeckDepth() * 1.06f, UiKit.pxf(24),
+                    new int[]{Color.rgb(6, 13, 26), Color.rgb(16, 30, 54), Color.rgb(26, 48, 82)},
                     new float[]{0f, 0.60f, 1f},
-                    Color.rgb(56, 189, 248), UiKit.pxf(2.6f),
-                    Color.rgb(240, 249, 255),
-                    new int[]{Color.rgb(18, 32, 54), Color.rgb(12, 20, 36), Color.rgb(6, 12, 22)},
+                    Color.rgb(125, 211, 252), UiKit.pxf(2.6f),
+                    Color.rgb(245, 251, 255),
+                    new int[]{Color.rgb(16, 30, 54), Color.rgb(10, 18, 34), Color.rgb(5, 10, 20)},
                     new float[]{0f, 0.5f, 1f},
-                    Color.rgb(125, 211, 252),
-                    Color.argb(200, 14, 165, 233),
-                    Color.argb(68, 56, 189, 248),
-                    Color.argb(115, 4, 10, 20),
+                    Color.rgb(167, 139, 250),
+                    Color.argb(205, 56, 189, 248),
+                    Color.argb(74, 125, 211, 252),
+                    Color.argb(118, 4, 10, 22),
                     0,
                     true, false);
         }
 
         private void neonShelf(Canvas c) {
+            // Tokyo-Noir wet-slate architectural deck with crimson-rose & rain-cyan tube bounce
             renderCurvedShelf(c, shelfDeckDepth(), UiKit.pxf(22),
-                    new int[]{Color.rgb(14, 10, 24), Color.rgb(28, 16, 44), Color.rgb(44, 22, 68)},
+                    new int[]{Color.rgb(10, 11, 22), Color.rgb(20, 18, 36), Color.rgb(32, 24, 52)},
                     new float[]{0f, 0.65f, 1f},
-                    Color.rgb(244, 114, 182), UiKit.pxf(2.4f),
-                    Color.rgb(255, 220, 245),
-                    new int[]{Color.rgb(24, 14, 36), Color.rgb(14, 8, 22), Color.rgb(8, 4, 14)},
+                    Color.rgb(244, 63, 94), UiKit.pxf(2.5f),
+                    Color.rgb(255, 228, 236),
+                    new int[]{Color.rgb(18, 16, 30), Color.rgb(10, 10, 20), Color.rgb(5, 6, 12)},
                     new float[]{0f, 0.5f, 1f},
-                    Color.rgb(6, 182, 212),
-                    Color.argb(220, 6, 2, 12),
-                    Color.argb(50, 244, 114, 182),
-                    Color.argb(130, 8, 4, 14),
+                    Color.rgb(34, 211, 238),
+                    Color.argb(225, 5, 4, 12),
+                    Color.argb(58, 244, 63, 94),
+                    Color.argb(135, 6, 4, 14),
                     0,
                     false, true);
         }
@@ -688,18 +799,19 @@ final class ShelfSet {
         }
 
         private void cinetvShelf(Canvas c) {
+            // Obsidian cinema studio shelf with sapphire-silver rim & warm ruby under-accent
             renderCurvedShelf(c, shelfDeckDepth(), UiKit.pxf(22),
-                    new int[]{Color.rgb(20, 22, 28), Color.rgb(34, 38, 48), Color.rgb(48, 54, 68)},
+                    new int[]{Color.rgb(14, 16, 24), Color.rgb(26, 30, 42), Color.rgb(40, 46, 62)},
                     new float[]{0f, 0.65f, 1f},
-                    Color.rgb(218, 226, 238), UiKit.pxf(2.4f),
+                    Color.rgb(218, 230, 244), UiKit.pxf(2.5f),
                     Color.rgb(255, 255, 255),
-                    new int[]{Color.rgb(28, 32, 40), Color.rgb(18, 20, 26), Color.rgb(10, 12, 16)},
+                    new int[]{Color.rgb(22, 25, 34), Color.rgb(14, 16, 22), Color.rgb(8, 9, 13)},
                     new float[]{0f, 0.5f, 1f},
-                    Color.rgb(148, 163, 184),
-                    Color.argb(220, 8, 10, 14),
-                    Color.argb(42, 56, 189, 248),
-                    Color.argb(125, 6, 8, 12),
-                    Color.argb(18, 218, 226, 238),
+                    Color.rgb(225, 29, 72),
+                    Color.argb(225, 6, 8, 12),
+                    Color.argb(50, 56, 189, 248),
+                    Color.argb(132, 5, 7, 11),
+                    Color.argb(22, 218, 230, 244),
                     false, false);
         }
     }

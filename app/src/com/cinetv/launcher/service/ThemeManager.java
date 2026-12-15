@@ -43,6 +43,11 @@ public final class ThemeManager {
         public String material = MAT_GLASS;
         /** Furniture around the DVD row (ShelfSet): "cinema" curtains, the "closet" shelf; null for none. */
         public String furniture;
+        /** Secondary palette highlight used in the Settings Theme Studio swatches and rim accents. */
+        public int accentSecondary;
+        /** Concise designer mood descriptions for the Settings Theme Studio. */
+        public String taglineTr = "";
+        public String taglineEn = "";
 
         Theme(String id, String name, int[] palette, String[] wallpapers, int columns, boolean signaturePattern, int accent,
               boolean wash, boolean pureBlack) {
@@ -53,6 +58,7 @@ public final class ThemeManager {
             this.columns = columns;
             this.signaturePattern = signaturePattern;
             this.accent = accent;
+            this.accentSecondary = accent;
             this.wash = wash;
             this.pureBlack = pureBlack;
         }
@@ -67,41 +73,76 @@ public final class ThemeManager {
             this.furniture = furniture;
             return this;
         }
+
+        Theme studio(int secondary, String tr, String en) {
+            this.accentSecondary = secondary;
+            this.taglineTr = tr;
+            this.taglineEn = en;
+            return this;
+        }
     }
 
     public static final String MAT_GLASS = "glass", MAT_CLEAR = "clear", MAT_METAL = "metal", MAT_VELVET = "velvet",
             MAT_WOOD = "wood", MAT_NEON = "neon", MAT_BLACK = "black", MAT_REDCARPET = "redcarpet";
 
     /**
-     * Each theme is a different room, not a recolour: backdrop, grid density, whether the focused
-     * item lights the room, the signature watermark, and true black for OLED panels.
+     * Each theme is a distinct architectural room crafted by an art director: bespoke backdrop,
+     * light grading, surface material, grid density, and optical accent harmony.
      */
     public static final Theme[] THEMES = {
             new Theme("cinetv", "Alptug Default",
-                    colors("#180A1C", "#1D0B11", "#1A1108", "#081712", "#160B22"),
-                    new String[0], 4, true, Color.parseColor("#38BDF8"), true, false),
+                    colors("#0C0816", "#160813", "#130D08", "#07131A", "#110920"),
+                    new String[0], 4, true, Color.parseColor("#38BDF8"), true, false)
+                    .drawn("cinetv", MAT_GLASS)
+                    .studio(Color.parseColor("#E11D48"),
+                            "Obsidyen sinema stüdyosu · İmza filigranı & yakut ışık",
+                            "Obsidian cinema studio · Signature watermark & ruby light"),
             new Theme("glass", "Liquid Glass",
-                    colors("#0A111E", "#0E1A2C", "#111827", "#0D1B2A"),
-                    new String[0], 4, false, Color.parseColor("#7DD3FC"), true, false).drawn("glass", MAT_CLEAR),
+                    colors("#050B16", "#081528", "#0C1C36", "#071222"),
+                    new String[0], 4, false, Color.parseColor("#7DD3FC"), true, false)
+                    .drawn("glass", MAT_CLEAR)
+                    .studio(Color.parseColor("#A78BFA"),
+                            "Kyant0 prizmatik kristal · Optik kırılma & kutup ışığı",
+                            "Kyant0 prismatic crystal · Optical refraction & aurora caustics"),
             new Theme("metal", "Metallic",
-                    colors("#1C1F24", "#24282E", "#16181C", "#202429"),
-                    new String[0], 5, false, Color.parseColor("#CBD5E1"), false, false).drawn("metal", MAT_METAL),
-            // a real hall (Lichtburg, Essen): the cases take its warm light, the curtains stand in front of them
+                    colors("#14161A", "#1C1F24", "#111317", "#1E2228"),
+                    new String[0], 5, false, Color.parseColor("#E2E8F0"), false, false)
+                    .drawn("metal", MAT_METAL)
+                    .studio(Color.parseColor("#D6B88C"),
+                            "Anodize titanyum monolit · Fırçalanmış şampanya metal",
+                            "Anodized titanium monolith · Brushed champagne metal"),
+            // Grand proscenium cinema hall with warm brass & velvet acoustics
             new Theme("cinema", "Cinema Hall",
-                    colors("#1A0406", "#260509", "#120204", "#1E0407"),
-                    new String[]{"themes/cinema.webp"}, 4, false, Color.parseColor("#E5A93C"), true, false)
-                    .drawn(null, MAT_VELVET).furnished("cinema"),
-            // a film closet: floor-to-ceiling white shelves of films; Home's cases are one of its shelves
+                    colors("#160305", "#24050A", "#0E0204", "#1B0407"),
+                    new String[]{"themes/cinema.webp"}, 4, false, Color.parseColor("#F2BA49"), true, false)
+                    .drawn(null, MAT_VELVET).furnished("cinema")
+                    .studio(Color.parseColor("#B91C1C"),
+                            "Tarihi sinema salonu · Kadife perdeler & pirinç sahne ışığı",
+                            "Grand cinema hall · Velvet curtains & warm brass stage glow"),
+            // Criterion-style archival film collector's gallery
             new Theme("closet", "Film Closet",
-                    colors("#14161A", "#1A1C20", "#101114", "#16181C"),
-                    new String[0], 5, false, Color.parseColor("#F5F5F4"), false, false).drawn("closet", MAT_CLEAR).furnished("closet"),
+                    colors("#121210", "#1A1916", "#0E0E0D", "#171614"),
+                    new String[0], 5, false, Color.parseColor("#F5EFE6"), false, false)
+                    .drawn("closet", MAT_CLEAR).furnished("closet")
+                    .studio(Color.parseColor("#D4A373"),
+                            "Koleksiyoner film arşivi · Galeri rafları & sıcak tungsten",
+                            "Collector's film archive · Gallery shelving & warm tungsten"),
+            // Rainy Tokyo-Noir / Blade Runner 2049 architectural neon atmosphere
             new Theme("neon", "Neon Night",
-                    colors("#12042A", "#1E0838", "#0A0220", "#2A0A40"),
-                    new String[0], 5, false, Color.parseColor("#F472B6"), true, false).drawn("neon", MAT_NEON),
+                    colors("#060714", "#100921", "#050D1C", "#160824"),
+                    new String[0], 5, false, Color.parseColor("#F43F5E"), true, false)
+                    .drawn("neon", MAT_NEON)
+                    .studio(Color.parseColor("#22D3EE"),
+                            "Yağmurlu Tokyo-Noir · Islak cam bokeh & sinematik neon",
+                            "Rainy Tokyo-Noir · Wet-glass bokeh & cinematic neon"),
+            // Cannes / Academy Awards gala prestige
             new Theme("redcarpet", "Red Carpet",
-                    colors("#2C0207", "#44040E", "#160103", "#35030A"),
-                    new String[]{"themes/redcarpet.webp"}, 4, false, Color.parseColor("#FFE57F"), true, false)
-                    .drawn(null, MAT_REDCARPET).furnished("redcarpet"),
+                    colors("#1F0207", "#34040D", "#120104", "#29030A"),
+                    new String[]{"themes/redcarpet.webp"}, 4, false, Color.parseColor("#FFE082"), true, false)
+                    .drawn(null, MAT_REDCARPET).furnished("redcarpet")
+                    .studio(Color.parseColor("#DC2626"),
+                            "Gala & kırmızı halı · Şampanya altın parıltı & kraliyet kadifesi",
+                            "Premiere red carpet · Champagne gold specular & royal velvet"),
     };
 
     /** Ids of earlier builds' themes, kept so a TV that had one opens in its successor. */

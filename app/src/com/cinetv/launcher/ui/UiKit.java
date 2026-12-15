@@ -79,43 +79,44 @@ public final class UiKit {
         return tv;
     }
 
-    /** Standard visionOS / Apple tvOS fluid deceleration curve (flow-launcher-tv style). */
-    public static final android.view.animation.Interpolator EASE_IN_OUT =
-            new android.view.animation.PathInterpolator(0.16f, 1f, 0.3f, 1f);
+    /** Remotion-grade easeOutExpo deceleration curve. */
+    public static final android.view.animation.Interpolator EASE_IN_OUT = MotionChoreographer.EASE_OUT_EXPO;
 
-    /** Subtle Apple tvOS spring overshoot for focused cards and tiles. */
-    public static final android.view.animation.Interpolator FLOW_SPRING =
-            new android.view.animation.OvershootInterpolator(0.75f);
+    /** Physics-based Remotion spring interpolator for focused cards and tiles. */
+    public static final android.view.animation.Interpolator FLOW_SPRING = MotionChoreographer.SPRING_SNAPPY;
 
-    /** Apple tvOS / flow-launcher-tv focus: lifts toward the viewer with spring-cushioned physics. */
+    /** Physics-driven focus lift: rises smoothly toward the viewer with damped harmonic spring settle. */
     public static void lift(View v, boolean focused, float scaleTo, int durationMs) {
-        int d = Math.max(170, durationMs);
+        if (v == null) return;
+        int d = MotionChoreographer.scaledDuration(v.getContext(), Math.max(190, durationMs));
         v.animate()
                 .scaleX(focused ? scaleTo : 1f)
                 .scaleY(focused ? scaleTo : 1f)
                 .translationZ(focused ? pxf(22) : 0f)
                 .setDuration(d)
-                .setInterpolator(focused ? FLOW_SPRING : EASE_IN_OUT)
+                .setInterpolator(focused ? MotionChoreographer.SPRING_SNAPPY : MotionChoreographer.EASE_OUT_EXPO)
                 .start();
     }
 
-    /** Tactile Apple tvOS / flow-launcher-tv press-in and spring-launch animation on tile activation. */
+    /** Tactile press-in and Remotion spring-launch animation on tile activation. */
     public static void pressBounce(final View v, final Runnable onReady) {
         if (v == null) {
             if (onReady != null) onReady.run();
             return;
         }
         v.animate().cancel();
+        int pressDur = MotionChoreographer.scaledDuration(v.getContext(), 70);
+        int launchDur = MotionChoreographer.scaledDuration(v.getContext(), 135);
         v.animate()
-                .scaleX(0.95f)
-                .scaleY(0.95f)
-                .setDuration(75)
-                .setInterpolator(EASE_IN_OUT)
+                .scaleX(0.945f)
+                .scaleY(0.945f)
+                .setDuration(pressDur)
+                .setInterpolator(MotionChoreographer.EASE_OUT_EXPO)
                 .withEndAction(() -> v.animate()
-                        .scaleX(1.12f)
-                        .scaleY(1.12f)
-                        .setDuration(115)
-                        .setInterpolator(FLOW_SPRING)
+                        .scaleX(1.09f)
+                        .scaleY(1.09f)
+                        .setDuration(launchDur)
+                        .setInterpolator(MotionChoreographer.SPRING_HERO)
                         .withEndAction(() -> {
                             if (onReady != null) onReady.run();
                         })
@@ -140,7 +141,7 @@ public final class UiKit {
 
     /**
      * System-wide themed notification banner replacing Android's default Toast.
-     * Uses the active CineTV theme's glass material, accent color, and typography.
+     * Uses the active CineTV theme's glass material, accent color, and Remotion spring choreography.
      */
     public static void toast(final Context ctx, final CharSequence message) {
         if (ctx == null || message == null || message.toString().trim().isEmpty()) return;
@@ -186,9 +187,6 @@ public final class UiKit {
                     android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
                     android.widget.LinearLayout.LayoutParams.WRAP_CONTENT));
 
-            box.setAlpha(0f);
-            box.setTranslationY(pxf(18));
-
             com.cinetv.launcher.MainActivity ma = com.cinetv.launcher.MainActivity.instance;
             if (ma != null && !ma.isFinishing() && com.cinetv.launcher.MainActivity.isInFront() && ma.getHome() != null && ma.getHome().root != null) {
                 android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(
@@ -227,8 +225,7 @@ public final class UiKit {
                 }
             }
 
-            box.animate().alpha(1f).translationY(0f).setDuration(220)
-                    .setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).start();
+            MotionChoreographer.enterRiseScale(box, 0, 320, 22f, 0.94f, MotionChoreographer.SPRING_GENTLE);
             TOAST_HANDLER.postDelayed(DISMISS_TOAST, 3200L);
         } catch (Throwable ignored) {
         }
@@ -237,8 +234,7 @@ public final class UiKit {
     private static void dismissActiveToast() {
         final View v = activeToastView;
         if (v == null) return;
-        v.animate().alpha(0f).translationY(pxf(12)).setDuration(180)
-                .withEndAction(UiKit::dismissActiveToastImmediate).start();
+        MotionChoreographer.exitFadeScale(v, 200, 0.96f, 14f, UiKit::dismissActiveToastImmediate);
     }
 
     private static void dismissActiveToastImmediate() {

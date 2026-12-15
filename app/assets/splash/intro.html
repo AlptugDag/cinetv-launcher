@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>CineTV 3D Intro</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #030306;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    user-select: none;
+  }
+  #stage {
+    position: fixed; inset: 0; width: 100%; height: 100%;
+    background: radial-gradient(ellipse 68% 58% at 50% 48%, rgba(160, 12, 34, 0.24) 0%, rgba(18, 22, 46, 0.14) 44%, #030306 100%);
+  }
+  canvas {
+    position: fixed; inset: 0; width: 100% !important; height: 100% !important; display: block;
+  }
+  /* Remotion-choreographed typography overlay: composite opacity + rise + scale + letter-spacing settle */
+  .overlay {
+    position: fixed; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+    padding-bottom: 13.5vh;
+    pointer-events: none; z-index: 4;
+  }
+  .wordmark {
+    font-size: clamp(54px, 7.6vw, 118px);
+    font-weight: 900;
+    letter-spacing: 0.16em;
+    line-height: 1;
+    color: #F8FAFC;
+    text-shadow: 0 12px 42px rgba(225, 29, 72, 0.42), 0 2px 12px rgba(0,0,0,0.85);
+    opacity: 0;
+    transform: translateY(34px) scale(0.91);
+    transition: opacity 720ms cubic-bezier(0.16, 1, 0.3, 1),
+                transform 820ms cubic-bezier(0.16, 1, 0.3, 1),
+                letter-spacing 960ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .wordmark.in {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    letter-spacing: 0.04em;
+  }
+  .wordmark .tv {
+    color: #E11D48;
+    text-shadow: 0 0 36px rgba(244, 63, 94, 0.72), 0 0 14px rgba(255, 110, 140, 0.45);
+  }
+  .credit {
+    margin-top: 14px;
+    font-size: clamp(14px, 1.9vw, 26px);
+    font-weight: 600;
+    letter-spacing: 0.36em;
+    text-transform: uppercase;
+    color: #F5D59A;
+    text-shadow: 0 4px 18px rgba(0, 0, 0, 0.85);
+    opacity: 0;
+    transform: translateY(20px) scale(0.96);
+    transition: opacity 640ms cubic-bezier(0.16, 1, 0.3, 1) 180ms,
+                transform 740ms cubic-bezier(0.16, 1, 0.3, 1) 180ms,
+                letter-spacing 880ms cubic-bezier(0.16, 1, 0.3, 1) 180ms;
+  }
+  .credit.in {
+    opacity: 0.94;
+    transform: translateY(0) scale(1);
+    letter-spacing: 0.24em;
+  }
+  .beam {
+    position: fixed; left: 50%; top: 43%;
+    width: 72vw; height: 2px;
+    transform: translate(-50%, -50%) scaleX(0);
+    background: linear-gradient(90deg, transparent 0%, rgba(255, 224, 178, 0.15) 18%, rgba(255, 255, 255, 0.92) 50%, rgba(225, 29, 72, 0.45) 78%, transparent 100%);
+    filter: blur(0.6px);
+    opacity: 0;
+    z-index: 3;
+    pointer-events: none;
+    transition: transform 760ms cubic-bezier(0.16, 1, 0.3, 1) 80ms, opacity 540ms ease 80ms;
+  }
+  .beam.in {
+    transform: translate(-50%, -50%) scaleX(1);
+    opacity: 0.78;
+  }
+  .beam.fade {
+    opacity: 0;
+    transform: translate(-50%, -50%) scaleX(1.18);
+    transition: transform 700ms cubic-bezier(0.22, 1, 0.36, 1), opacity 600ms ease;
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="c"></canvas>
+  <div class="beam" id="beam"></div>
+  <div class="overlay">
+    <div class="wordmark" id="word">Cine<span class="tv">TV</span></div>
+    <div class="credit" id="credit">by ALPTUĞ DAĞ</div>
+  </div>
+</div>
+
+<script type="module">
+const canvas = document.getElementById('c');
+const wordEl = document.getElementById('word');
+const creditEl = document.getElementById('credit');
+const beamEl = document.getElementById('beam');
+
+// Staggered Remotion-grade choreography (wordmark -> anamorphic lens flare -> credit)
+requestAnimationFrame(() => {
+  setTimeout(() => beamEl.classList.add('in'), 140);
+  setTimeout(() => wordEl.classList.add('in'), 260);
+  setTimeout(() => creditEl.classList.add('in'), 420);
+  setTimeout(() => beamEl.classList.add('fade'), 1120);
+});
+
+// Analytical damped harmonic spring matching claude-remotion-skill spring()
+function springValue(t, stiffness = 165, damping = 18.5, mass = 1.0) {
+  if (t <= 0) return 0;
+  const w0 = Math.sqrt(stiffness / mass);
+  const zeta = damping / (2 * Math.sqrt(stiffness * mass));
+  if (zeta < 1) {
+    const wd = w0 * Math.sqrt(1 - zeta * zeta);
+    const env = Math.exp(-zeta * w0 * t);
+    return 1 - env * (Math.cos(wd * t) + (zeta / Math.sqrt(1 - zeta * zeta)) * Math.sin(wd * t));
+  }
+  return 1 - Math.exp(-w0 * t) * (1 + w0 * t);
+}
+
+let running = true;
+let cleanupRef = null;
+window.__cinetvStopSplash = () => {
+  running = false;
+  if (cleanupRef) {
+    try { cleanupRef(); } catch (_) {}
+    cleanupRef = null;
+  }
+};
+
+function startCanvasFallback() {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const resize = () => {
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    canvas.width = Math.floor(window.innerWidth * dpr);
+    canvas.height = Math.floor(window.innerHeight * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  };
+  resize();
+  window.addEventListener('resize', resize);
+
+  const particles = Array.from({ length: 48 }, (_, i) => ({
+    a: (i / 48) * Math.PI * 2,
+    r: 110 + (i % 7) * 34,
+    z: (i % 5) * 0.25 + 0.4,
+    s: 1.2 + (i % 4) * 0.7
+  }));
+
+  const t0 = performance.now();
+  function draw(now) {
+    if (!running) return;
+    const t = (now - t0) / 1000;
+    const w = window.innerWidth, h = window.innerHeight;
+    const cx = w * 0.5, cy = h * 0.39;
+    ctx.clearRect(0, 0, w, h);
+
+    const sp = springValue(t, 155, 17.5, 1.0);
+    const R = Math.min(w, h) * 0.145 * (0.45 + 0.55 * sp);
+
+    // Volumetric crimson + sapphire cinema bloom
+    const g1 = ctx.createRadialGradient(cx, cy, R * 0.12, cx, cy, R * 3.1);
+    g1.addColorStop(0, 'rgba(235, 24, 62, 0.44)');
+    g1.addColorStop(0.45, 'rgba(99, 102, 241, 0.14)');
+    g1.addColorStop(1, 'rgba(3, 3, 6, 0)');
+    ctx.fillStyle = g1;
+    ctx.fillRect(0, 0, w, h);
+
+    // Projected 3D double orbital rings
+    ctx.save();
+    ctx.translate(cx, cy);
+    for (let k = 0; k < 2; k++) {
+      ctx.save();
+      const rot = (k === 0 ? 0.32 : -0.42) + Math.sin(t * 1.4 + k) * 0.16;
+      ctx.rotate(rot);
+      ctx.scale(1, 0.34 + 0.08 * Math.cos(t * 1.6 + k));
+      ctx.beginPath();
+      ctx.arc(0, 0, R * (1.28 + k * 0.18), 0, Math.PI * 2);
+      ctx.strokeStyle = k === 0 ? 'rgba(244, 63, 94, 0.72)' : 'rgba(125, 211, 252, 0.55)';
+      ctx.lineWidth = 3.2;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Sculpted metallic glass aperture disc
+    const disc = ctx.createLinearGradient(-R, -R, R, R);
+    disc.addColorStop(0, '#F8FAFC');
+    disc.addColorStop(0.45, '#94A3B8');
+    disc.addColorStop(1, '#1E293B');
+    ctx.beginPath();
+    ctx.arc(0, 0, R, 0, Math.PI * 2);
+    ctx.lineWidth = Math.max(6, R * 0.11);
+    ctx.strokeStyle = disc;
+    ctx.stroke();
+
+    // Inner cinema play prism
+    const ps = R * 0.48 * Math.min(1, Math.max(0.01, springValue(t - 0.12, 180, 16)));
+    ctx.beginPath();
+    ctx.moveTo(-ps * 0.42, -ps * 0.68);
+    ctx.lineTo(ps * 0.88, 0);
+    ctx.lineTo(-ps * 0.42, ps * 0.68);
+    ctx.closePath();
+    const pg = ctx.createLinearGradient(-ps, -ps, ps, ps);
+    pg.addColorStop(0, '#FB7185');
+    pg.addColorStop(0.5, '#E11D48');
+    pg.addColorStop(1, '#9F1239');
+    ctx.fillStyle = pg;
+    ctx.fill();
+    ctx.restore();
+
+    // Cinema dust motes
+    for (const p of particles) {
+      const ang = p.a + t * 0.28 * p.z;
+      const px = cx + Math.cos(ang) * p.r * (0.9 + 0.25 * sp);
+      const py = cy + Math.sin(ang) * p.r * 0.42;
+      ctx.fillStyle = `rgba(255, 232, 198, ${(0.18 + 0.35 * Math.abs(Math.sin(t * 2 + p.a))) * Math.min(1, t * 1.8)})`;
+      ctx.beginPath();
+      ctx.arc(px, py, p.s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+}
+
+async function startThree() {
+  // Probe hardware WebGL on a throwaway offscreen canvas so primary #c stays free for 2D fallback
+  const probeCanvas = document.createElement('canvas');
+  const gl = probeCanvas.getContext('webgl2') || probeCanvas.getContext('webgl');
+  if (!gl) { startCanvasFallback(); return; }
+  let isSoftware = false;
+  try {
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    if (dbg) {
+      const rStr = String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '');
+      if (/SwiftShader|llvmpipe|Software/i.test(rStr)) isSoftware = true;
+    }
+    const lose = gl.getExtension('WEBGL_lose_context');
+    if (lose) lose.loseContext();
+  } catch (_) {}
+  if (isSoftware) { startCanvasFallback(); return; }
+
+  // Load Three.js with a tight 650ms race timeout so offline TVs fall back immediately without waiting
+  let THREE, RoomEnvironment;
+  try {
+    const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 650));
+    const loaded = await Promise.race([
+      Promise.all([
+        import('https://esm.sh/three@0.170.0'),
+        import('https://esm.sh/three@0.170.0/examples/jsm/environments/RoomEnvironment.js')
+      ]),
+      timeout
+    ]);
+    THREE = loaded[0];
+    RoomEnvironment = loaded[1].RoomEnvironment;
+  } catch (_) {
+    startCanvasFallback();
+    return;
+  }
+  if (!running) return;
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+  cleanupRef = () => {
+    try {
+      scene.traverse(obj => {
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) {
+          if (Array.isArray(obj.material)) obj.material.forEach(m => m.dispose());
+          else obj.material.dispose();
+        }
+      });
+      if (scene.environment) scene.environment.dispose();
+      renderer.dispose();
+    } catch (_) {}
+  };
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.24;
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(34, window.innerWidth / window.innerHeight, 0.1, 100);
+  camera.position.set(0, 0.35, 9.2);
+
+  // Studio IBL environment for physically-based liquid glass & brushed titanium reflections
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environment = envTex;
+  pmrem.dispose();
+
+  // Three-point dramatic cinema lighting rig (warm gold key, crimson core, cool cyan rim)
+  const keyLight = new THREE.DirectionalLight(0xFFF1D6, 2.8);
+  keyLight.position.set(4.5, 5.2, 6.0);
+  scene.add(keyLight);
+
+  const crimsonLight = new THREE.PointLight(0xF43F5E, 14, 14, 1.6);
+  crimsonLight.position.set(-1.6, 0.6, 3.2);
+  scene.add(crimsonLight);
+
+  const rimLight = new THREE.DirectionalLight(0x38BDF8, 2.2);
+  rimLight.position.set(-5.0, -2.5, -4.0);
+  scene.add(rimLight);
+
+  // Master hero emblem group positioned above the wordmark
+  const emblem = new THREE.Group();
+  emblem.position.set(0, 0.72, 0);
+  scene.add(emblem);
+
+  // 1. Sculpted outer brushed-titanium cinema bezel ring
+  const outerRingGeo = new THREE.TorusGeometry(1.52, 0.13, 32, 96);
+  const titaniumMat = new THREE.MeshStandardMaterial({
+    color: 0xE2E8F0,
+    metalness: 0.92,
+    roughness: 0.18,
+    envMapIntensity: 1.4
+  });
+  const outerRing = new THREE.Mesh(outerRingGeo, titaniumMat);
+  emblem.add(outerRing);
+
+  // 2. Refractive Kyant0 Liquid-Glass halo shield ring
+  const glassRingGeo = new THREE.TorusGeometry(1.74, 0.055, 24, 96);
+  const liquidGlassMat = new THREE.MeshPhysicalMaterial({
+    color: 0xBAE6FD,
+    metalness: 0.05,
+    roughness: 0.06,
+    transmission: 0.88,
+    ior: 1.52,
+    thickness: 0.45,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
+    iridescence: 0.65,
+    iridescenceIOR: 1.35
+  });
+  const glassRing = new THREE.Mesh(glassRingGeo, liquidGlassMat);
+  emblem.add(glassRing);
+
+  // 3. Cinema-crimson orbital energy arc
+  const rubyRingGeo = new THREE.TorusGeometry(1.98, 0.028, 16, 96);
+  const rubyMat = new THREE.MeshStandardMaterial({
+    color: 0xE11D48,
+    emissive: 0xF43F5E,
+    emissiveIntensity: 1.85,
+    metalness: 0.6,
+    roughness: 0.2
+  });
+  const rubyRing = new THREE.Mesh(rubyRingGeo, rubyMat);
+  rubyRing.rotation.x = Math.PI * 0.36;
+  rubyRing.rotation.y = -0.35;
+  emblem.add(rubyRing);
+
+  // 4. Extruded beveled 3D Cinema Play Prism (focal core)
+  const playShape = new THREE.Shape();
+  playShape.moveTo(-0.48, -0.66);
+  playShape.lineTo(0.84, 0.0);
+  playShape.lineTo(-0.48, 0.66);
+  playShape.closePath();
+
+  const playGeo = new THREE.ExtrudeGeometry(playShape, {
+    depth: 0.34,
+    bevelEnabled: true,
+    bevelSegments: 8,
+    steps: 1,
+    bevelSize: 0.09,
+    bevelThickness: 0.09
+  });
+  playGeo.center();
+  const playMat = new THREE.MeshPhysicalMaterial({
+    color: 0xE11D48,
+    emissive: 0x881337,
+    emissiveIntensity: 0.55,
+    metalness: 0.25,
+    roughness: 0.12,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.05,
+    reflectivity: 0.95
+  });
+  const playPrism = new THREE.Mesh(playGeo, playMat);
+  playPrism.position.z = 0.08;
+  emblem.add(playPrism);
+
+  // 5. Recessed obsidian aperture backplate
+  const plateGeo = new THREE.CylinderGeometry(1.36, 1.36, 0.09, 64);
+  plateGeo.rotateX(Math.PI / 2);
+  const plateMat = new THREE.MeshPhysicalMaterial({
+    color: 0x070912,
+    metalness: 0.45,
+    roughness: 0.16,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.08
+  });
+  const backplate = new THREE.Mesh(plateGeo, plateMat);
+  backplate.position.z = -0.18;
+  emblem.add(backplate);
+
+  // 6. Floating volumetric cinema projector dust motes
+  const moteCount = 90;
+  const motePositions = new Float32Array(moteCount * 3);
+  for (let i = 0; i < moteCount; i++) {
+    const r = 2.4 + Math.random() * 5.2;
+    const theta = Math.random() * Math.PI * 2;
+    const y = (Math.random() - 0.5) * 4.4;
+    motePositions[i * 3] = Math.cos(theta) * r;
+    motePositions[i * 3 + 1] = y + 0.5;
+    motePositions[i * 3 + 2] = Math.sin(theta) * r * 0.65 - 1.2;
+  }
+  const moteGeo = new THREE.BufferGeometry();
+  moteGeo.setAttribute('position', new THREE.BufferAttribute(motePositions, 3));
+  const moteMat = new THREE.PointsMaterial({
+    color: 0xFDE68A,
+    size: 0.055,
+    transparent: true,
+    opacity: 0.72,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const motes = new THREE.Points(moteGeo, moteMat);
+  scene.add(motes);
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight, false);
+  });
+
+  const t0 = performance.now();
+  function animate(now) {
+    if (!running) return;
+    requestAnimationFrame(animate);
+    const t = (now - t0) / 1000;
+
+    // Remotion damped spring reveal for emblem scale & perspective sweep (no robotic linear spin)
+    const heroSp = springValue(t, 150, 17, 1.0);
+    const coreSp = springValue(Math.max(0, t - 0.14), 195, 16, 1.0);
+
+    const sc = 0.28 + 0.72 * heroSp;
+    emblem.scale.setScalar(sc);
+    emblem.rotation.y = (1 - heroSp) * -1.45 + Math.sin(t * 1.15) * 0.16;
+    emblem.rotation.x = (1 - heroSp) * 0.52 + Math.cos(t * 0.9) * 0.06;
+
+    playPrism.scale.setScalar(0.15 + 0.85 * coreSp);
+    playPrism.rotation.z = (1 - coreSp) * -0.45;
+
+    glassRing.rotation.z = t * 0.42;
+    glassRing.rotation.x = Math.sin(t * 0.85) * 0.26;
+
+    rubyRing.rotation.z = -t * 0.85;
+    rubyRing.rotation.y = -0.35 + Math.sin(t * 1.2) * 0.25;
+
+    // Gentle sweeping cinema key light across metallic bevels
+    keyLight.position.x = Math.cos(t * 1.35) * 5.2;
+    crimsonLight.intensity = 12 + Math.sin(t * 3.8) * 3.5;
+
+    // Subtle cinema dolly push-in
+    camera.position.z = 9.2 - Math.min(1, t / 2.2) * 0.75;
+    camera.lookAt(0, 0.35, 0);
+
+    motes.rotation.y = t * 0.09;
+    moteMat.opacity = Math.min(0.76, t * 0.9);
+
+    renderer.render(scene, camera);
+  }
+  requestAnimationFrame(animate);
+}
+
+startThree();
+</script>
+</body>
+</html>

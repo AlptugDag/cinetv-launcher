@@ -739,22 +739,18 @@ public final class MovieAssistant {
      * and a rotating deep cinema lens, strictly preventing repetition across refreshes.
      */
     public static Shelf curate(Context ctx, String mood, String context, int max) {
-        String recent = getRecentCurated(ctx);
+        String recent = com.cinetv.launcher.service.ShowcaseHistory.recentTitlesForPrompt(ctx, 90);
+        if (recent.isEmpty()) recent = getRecentCurated(ctx);
         String recentTitles = getRecentShelfTitles(ctx);
         String recentInstruction = "";
         if (!recent.isEmpty()) {
-            recentInstruction += " CRITICAL ANTI-REPETITION RULE: DO NOT recommend any of these previously shown movies: [" + recent + "]. ";
+            recentInstruction += " CRITICAL ANTI-REPETITION RULE: DO NOT recommend any of these previously shown movies (or their sequels/remakes): [" + recent + "]. ";
         }
         if (!recentTitles.isEmpty()) {
             recentInstruction += " CRITICAL TITLE RULE: DO NOT use or imitate any of these previous shelf titles: [" + recentTitles.replace(";;;", " | ") + "]. ";
         }
-        int askCount = Math.min(22, max + 2);
+        int askCount = Math.min(28, max + 8);
 
-        // A themed shelf for this very moment, not a narrow pick: the title fuses the day, the hour, the month and
-        // season, the weather, the city (only when the TV knows it) and a mood inferred from all of them, e.g.
-        // "ANKARA AYAZINDA DİSTOPİK SİSTEM BAŞKALDIRISI" or "PAZAR ÖĞLEDEN SONRASI AİLE MACERALARI".
-        // The refresh key's wish ("a different theme") comes on top of the real moment, never instead of it:
-        // without the moment the AI made one up ("İZMİR EYLÜL SABAHINDA" on a November night).
         boolean wish = mood != null && !mood.trim().isEmpty();
         String request = "The moment, as the TV knows it (use only these facts; a city, month, weekday, season or time of day "
                 + "that is not listed here must never appear):\n" + context + "\n"
@@ -771,11 +767,11 @@ public final class MovieAssistant {
                 + "Never use generic labels like 'GAMZE'NİN SEÇİMİ', 'ÖNERİLER', or 'FİLMLER' alone, and never include numerical clock times.\n"
                 + "theme: the specific cinematic selection in 2-4 words without the time/place prefix (e.g. 'JAPON KORKU KUŞAĞI' or 'DOĞU AVRUPA DRAMLARI').\n"
                 + "Films: every one must clearly belong to the theme in the title (a viewer reading the title must nod at each "
-                + "film); fewer films rather than loose ones. Well rated (IMDb >= 7), different decades and countries, at most "
+                + "film); dig deep beyond the obvious top-50 cliches—include acclaimed hidden gems, festival winners, international auteurs, and different eras (1960s-2025). Well rated (IMDb >= 7), different decades and countries, at most "
                 + "one per director, mostly films, a series only when it truly fits.";
         String system = "You are a world-class film curator. Reply ONLY with compact JSON: "
                 + "{\"category_title\":\"...\",\"theme\":\"...\",\"movies\":[{\"title\":\"original or international title\",\"year\":1999,\"tv\":false}]}";
-        LlmClient.Result r = LlmClient.generateQuick(ctx, system, request, 1500);
+        LlmClient.Result r = LlmClient.generateQuick(ctx, system, request, 1800);
         if (!r.success) return null;
         try {
             JSONObject o = LlmClient.extractJsonObject(r.text);
@@ -791,7 +787,8 @@ public final class MovieAssistant {
                     return one;
                 }));
             }
-            List<Movie> resolved = collect(jobs, max);
+            List<Movie> resolved = collect(jobs, askCount);
+            resolved = com.cinetv.launcher.service.ShowcaseHistory.filterFresh(ctx, resolved, max);
             String rawTitle = o.optString("category_title", "");
             String theme = cleanShelfTitle(o.optString("theme", ""));
             String title = cleanShelfTitle(rawTitle);
@@ -803,6 +800,7 @@ public final class MovieAssistant {
             }
             if (!resolved.isEmpty()) {
                 recordRecentCurated(ctx, resolved);
+                com.cinetv.launcher.service.ShowcaseHistory.record(ctx, resolved);
                 recordRecentShelfTitle(ctx, title);
             }
             return new Shelf(title, resolved);

@@ -84,6 +84,8 @@ public class HomeScreen {
     public final FrameLayout splash;
     public final CinemaScreensaverView screensaverView;
     public final TextView clock, date, weather, shelfLabel, caption, moveHint;
+    public final TextView nuvioSearchBtn;
+    private String activeNuvioSearchQuery = "";
     public final LinearLayout specialBadge;
     public final TextView specialBadgeText;
     public final ImageView specialBadgeIcon;
@@ -409,6 +411,46 @@ public class HomeScreen {
         shelfLabel.setPadding(UiKit.px(18), UiKit.px(7), UiKit.px(18), UiKit.px(7));
         shelfLabel.setLetterSpacing(0.14f);
         shelfLabel.setTranslationZ(200f);
+
+        // Quick handoff action shown beside the shelf title during searches to jump directly into Nuvio search
+        nuvioSearchBtn = UiKit.bold(ctx, 16, Color.parseColor("#E0F2FE"));
+        nuvioSearchBtn.setFocusable(true);
+        nuvioSearchBtn.setClickable(true);
+        nuvioSearchBtn.setVisibility(View.GONE);
+        nuvioSearchBtn.setTranslationZ(200f);
+        nuvioSearchBtn.setPadding(UiKit.px(16), UiKit.px(7), UiKit.px(16), UiKit.px(7));
+        final android.graphics.drawable.GradientDrawable nuvioBtnBg = new android.graphics.drawable.GradientDrawable();
+        nuvioBtnBg.setCornerRadius(UiKit.pxf(20));
+        nuvioBtnBg.setColor(Color.argb(135, 14, 116, 144));
+        nuvioBtnBg.setStroke(Math.max(1, UiKit.px(1.5f)), Color.argb(120, 125, 211, 252));
+        nuvioSearchBtn.setBackground(nuvioBtnBg);
+        nuvioSearchBtn.setOnFocusChangeListener((v, has) -> {
+            nuvioBtnBg.setColor(has ? Color.argb(235, 2, 132, 199) : Color.argb(135, 14, 116, 144));
+            nuvioBtnBg.setStroke(Math.max(1, UiKit.px(has ? 2f : 1.5f)), has ? Color.WHITE : Color.argb(120, 125, 211, 252));
+            UiKit.lift(v, has, 1.06f, 140);
+            if (has) {
+                com.cinetv.launcher.device.SystemAudio.tick(ctx);
+                listener.onFocusLight(v, Color.parseColor("#38BDF8"));
+            }
+        });
+        nuvioSearchBtn.setOnClickListener(v -> {
+            if (activeNuvioSearchQuery != null && !activeNuvioSearchQuery.isEmpty()) {
+                com.cinetv.launcher.device.SystemAudio.click(ctx);
+                com.cinetv.launcher.service.AppLauncher.openNuvioSearch(ctx, activeNuvioSearchQuery);
+            }
+        });
+
+        LinearLayout shelfHeaderRow = new LinearLayout(ctx);
+        shelfHeaderRow.setOrientation(LinearLayout.HORIZONTAL);
+        shelfHeaderRow.setGravity(Gravity.CENTER_VERTICAL);
+        shelfHeaderRow.setClipChildren(false);
+        shelfHeaderRow.setClipToPadding(false);
+        shelfHeaderRow.setTranslationZ(200f);
+        shelfHeaderRow.addView(shelfLabel, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams nblp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        nblp.leftMargin = UiKit.px(14);
+        shelfHeaderRow.addView(nuvioSearchBtn, nblp);
+
         LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         llp.setMargins(UiKit.px(62), UiKit.px(24), 0, 0);
         // The shelf's name and the shelf, in one stage: the film card and the continue card float over the
@@ -420,7 +462,7 @@ public class HomeScreen {
         stageColumn.setOrientation(LinearLayout.VERTICAL);
         stageColumn.setClipChildren(false);
         stageColumn.setClipToPadding(false);
-        stageColumn.addView(shelfLabel, llp);
+        stageColumn.addView(shelfHeaderRow, llp);
 
         shelf = new PosterShelf(ctx);
         shelf.setMotionListener(cinemaCurtains::setMotion);
@@ -1168,11 +1210,37 @@ public class HomeScreen {
 
     /** The signature is written left to right, "CineTV" types itself in, then "by Alptuğ Dağ" rises. */
     /** The first-run tour: CineTV's best parts, each card pointing at its place on Home. */
+    /** Shows the quick "Nuvio'da Ara" handoff button beside the shelf title during active searches. */
+    public void showNuvioSearchAction(String query, int nuvioLinkedCount) {
+        activeNuvioSearchQuery = query == null ? "" : query.trim();
+        if (nuvioSearchBtn == null) return;
+        if (activeNuvioSearchQuery.isEmpty()) {
+            hideNuvioSearchAction();
+            return;
+        }
+        boolean tr = "tr".equals(Locale.getDefault().getLanguage());
+        String label = nuvioLinkedCount > 0
+                ? (tr ? ("Nuvio (" + nuvioLinkedCount + ") · Nuvio'da Aç ↗") : ("Nuvio (" + nuvioLinkedCount + ") · Open in Nuvio ↗"))
+                : (tr ? "Nuvio'da Ara ↗" : "Search in Nuvio ↗");
+        nuvioSearchBtn.setText(label);
+        if (nuvioSearchBtn.getVisibility() != View.VISIBLE) {
+            nuvioSearchBtn.setVisibility(View.VISIBLE);
+            MotionChoreographer.enterRiseScale(nuvioSearchBtn, 40, 280, 12f, 0.94f, MotionChoreographer.SPRING_SNAPPY);
+        }
+    }
+
+    public void hideNuvioSearchAction() {
+        activeNuvioSearchQuery = "";
+        if (nuvioSearchBtn != null && nuvioSearchBtn.getVisibility() == View.VISIBLE) {
+            nuvioSearchBtn.setVisibility(View.GONE);
+        }
+    }
+
     /** Any key during the intro skips it. True when it was showing. */
     public boolean skipSplash() {
         if (splash == null || splash.getVisibility() != View.VISIBLE || splash.getAlpha() < 0.05f) return false;
-        splash.animate().cancel();
-        splash.animate().alpha(0f).setStartDelay(0).setDuration(180).withEndAction(() -> splash.setVisibility(View.GONE)).start();
+        splashHeld = false;
+        dismissSplashAnimated(true);
         return true;
     }
 
@@ -1428,28 +1496,158 @@ public class HomeScreen {
 
     /** While true the opening stays up (a fresh shelf is being made); {@link #releaseSplash} lets it go. */
     private boolean splashHeld;
-
-    /** No black splash screen on startup: background and showcase shelf are shown immediately on frame 1. */
-    public void showSplashHeld() {
+    private long splashStartedAt;
+    private android.webkit.WebView splashWebView;
+    private android.animation.ObjectAnimator splashBeatAnim;
+    private final Runnable autoReleaseSplash = () -> {
         splashHeld = false;
-        if (splash != null) splash.setVisibility(View.GONE);
+        dismissSplashAnimated(false);
+    };
+
+    /**
+     * Launches the Three.js 3D CineTV logo splash opening (with instant native Remotion spring layer underneath
+     * so frame 1 is never black, even offline or on low-RAM TVs).
+     */
+    public void showSplashHeld() {
+        splashHeld = true;
+        startThreeSplash(true);
+    }
+
+    public void showSplash() {
+        splashHeld = false;
+        startThreeSplash(false);
+    }
+
+    private void startThreeSplash(boolean held) {
+        if (splash == null || MotionChoreographer.reduced(ctx)) {
+            splashHeld = false;
+            if (splash != null) splash.setVisibility(View.GONE);
+            return;
+        }
+        splashStartedAt = android.os.SystemClock.uptimeMillis();
+        splash.removeCallbacks(autoReleaseSplash);
+        splash.removeCallbacks(splashSheenAgain);
+        splash.animate().cancel();
+        splash.setAlpha(1f);
+        splash.setScaleX(1f);
+        splash.setScaleY(1f);
+        splash.setTranslationY(0f);
+        splash.setVisibility(View.VISIBLE);
+
+        // Animate native backdrop layer immediately with Remotion staggered rise+scale+fade (zero wait on frame 1)
+        if (splash.getChildCount() >= 2) {
+            View aura = splash.getChildAt(0);
+            View logoCol = splash.getChildAt(1);
+            if (splashBeatAnim != null) splashBeatAnim.cancel();
+            splashBeatAnim = heartbeat(aura);
+            splashBeatAnim.setRepeatCount(2);
+            splashBeatAnim.start();
+            if (logoCol instanceof ViewGroup) {
+                MotionChoreographer.staggerChildren((ViewGroup) logoCol, 75, 40, 4);
+            }
+        }
+
+        // Mount hardware-accelerated Three.js 3D logo stage on MID/HIGH TVs (auto-destroyed on dismiss -> 0 MB RAM)
+        if (!PerformanceProfile.lowProfile(ctx)) {
+            mountSplashThreeWebView();
+        }
+
+        long maxHold = held ? 2700L : 2050L;
+        splash.postDelayed(autoReleaseSplash, maxHold);
+    }
+
+    @android.annotation.SuppressLint("SetJavaScriptEnabled")
+    private void mountSplashThreeWebView() {
+        destroySplashWebView();
+        try {
+            android.webkit.WebView wv = new android.webkit.WebView(ctx);
+            wv.setBackgroundColor(Color.TRANSPARENT);
+            wv.setFocusable(false);
+            wv.setClickable(false);
+            wv.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+            android.webkit.WebSettings ws = wv.getSettings();
+            ws.setJavaScriptEnabled(true);
+            ws.setDomStorageEnabled(false);
+            ws.setCacheMode(android.webkit.WebSettings.LOAD_CACHE_ELSE_NETWORK);
+            ws.setAllowFileAccess(true);
+            ws.setAllowFileAccessFromFileURLs(true);
+            ws.setAllowUniversalAccessFromFileURLs(true);
+            wv.setAlpha(0f);
+            wv.setWebViewClient(new android.webkit.WebViewClient() {
+                @Override
+                public void onPageFinished(android.webkit.WebView view, String url) {
+                    if (view == splashWebView && splash != null && splash.getVisibility() == View.VISIBLE) {
+                        view.animate().alpha(1f).setDuration(240)
+                                .setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
+                    }
+                }
+            });
+            splashWebView = wv;
+            splash.addView(wv, match());
+            wv.loadUrl("file:///android_asset/splash/intro.html");
+        } catch (Throwable ignored) {
+            destroySplashWebView();
+        }
+    }
+
+    private void destroySplashWebView() {
+        android.webkit.WebView wv = splashWebView;
+        splashWebView = null;
+        if (wv == null) return;
+        try {
+            wv.evaluateJavascript("window.__cinetvStopSplash && window.__cinetvStopSplash();", null);
+        } catch (Throwable ignored) {}
+        try {
+            if (wv.getParent() instanceof ViewGroup) ((ViewGroup) wv.getParent()).removeView(wv);
+            wv.stopLoading();
+            wv.loadUrl("about:blank");
+            wv.destroy();
+        } catch (Throwable ignored) {}
     }
 
     public void releaseSplash() {
         splashHeld = false;
-        if (splash != null) {
-            splash.removeCallbacks(splashSheenAgain);
+        if (splash == null || splash.getVisibility() != View.VISIBLE) return;
+        long elapsed = android.os.SystemClock.uptimeMillis() - splashStartedAt;
+        long minCinemaBeat = PerformanceProfile.lowProfile(ctx) ? 850L : 1350L;
+        if (elapsed < minCinemaBeat) {
+            splash.removeCallbacks(autoReleaseSplash);
+            splash.postDelayed(autoReleaseSplash, minCinemaBeat - elapsed);
+        } else {
+            dismissSplashAnimated(false);
+        }
+    }
+
+    private void dismissSplashAnimated(boolean fast) {
+        if (splash == null || splash.getVisibility() != View.VISIBLE) {
+            destroySplashWebView();
+            return;
+        }
+        splash.removeCallbacks(autoReleaseSplash);
+        splash.removeCallbacks(splashSheenAgain);
+        if (splashBeatAnim != null) {
+            splashBeatAnim.cancel();
+            splashBeatAnim = null;
+        }
+        int dur = fast ? 180 : 380;
+        // Remotion cinematic dissolve out (zoom slightly forward + fade) while Home settles in
+        MotionChoreographer.exitFadeScale(splash, dur, 1.045f, -12f, () -> {
             splash.setVisibility(View.GONE);
+            destroySplashWebView();
+        });
+        // Subtle Remotion stagger reveal on Home header & stage as splash parts
+        if (!fast && content != null) {
+            MotionChoreographer.enterRiseScale(content, 40, 420, 18f, 0.985f, MotionChoreographer.EASE_OUT_EXPO);
         }
     }
 
     public boolean splashHeld() {
-        return false;
+        return splashHeld && splash != null && splash.getVisibility() == View.VISIBLE;
     }
 
     /** The opening is on screen (held or playing). */
     public boolean splashShowing() {
-        return false;
+        return splash != null && splash.getVisibility() == View.VISIBLE && splash.getAlpha() > 0.05f;
     }
 
     /** While held, the light runs across the logo again every couple of seconds. */
@@ -1478,13 +1676,8 @@ public class HomeScreen {
                 android.animation.PropertyValuesHolder.ofKeyframe(View.SCALE_Y, k0, k1, k2, k3, k4, k5),
                 android.animation.PropertyValuesHolder.ofKeyframe(View.ALPHA, a0, a1, a2, a3, a4, a5));
         beat.setDuration(1000);
-        beat.setInterpolator(new android.view.animation.LinearInterpolator());
+        beat.setInterpolator(MotionChoreographer.EASE_IN_OUT_QUART);
         return beat;
-    }
-
-    public void showSplash() {
-        splashHeld = false;
-        if (splash != null) splash.setVisibility(View.GONE);
     }
 
     public boolean isSearchOrInputFocused() {

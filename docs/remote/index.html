@@ -41,8 +41,8 @@ body::before{content:"";position:fixed;inset:-30%;z-index:-1;pointer-events:none
              radial-gradient(35% 35% at 50% 50%,rgba(30,27,75,.45),transparent 80%);
   filter:blur(32px)}
 .glass{position:relative;background:var(--glass);border:1px solid var(--edge);border-radius:var(--radius);
-  -webkit-backdrop-filter:blur(36px) saturate(190%);backdrop-filter:blur(36px) saturate(190%);
-  box-shadow:inset 0 1.5px 0 var(--specular),inset 0 -1px 0 rgba(255,255,255,.06),0 20px 48px -12px rgba(0,0,0,.62)}
+  -webkit-backdrop-filter:blur(38px) saturate(205%) contrast(104%);backdrop-filter:blur(38px) saturate(205%) contrast(104%);
+  box-shadow:inset 0 1.5px 0 var(--specular),inset 1px 0 0 rgba(147,197,253,.20),inset -1px 0 0 rgba(244,114,182,.16),inset 0 -1.5px 0 rgba(255,255,255,.07),0 20px 48px -12px rgba(0,0,0,.64)}
 header{position:sticky;top:0;z-index:45;padding:calc(env(safe-area-inset-top,0px) + 16px) 20px 14px;
   background:linear-gradient(180deg,rgba(3,4,8,.94) 55%,rgba(3,4,8,.72) 85%,transparent);
   -webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px);
@@ -52,10 +52,12 @@ header{position:sticky;top:0;z-index:45;padding:calc(env(safe-area-inset-top,0px
 .tv{color:#ff3b3b;text-shadow:0 0 16px rgba(255,59,59,.65)}
 .brand .logo{width:38px;height:38px;border-radius:12px;object-fit:cover;box-shadow:0 6px 16px rgba(0,0,0,.5);flex-shrink:0}
 .brand .sig{width:34px;height:34px;object-fit:contain;margin-left:-4px;margin-right:-2px;opacity:.95}
-.brand .st{font-size:12px;font-weight:700;color:var(--dim);margin-left:auto;display:flex;align-items:center;gap:7px;white-space:nowrap;flex-shrink:0;
-  background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.18);box-shadow:inset 0 1px 0 rgba(255,255,255,.24);padding:6px 14px;border-radius:999px;backdrop-filter:blur(20px)}
-.brand em{font-style:normal}
-.dot{width:8px;height:8px;border-radius:50%;background:var(--faint);transition:background .25s,box-shadow .25s,transform .25s}
+.brand .st{font-size:12px;font-weight:700;color:var(--ink);margin-left:auto;display:flex;align-items:center;gap:7px;white-space:nowrap;flex-shrink:0;cursor:pointer;max-width:48vw;
+  background:linear-gradient(145deg,rgba(255,255,255,.14),rgba(255,255,255,.06));border:1px solid rgba(255,255,255,.24);box-shadow:inset 0 1px 0 rgba(255,255,255,.32),0 6px 18px rgba(0,0,0,.28);padding:6px 12px 6px 13px;border-radius:999px;-webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);transition:transform .16s,border-color .2s,background .2s}
+.brand .st:active{transform:scale(.95);background:rgba(255,255,255,.18);border-color:rgba(196,181,253,.55)}
+.brand .st::after{content:"▾";font-size:11px;opacity:.72;margin-left:1px}
+.brand em{font-style:normal;overflow:hidden;text-overflow:ellipsis;max-width:34vw}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--faint);flex-shrink:0;transition:background .25s,box-shadow .25s,transform .25s}
 .dot.on{background:var(--ok);box-shadow:0 0 12px var(--ok)}
 .dot.reconnecting{background:#ff9f0a;box-shadow:0 0 10px rgba(255,159,10,.85);animation:dotPulse 1.2s ease-in-out infinite}
 @keyframes dotPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.8)}}
@@ -117,17 +119,49 @@ nav::-webkit-scrollbar{display:none}
 nav button{flex:1 0 auto;min-width:56px;background:none;border:0;color:var(--dim);font-size:11px;font-weight:600;padding:10px 6px;border-radius:24px;display:flex;flex-direction:column;align-items:center;gap:4px;transition:background .2s,color .2s,transform .15s}
 nav button:active{transform:scale(.94)}
 nav button.on{color:#fff;background:linear-gradient(155deg,rgba(255,255,255,.22),rgba(255,255,255,.08));box-shadow:inset 0 1px 0 rgba(255,255,255,.32),0 4px 16px rgba(0,0,0,.35)}
-.sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.68);backdrop-filter:blur(10px);opacity:0;pointer-events:none;transition:.28s;z-index:20}
+.sheet-bg{position:fixed;inset:0;background:rgba(2,4,10,.74);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);opacity:0;pointer-events:none;transition:opacity .26s ease;z-index:70}
 .sheet-bg.on{opacity:1;pointer-events:auto}
-.sheet{position:fixed;left:0;right:0;bottom:0;z-index:21;transform:translateY(105%);transition:transform .36s cubic-bezier(.2,.9,.2,1);
-  border-radius:36px 36px 0 0;padding:24px 22px calc(28px + var(--safe-b));max-height:88vh;overflow:auto;
-  background:linear-gradient(175deg,rgba(28,32,54,.96) 0%,rgba(8,10,20,.98) 100%);
-  border-top:1.5px solid rgba(255,255,255,.32);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.45),0 -20px 60px rgba(0,0,0,.85);backdrop-filter:blur(48px)}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:71;transform:translateY(105%);transition:transform .34s cubic-bezier(.2,.9,.2,1);
+  border-radius:34px 34px 0 0;padding:0 20px calc(28px + var(--safe-b));max-height:90dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+  background:linear-gradient(175deg,rgba(26,31,56,.96) 0%,rgba(8,11,22,.985) 100%);
+  border-top:1.5px solid rgba(255,255,255,.34);
+  box-shadow:inset 0 1.5px 0 rgba(255,255,255,.52),inset 1px 0 0 rgba(125,211,252,.22),inset -1px 0 0 rgba(244,114,182,.18),0 -24px 64px rgba(0,0,0,.88);
+  -webkit-backdrop-filter:blur(52px) saturate(215%);backdrop-filter:blur(52px) saturate(215%)}
 .sheet.on{transform:none}
+.sheet-hdr{position:sticky;top:0;z-index:8;display:flex;align-items:center;justify-content:space-between;gap:10px;
+  margin:0 -20px 10px;padding:12px 18px 10px;
+  background:linear-gradient(180deg,rgba(24,29,52,.98) 68%,rgba(24,29,52,0) 100%);
+  -webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px)}
+.sheet-handle{position:absolute;top:6px;left:50%;transform:translateX(-50%);width:42px;height:4px;border-radius:999px;background:rgba(255,255,255,.32);pointer-events:none}
+.sheet-back,.sheet-close{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid rgba(255,255,255,.22);
+  background:linear-gradient(145deg,rgba(255,255,255,.16),rgba(255,255,255,.06));box-shadow:inset 0 1px 0 rgba(255,255,255,.34);
+  color:#fff;font-weight:700;font-size:13px;cursor:pointer;transition:transform .15s,background .2s}
+.sheet-back{padding:7px 14px;border-radius:999px}
+.sheet-close{width:36px;height:36px;border-radius:50%;font-size:15px;padding:0;margin-left:auto}
+.sheet-back:active,.sheet-close:active{transform:scale(.93);background:rgba(255,255,255,.24)}
+.sheet-title{font-size:13px;font-weight:700;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;text-align:center}
+.tv-list{display:flex;flex-direction:column;gap:9px;margin:10px 0 14px}
+.tv-item{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:13px 14px;border-radius:18px;
+  border:1px solid rgba(255,255,255,.18);background:linear-gradient(145deg,rgba(255,255,255,.11),rgba(255,255,255,.04));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.26);color:#fff;cursor:pointer;transition:transform .15s,border-color .2s}
+.tv-item:active{transform:scale(.98)}
+.tv-item.cur{border-color:rgba(52,211,153,.58);background:linear-gradient(145deg,rgba(16,185,129,.22),rgba(15,23,42,.55))}
+.tv-item-info{flex:1;min-width:0}
+.tv-item-info b{display:block;font-size:14.5px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tv-item-info small{display:block;font-size:11.5px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.tv-badge{font-size:10.5px;font-weight:800;padding:4px 9px;border-radius:999px;background:rgba(52,211,153,.2);border:1px solid rgba(52,211,153,.48);color:#6ee7b7;flex-shrink:0}
+.tv-manual{display:flex;gap:8px;margin-top:8px}
+.tv-manual input{flex:1;min-width:0;border-radius:16px;border:1px solid rgba(255,255,255,.22);background:rgba(0,0,0,.35);color:#fff;padding:12px 14px;font-size:14px;outline:0}
+.tv-manual input:focus{border-color:rgba(196,181,253,.72);box-shadow:0 0 0 3px rgba(139,92,246,.24)}
+.tv-manual button{width:auto;padding:12px 18px;border-radius:16px;flex-shrink:0}
 .sheet .row{display:flex;gap:18px}
 .sheet img{width:116px;border-radius:18px;box-shadow:0 14px 34px rgba(0,0,0,.65);border:1px solid rgba(255,255,255,.2)}
 .sheet h3{margin:4px 0 6px;font-size:22px;line-height:1.22;font-weight:800;letter-spacing:-.02em}
-.dvd-stage{perspective:1000px;display:flex;justify-content:center;margin:8px 0 18px}
+.dvd-stage{perspective:1000px;display:flex;flex-direction:column;align-items:center;justify-content:center;margin:4px 0 14px;position:relative;min-height:242px}
+.dvd-stage-3d{width:240px;height:242px;position:relative;border-radius:24px;touch-action:none;cursor:grab;display:flex;align-items:center;justify-content:center}
+.dvd-stage-3d:active{cursor:grabbing}
+.dvd-stage-3d canvas{width:100%!important;height:100%!important;display:block;border-radius:20px}
+.dvd-3d-hint{font-size:10.5px;font-weight:600;color:var(--dim);letter-spacing:.04em;margin-top:2px;opacity:.76}
 .dvd-3d{width:142px;height:208px;position:relative;transform-style:preserve-3d;transform:rotateY(-16deg) rotateX(4deg);transition:transform .4s cubic-bezier(.2,.9,.2,1);box-shadow:0 18px 40px rgba(0,0,0,.68)}
 .dvd-3d:active{transform:rotateY(0deg) rotateX(0deg) scale(1.04)}
 .dvd-3d .cover{width:100%;height:100%;border-radius:6px 12px 12px 6px;object-fit:cover;display:block}
@@ -149,7 +183,7 @@ label.btn{cursor:pointer}
 .install button{border:0;border-radius:12px;padding:8px 13px;background:var(--accent);color:#fff;font-weight:600}
 .install .x{background:none;color:var(--dim);padding:6px}
 .btn.ghost{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.22);box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
-.toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 18px);transform:translate(-50%,-150%);transition:.32s cubic-bezier(.22,1,.36,1);z-index:60;padding:12px 24px;font-size:14px;font-weight:700;border-radius:999px;background:linear-gradient(155deg,rgba(30,34,56,.94),rgba(12,14,26,.96));border:1px solid rgba(255,255,255,.3);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 16px 40px rgba(0,0,0,.65);backdrop-filter:blur(28px)}
+.toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 18px);transform:translate(-50%,-150%);transition:.32s cubic-bezier(.22,1,.36,1);z-index:95;padding:12px 24px;font-size:14px;font-weight:700;border-radius:999px;background:linear-gradient(155deg,rgba(30,34,56,.94),rgba(12,14,26,.96));border:1px solid rgba(255,255,255,.3);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 16px 40px rgba(0,0,0,.65);backdrop-filter:blur(28px)}
 .toast.on{transform:translate(-50%,0)}
 /* remote: visionOS touchpad, fluid rocker controls & optical glass */
 html,body,button{touch-action:manipulation;-webkit-user-select:none;user-select:none}
@@ -819,7 +853,8 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       this.maxBackoffMs = opts.maxBackoffMs || 8000;
       this.backgroundBackoffMs = opts.backgroundBackoffMs || 15000;
       this.failureThreshold = opts.failureThreshold || 1;
-      this.isOnline = true;
+      this.isOnline = false;
+      this.hasConnected = false;
       this.isReconnecting = false;
       this.consecutiveFailures = 0;
       this.currentBackoffMs = this.minBackoffMs;
@@ -828,14 +863,25 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
     }
     notifySuccess(meta = {}) {
       const wasOffline = !this.isOnline || this.isReconnecting;
+      const firstConnect = !this.hasConnected;
       this.isOnline = true;
+      this.hasConnected = true;
       this.isReconnecting = false;
       this.consecutiveFailures = 0;
       this.currentBackoffMs = this.minBackoffMs;
       if (this.timer) { clearTimeout(this.timer); this.timer = null; }
-      if (wasOffline) {
-        this.onStateChange({ status: "connected", isOnline: true, isReconnecting: false });
-        try { this.onRecovered(meta); } catch (_) {}
+      if (meta && meta.name) {
+        const stEl = document.getElementById("status");
+        if (stEl) stEl.dataset.tv = meta.name;
+      }
+      if (wasOffline || firstConnect) {
+        this.onStateChange({ status: "connected", isOnline: true, isReconnecting: false, meta });
+        if (!firstConnect) {
+          try { this.onRecovered(meta); } catch (_) {}
+        }
+      } else if (meta && meta.name) {
+        const stEl = document.getElementById("status");
+        if (stEl && stEl.textContent !== meta.name) stEl.textContent = meta.name;
       }
     }
     notifyFailure(err = null, opts = {}) {
@@ -1144,7 +1190,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       const [p, qs] = path.split("?");
       try {
         const r = await relay(p, Object.fromEntries(new URLSearchParams(qs || "")));
-        reconnectCtrl.notifySuccess();
+        reconnectCtrl.notifySuccess(r && typeof r === "object" ? r : {});
         return r;
       } catch (e) {
         reconnectCtrl.notifyFailure(e, { isBackground: document.hidden });
@@ -1152,8 +1198,8 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       }
     }
     try {
-      const r = await (await fetch("/api/" + path, {cache: path === "info" ? "default" : "no-store"})).json();
-      reconnectCtrl.notifySuccess();
+      const r = await (await fetch("/api/" + path, {cache: "no-store"})).json();
+      reconnectCtrl.notifySuccess(r && typeof r === "object" ? r : {});
       return r;
     } catch (e) {
       reconnectCtrl.notifyFailure(e, { isBackground: document.hidden });
@@ -1450,8 +1496,350 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
   });
 
   const sheet = $("sheet"), bg = $("sheetBg");
-  const closeSheet = () => { sheet.classList.remove("on"); bg.classList.remove("on"); };
-  bg.onclick = closeSheet;
+  let activeThreeCleanup = null;
+  const disposeThreeDvdCase = () => {
+    if (typeof activeThreeCleanup === "function") {
+      try { activeThreeCleanup(); } catch (_) {}
+      activeThreeCleanup = null;
+    }
+  };
+  let threeModPromise = null;
+  const loadThreeModules = () => threeModPromise || (threeModPromise = Promise.all([
+    import("https://esm.sh/three@0.170.0"),
+    import("https://esm.sh/three@0.170.0/examples/jsm/environments/RoomEnvironment.js")
+  ]).then(([THREE, envMod]) => ({ THREE, RoomEnvironment: envMod.RoomEnvironment })));
+
+  const mountThreeDvdCase = async (hostEl, m, tokenSeq) => {
+    disposeThreeDvdCase();
+    if (!hostEl) return;
+    let mods;
+    try { mods = await loadThreeModules(); } catch (_) { return; }
+    if (tokenSeq !== sheetSeq || !hostEl.isConnected) return;
+
+    const { THREE, RoomEnvironment } = mods;
+    const isSoftwareGl = (() => {
+      try {
+        const probe = document.createElement("canvas").getContext("webgl2") || document.createElement("canvas").getContext("webgl");
+        if (!probe) return true;
+        const ext = probe.getExtension("WEBGL_debug_renderer_info");
+        const gpu = String(probe.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : probe.RENDERER) || "");
+        probe.getExtension("WEBGL_lose_context")?.loseContext();
+        return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+      } catch (_) { return true; }
+    })();
+
+    let renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: !isSoftwareGl, alpha: true, powerPreference: "high-performance" });
+    } catch (_) { return; }
+
+    const w = hostEl.clientWidth || 240;
+    const h = hostEl.clientHeight || 242;
+    renderer.setSize(w, h, false);
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(32, w / h, 0.1, 30);
+    camera.position.set(0, 0.08, 4.35);
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environment = envTex;
+    pmrem.dispose();
+
+    // 3-point warm/cool studio rig
+    const hemi = new THREE.HemisphereLight(0xcbe8ff, 0x1e1428, 0.95);
+    scene.add(hemi);
+    const keyLight = new THREE.DirectionalLight(0xfff1dc, 2.2);
+    keyLight.position.set(2.8, 3.6, 3.8);
+    scene.add(keyLight);
+    const rimLight = new THREE.DirectionalLight(0x7dd3fc, 1.85);
+    rimLight.position.set(-3.2, 1.8, -2.5);
+    scene.add(rimLight);
+    const accentLight = new THREE.PointLight(0xa78bfa, 1.1, 8);
+    accentLight.position.set(1.8, -1.6, 2.2);
+    scene.add(accentLight);
+
+    const disposables = [];
+    const track = obj => { disposables.push(obj); return obj; };
+
+    // Procedural studio cover fallback + 4K UHD top header + spine textures
+    const makeHeaderTex = () => {
+      const c = document.createElement("canvas");
+      c.width = 512; c.height = 64;
+      const g = c.getContext("2d");
+      const gr = g.createLinearGradient(0, 0, 512, 64);
+      gr.addColorStop(0, "#0b1224"); gr.addColorStop(0.5, "#172544"); gr.addColorStop(1, "#090d1a");
+      g.fillStyle = gr; g.fillRect(0, 0, 512, 64);
+      g.fillStyle = "rgba(255,255,255,0.22)"; g.fillRect(0, 0, 512, 3);
+      g.fillStyle = "#e2e8f0"; g.font = "800 22px Poppins, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillText("4K ULTRA HD  ·  BLU-RAY", 256, 33);
+      const tx = track(new THREE.CanvasTexture(c));
+      tx.colorSpace = THREE.SRGBColorSpace;
+      tx.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      return tx;
+    };
+    const makeSpineTex = () => {
+      const c = document.createElement("canvas");
+      c.width = 96; c.height = 512;
+      const g = c.getContext("2d");
+      const gr = g.createLinearGradient(0, 0, 96, 0);
+      gr.addColorStop(0, "#070b14"); gr.addColorStop(0.5, "#172038"); gr.addColorStop(1, "#06080f");
+      g.fillStyle = gr; g.fillRect(0, 0, 96, 512);
+      g.save();
+      g.translate(48, 270);
+      g.rotate(-Math.PI / 2);
+      g.fillStyle = "#f8fafc"; g.font = "700 24px Poppins, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+      const label = String(m.title || "CineTV").slice(0, 26).toUpperCase();
+      g.fillText(label, 0, 0);
+      g.restore();
+      g.fillStyle = "#38bdf8"; g.font = "800 16px Poppins, sans-serif"; g.textAlign = "center";
+      g.fillText("4K", 48, 46);
+      g.fillStyle = "#f43f5e"; g.fillText("CTV", 48, 474);
+      const tx = track(new THREE.CanvasTexture(c));
+      tx.colorSpace = THREE.SRGBColorSpace;
+      tx.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      return tx;
+    };
+    const makeFallbackCoverTex = () => {
+      const c = document.createElement("canvas");
+      c.width = 512; c.height = 768;
+      const g = c.getContext("2d");
+      const gr = g.createLinearGradient(0, 0, 512, 768);
+      gr.addColorStop(0, "#1e1b4b"); gr.addColorStop(0.55, "#0f172a"); gr.addColorStop(1, "#020617");
+      g.fillStyle = gr; g.fillRect(0, 0, 512, 768);
+      g.fillStyle = "#f8fafc"; g.font = "800 40px Poppins, sans-serif"; g.textAlign = "center";
+      g.fillText(String(m.title || "CineTV").slice(0, 18), 256, 380);
+      const tx = track(new THREE.CanvasTexture(c));
+      tx.colorSpace = THREE.SRGBColorSpace;
+      return tx;
+    };
+    const makeShadowTex = () => {
+      const c = document.createElement("canvas");
+      c.width = 256; c.height = 256;
+      const g = c.getContext("2d");
+      const rg = g.createRadialGradient(128, 128, 12, 128, 128, 124);
+      rg.addColorStop(0, "rgba(0,0,0,0.58)");
+      rg.addColorStop(0.55, "rgba(0,0,0,0.22)");
+      rg.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = rg; g.fillRect(0, 0, 256, 256);
+      return track(new THREE.CanvasTexture(c));
+    };
+
+    // Composite 6-part Collector's 4K UHD Blu-ray Case Group
+    const caseGroup = new THREE.Group();
+    const cw = 1.38, ch = 1.98, cd = 0.16;
+
+    // 1. Primary Polypropylene Case Body (smoked 4K UHD obsidian polymer)
+    const bodyMat = track(new THREE.MeshPhysicalMaterial({
+      color: 0x0c1324, roughness: 0.24, metalness: 0.12, clearcoat: 0.9, clearcoatRoughness: 0.12
+    }));
+    const bodyGeo = track(new THREE.BoxGeometry(cw, ch, cd));
+    const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
+    caseGroup.add(bodyMesh);
+
+    // 2. Molded 4K UHD Header Cap (glossy sapphire-obsidian bar at top)
+    const hdrH = 0.175;
+    const hdrMat = track(new THREE.MeshPhysicalMaterial({
+      map: makeHeaderTex(), roughness: 0.10, metalness: 0.28, clearcoat: 1.0, clearcoatRoughness: 0.05
+    }));
+    const hdrMesh = new THREE.Mesh(track(new THREE.BoxGeometry(cw + 0.014, hdrH, cd + 0.016)), hdrMat);
+    hdrMesh.position.set(0, ch / 2 - hdrH / 2 + 0.008, 0);
+    caseGroup.add(hdrMesh);
+
+    // 3. Curved Spine Hinge Cylinder (left side, higher roughness contrast)
+    const spineMat = track(new THREE.MeshPhysicalMaterial({
+      map: makeSpineTex(), roughness: 0.34, metalness: 0.08, clearcoat: 0.65, clearcoatRoughness: 0.18
+    }));
+    const spineMesh = new THREE.Mesh(track(new THREE.CylinderGeometry(cd * 0.54, cd * 0.54, ch + 0.01, 20, 1, false, Math.PI, Math.PI)), spineMat);
+    spineMesh.position.set(-cw / 2, 0, 0);
+    caseGroup.add(spineMesh);
+
+    // 4. Front Poster Insert (inset slightly beneath clear plastic sleeve)
+    const coverH = ch - hdrH - 0.03;
+    const coverMat = track(new THREE.MeshStandardMaterial({
+      map: makeFallbackCoverTex(), roughness: 0.28, metalness: 0.04
+    }));
+    const coverMesh = new THREE.Mesh(track(new THREE.PlaneGeometry(cw - 0.05, coverH)), coverMat);
+    coverMesh.position.set(0.01, -hdrH / 2, cd / 2 + 0.004);
+    caseGroup.add(coverMesh);
+
+    // Load actual poster image with crossOrigin anonymous; fall back gracefully if blocked
+    if (m.poster) {
+      const loader = new THREE.TextureLoader();
+      loader.setCrossOrigin("anonymous");
+      loader.load(m.poster, tex => {
+        if (tokenSeq !== sheetSeq) { tex.dispose(); return; }
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+        track(tex);
+        coverMat.map = tex;
+        coverMat.needsUpdate = true;
+      }, undefined, () => {});
+    }
+
+    // 5. Outer Clearcoat Polypropylene Protective Sleeve (high gloss Fresnel reflection)
+    const sleeveMat = track(new THREE.MeshPhysicalMaterial({
+      color: 0xffffff, transparent: true, opacity: 0.14, roughness: 0.06, metalness: 0.0,
+      clearcoat: 1.0, clearcoatRoughness: 0.04, reflectivity: 1.0, depthWrite: false
+    }));
+    const sleeveMesh = new THREE.Mesh(track(new THREE.PlaneGeometry(cw - 0.03, coverH + 0.01)), sleeveMat);
+    sleeveMesh.position.set(0.01, -hdrH / 2, cd / 2 + 0.012);
+    sleeveMesh.renderOrder = 2;
+    caseGroup.add(sleeveMesh);
+
+    // 6. Metallic Edge Trim & Clasp Accent (right opening edge)
+    const trimMat = track(new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.22, metalness: 0.88 }));
+    const trimMesh = new THREE.Mesh(track(new THREE.BoxGeometry(0.014, ch * 0.28, cd * 0.42)), trimMat);
+    trimMesh.position.set(cw / 2 + 0.004, 0, 0);
+    caseGroup.add(trimMesh);
+
+    // Grounding Contact Shadow beneath case
+    const shadowMat = track(new THREE.MeshBasicMaterial({ map: makeShadowTex(), transparent: true, depthWrite: false, opacity: 0.8 }));
+    const shadowMesh = new THREE.Mesh(track(new THREE.PlaneGeometry(2.1, 0.9)), shadowMat);
+    shadowMesh.rotation.x = -Math.PI / 2;
+    shadowMesh.position.set(0, -ch / 2 - 0.16, 0);
+    scene.add(shadowMesh);
+
+    caseGroup.rotation.set(0.06, -0.34, 0);
+    scene.add(caseGroup);
+
+    hostEl.innerHTML = "";
+    hostEl.appendChild(renderer.domElement);
+
+    // Smooth interactive drag-to-orbit with exponential damping
+    let targetY = -0.34, targetX = 0.06, dragging = false, px = 0, py = 0, alive = true, raf = 0;
+    let lastT = performance.now();
+    const onDown = e => {
+      dragging = true;
+      const pt = e.touches ? e.touches[0] : e;
+      px = pt.clientX; py = pt.clientY;
+      e.stopPropagation();
+    };
+    const onMove = e => {
+      if (!dragging) return;
+      const pt = e.touches ? e.touches[0] : e;
+      targetY += (pt.clientX - px) * 0.013;
+      targetX = Math.max(-0.55, Math.min(0.55, targetX + (pt.clientY - py) * 0.009));
+      px = pt.clientX; py = pt.clientY;
+      e.stopPropagation();
+    };
+    const onUp = () => { dragging = false; };
+    hostEl.addEventListener("pointerdown", onDown);
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+
+    const tick = now => {
+      if (!alive) return;
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastT) / 1000));
+      lastT = now;
+      if (!dragging) {
+        targetY += Math.sin(now * 0.00085) * 0.0012;
+        caseGroup.position.y = Math.sin(now * 0.0016) * 0.028;
+      }
+      caseGroup.rotation.y = THREE.MathUtils.damp(caseGroup.rotation.y, targetY, 6.5, dt);
+      caseGroup.rotation.x = THREE.MathUtils.damp(caseGroup.rotation.x, targetX, 6.5, dt);
+      renderer.render(scene, camera);
+      if (isSoftwareGl) {
+        raf = window.setTimeout(() => tick(performance.now()), 90);
+      } else {
+        raf = requestAnimationFrame(tick);
+      }
+    };
+    raf = requestAnimationFrame(tick);
+
+    activeThreeCleanup = () => {
+      alive = false;
+      cancelAnimationFrame(raf);
+      clearTimeout(raf);
+      hostEl.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      try { envTex.dispose(); } catch (_) {}
+      disposables.forEach(d => { try { d.dispose(); } catch (_) {} });
+      try { renderer.dispose(); } catch (_) {}
+    };
+  };
+
+  let sheetOpen = false;
+  let sheetHistoryPushed = false;
+  let sheetTouchStartY = 0;
+  let sheetDragging = false;
+  const closeSheet = (fromPopState = false) => {
+    disposeThreeDvdCase();
+    const wasOpen = sheetOpen || sheet.classList.contains("on");
+    sheetOpen = false;
+    sheet.style.transform = "";
+    sheet.classList.remove("on");
+    bg.classList.remove("on");
+    document.body.style.overflow = "";
+    if (wasOpen && sheetHistoryPushed && !fromPopState) {
+      sheetHistoryPushed = false;
+      try { if (history.state && history.state.cinetvSheet) history.back(); } catch (_) {}
+    } else if (fromPopState) {
+      sheetHistoryPushed = false;
+    }
+  };
+  const showSheetSurface = () => {
+    const wasOpen = sheetOpen;
+    sheetOpen = true;
+    sheet.scrollTop = 0;
+    sheet.style.transform = "";
+    sheet.classList.add("on");
+    bg.classList.add("on");
+    document.body.style.overflow = "hidden";
+    if (!wasOpen) {
+      try {
+        history.pushState({ cinetvSheet: true, ts: Date.now() }, "");
+        sheetHistoryPushed = true;
+      } catch (_) {}
+    }
+  };
+  bg.onclick = () => closeSheet(false);
+  window.addEventListener("popstate", () => {
+    if (sheetOpen || sheet.classList.contains("on")) {
+      closeSheet(true);
+    }
+  });
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && (sheetOpen || sheet.classList.contains("on"))) {
+      e.preventDefault();
+      closeSheet(false);
+    }
+  });
+  // Swipe-down gesture to dismiss sheet smoothly when scrolled to top
+  sheet.addEventListener("touchstart", e => {
+    if (!sheetOpen || sheet.scrollTop > 4 || !e.touches || e.touches.length !== 1) return;
+    sheetTouchStartY = e.touches[0].clientY;
+    sheetDragging = true;
+  }, { passive: true });
+  sheet.addEventListener("touchmove", e => {
+    if (!sheetDragging || !e.touches || e.touches.length !== 1) return;
+    const dy = e.touches[0].clientY - sheetTouchStartY;
+    if (dy > 8 && sheet.scrollTop <= 0) {
+      sheet.style.transition = "none";
+      sheet.style.transform = `translateY(${Math.min(dy, 360)}px)`;
+    } else if (dy < -4) {
+      sheetDragging = false;
+      sheet.style.transition = "";
+      sheet.style.transform = "";
+    }
+  }, { passive: true });
+  sheet.addEventListener("touchend", e => {
+    if (!sheetDragging) return;
+    sheetDragging = false;
+    sheet.style.transition = "";
+    const endY = (e.changedTouches && e.changedTouches[0]) ? e.changedTouches[0].clientY : sheetTouchStartY;
+    if (endY - sheetTouchStartY > 95 && sheet.scrollTop <= 0) {
+      closeSheet(false);
+    } else {
+      sheet.style.transform = "";
+    }
+  }, { passive: true });
+
   const initialsOf = name => {
     const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
     if (!parts.length) return "?";
@@ -1460,7 +1848,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
 
   const openPersonWorks = async person => {
     if (!person || !person.name) return;
-    closeSheet();
+    closeSheet(false);
     show("search");
     location.hash = "search";
     const my = ++seq;
@@ -1479,7 +1867,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
           <b>${esc(person.name)}</b>
           <span>${esc(person.role || "Sinema & Dizi Filmografisi")} · Yalnızca Mobil Görünüm</span>
         </div>
-        <button type="button" class="btn ghost" id="clearPersonFilterBtn" style="width:auto;padding:8px 12px;font-size:12px;border-radius:12px;margin:0">Tümüne Dön</button>
+        <button type="button" class="btn ghost" id="clearPersonFilterBtn" style="width:auto;padding:8px 12px;font-size:12px;border-radius:12px;margin:0">← Tümüne Dön</button>
       </div>`;
       pb.hidden = false;
       if ($("clearPersonFilterBtn")) {
@@ -1520,23 +1908,32 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
     const mySheet = ++sheetSeq;
     const ratingStr = m.rating ? (+m.rating).toFixed(1) : "";
     sheet.innerHTML = `
+      <div class="sheet-hdr">
+        <div class="sheet-handle"></div>
+        <button type="button" class="sheet-back" id="shBackBtn" aria-label="Geri">← Geri</button>
+        <div class="sheet-title">${esc(m.title || "")}</div>
+        <button type="button" class="sheet-close" id="shCloseBtn" aria-label="Kapat">✕</button>
+      </div>
       <div class="dvd-stage">
-        <div class="dvd-3d">
-          <img class="cover" src="${esc(m.poster)}" alt="">
-          <div class="sheen"></div>
-          <div class="spine"></div>
-          <div class="badge-4k">4K HDR</div>
+        <div class="dvd-stage-3d" id="dvdThreeStage">
+          <div class="dvd-3d">
+            <img class="cover" src="${esc(m.poster)}" alt="">
+            <div class="sheen"></div>
+            <div class="spine"></div>
+            <div class="badge-4k">4K HDR</div>
+          </div>
         </div>
+        <div class="dvd-3d-hint">360° 3D Kutu · Çevirmek için sürükleyin</div>
       </div>
       <div style="text-align:center">
         <h3>${esc(m.title)}</h3>
         <div class="hud-meta" style="justify-content:center">
           ${m.year ? `<span class="hud-tag">${m.year}</span>` : ""}
           <span class="hud-tag">${m.type === "series" ? t("series") : t("movie")}</span>
-          ${ratingStr ? `<span class="hud-tag rating">${ratingStr}/10</span>` : ""}
+          ${ratingStr ? `<span class="hud-tag rating">★ ${ratingStr}/10</span>` : ""}
         </div>
       </div>
-      <p class="ov" id="shPlot" style="text-align:center;line-height:1.5;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden">${esc(m.overview || "")}</p>
+      <p class="ov" id="shPlot" style="text-align:center;line-height:1.55">${esc(m.overview || "")}</p>
       <div class="sh-credits" id="shCredits">
         <div class="sh-credits-lbl">Yönetmen &amp; Oyuncu Kadrosu</div>
         <div style="font-size:12px;color:var(--dim);padding:4px 0">Kadro bilgileri yükleniyor…</div>
@@ -1546,7 +1943,10 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
         <button class="btn ghost" id="similarBtn" style="flex:1;margin:0;background:rgba(56,189,248,.15);border:1px solid rgba(56,189,248,.4);color:#38bdf8">${t("similarMovies") || "Benzerleri"}</button>
       </div>
       <button class="btn ghost" id="suggestBtn" style="width:100%;margin-top:8px;background:rgba(245,158,11,.15);color:#f59e0b;border:1px solid rgba(245,158,11,.4)">Bunu İzleyelim! (TV'ye Öner)</button>`;
-    sheet.classList.add("on"); bg.classList.add("on");
+    showSheetSurface();
+    mountThreeDvdCase($("dvdThreeStage"), m, mySheet);
+    if ($("shBackBtn")) $("shBackBtn").onclick = () => closeSheet(false);
+    if ($("shCloseBtn")) $("shCloseBtn").onclick = () => closeSheet(false);
 
     api("catalog/details", {
       tmdb: m.tmdb || m.id || 0,
@@ -1606,7 +2006,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
         const r = await api("open", {imdb: m.imdb || "", tmdb: m.tmdb || 0, type: m.type, title: m.title, poster: m.poster});
         toast(r.ok ? t("opening") : t("noResults"));
       } catch (e) { toast(t("offline")); }
-      closeSheet();
+      closeSheet(false);
     };
     $("suggestBtn").onclick = async () => {
       $("suggestBtn").disabled = true;
@@ -1615,14 +2015,32 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
         const r = await api("watchlist/add", {title: m.title, poster: m.poster, tmdb: m.tmdb || 0, type: m.type, by});
         toast(r.ok ? "TV ve Ortak Listeye Önerildi!" : t("offline"));
       } catch (e) { toast(t("offline")); }
-      closeSheet();
+      closeSheet(false);
     };
     $("similarBtn").onclick = async () => {
       $("similarBtn").disabled = true;
-      closeSheet();
+      closeSheet(false);
       const my = ++seq; skeleton();
       isSimilarMode = true;
       currentQuery = ""; currentPage = 1; hasMore = false;
+      const pb = $("personFilterBanner");
+      if (pb) {
+        pb.innerHTML = `<div class="person-banner">
+          <div class="person-banner-info">
+            <b>${esc(m.title || "Film")} · Benzer Yapımlar</b>
+            <span>Benzer öneriler görüntüleniyor</span>
+          </div>
+          <button type="button" class="btn ghost" id="clearSimilarBtn" style="width:auto;padding:8px 12px;font-size:12px;border-radius:12px;margin:0">← Vitrine Dön</button>
+        </div>`;
+        pb.hidden = false;
+        if ($("clearSimilarBtn")) {
+          $("clearSimilarBtn").onclick = () => {
+            pb.hidden = true;
+            isSimilarMode = false;
+            trending();
+          };
+        }
+      }
       try {
         const [r] = await Promise.all([
           api("catalog/similar", {tmdb: m.tmdb || 0, type: m.type, title: m.title}),
@@ -3209,28 +3627,186 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
     }
   };
 
-  // several CineTV TVs on this network: tap the status to switch
-  open("info").then(info => {
-    if (info.name) $("status").dataset.tv = info.name;
-    const peers = info.peers || [];
-    if (!peers.length) return;
-    $("tvPick").style.cursor = "pointer";
-    $("tvPick").addEventListener("click", () => {
-      if (!reconnectCtrl.isOnline) {
-        reconnectCtrl.scheduleProbe(true, false);
-      } else if (peers.length) {
-        sheet.innerHTML = `<h3>${t("otherTvs")}</h3>` + [{name: info.name, url: ""}].concat(peers).map(p =>
-          `<button class="btn ${p.url ? "ghost" : ""}" style="margin-top:10px" data-u="${esc(p.url)}">${esc(p.name)}</button>`).join("");
-        sheet.classList.add("on"); bg.classList.add("on");
-        sheet.querySelectorAll("[data-u]").forEach(b => b.onclick = () => { if (b.dataset.u) location.href = b.dataset.u; else closeSheet(); });
+  // Multi-TV switcher: always accessible even while connected to a TV
+  let latestTvInfo = { name: "", peers: [] };
+  const SAVED_TVS_KEY = "cinetv.savedTvs";
+  const loadSavedTvs = () => {
+    try {
+      const raw = localStorage.getItem(SAVED_TVS_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr.filter(x => x && x.url) : [];
+    } catch (_) { return []; }
+  };
+  const saveTvEntry = (name, url) => {
+    if (!url) return;
+    try {
+      const cleanUrl = url.replace(/\/+$/, "");
+      const list = loadSavedTvs().filter(x => (x.url || "").replace(/\/+$/, "") !== cleanUrl);
+      list.unshift({ name: name || cleanUrl, url: cleanUrl, lastSeen: Date.now() });
+      localStorage.setItem(SAVED_TVS_KEY, JSON.stringify(list.slice(0, 12)));
+    } catch (_) {}
+  };
+  const currentTvBaseUrl = () => RELAY ? (location.origin + location.pathname + "#p=" + encodeURIComponent(PEER || "")) : location.origin;
+  const formatTvInput = raw => {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    if (/^https?:\/\//i.test(s)) return s;
+    // IPv4 with optional port (e.g. 192.168.1.50 or 192.168.1.50:8080)
+    if (/^\d{1,3}(\.\d{1,3}){3}(:\d+)?(\/.*)?$/.test(s)) {
+      return "http://" + (s.includes(":") ? s : s + ":8080") + "/";
+    }
+    // Hostname / local-ip.sh
+    if (s.includes(".") || s.includes(":")) return "http://" + s;
+    // Otherwise treat as CineTV Relay Peer ID
+    return location.origin + location.pathname + "#p=" + encodeURIComponent(s);
+  };
+  const refreshTvInfo = async () => {
+    try {
+      const info = await open("info");
+      if (info && info.name) {
+        latestTvInfo.name = info.name;
+        $("status").dataset.tv = info.name;
+        if (reconnectCtrl.isOnline) $("status").textContent = info.name;
+        saveTvEntry(info.name, currentTvBaseUrl());
       }
-    });
-  }).catch(() => {});
+      if (info && Array.isArray(info.peers)) {
+        latestTvInfo.peers = info.peers;
+        info.peers.forEach(p => { if (p && p.url) saveTvEntry(p.name, p.url); });
+      }
+      return info;
+    } catch (_) {
+      return null;
+    }
+  };
+  const openTvSwitcher = async () => {
+    const renderSwitcher = (scanning = false) => {
+      const curName = latestTvInfo.name || $("status").dataset.tv || "Bağlı TV";
+      const curUrl = currentTvBaseUrl().replace(/\/+$/, "");
+      const seen = new Set([curUrl]);
+      const others = [];
+      for (const p of (latestTvInfo.peers || [])) {
+        if (!p || !p.url) continue;
+        const u = p.url.replace(/\/+$/, "");
+        if (seen.has(u)) continue;
+        seen.add(u);
+        others.push({ name: p.name || u, url: p.url, live: true });
+      }
+      for (const s of loadSavedTvs()) {
+        const u = (s.url || "").replace(/\/+$/, "");
+        if (!u || seen.has(u)) continue;
+        seen.add(u);
+        others.push({ name: s.name || u, url: s.url, live: false });
+      }
+      sheet.innerHTML = `
+        <div class="sheet-hdr">
+          <div class="sheet-handle"></div>
+          <button type="button" class="sheet-back" id="tvSwBack">← Geri</button>
+          <div class="sheet-title">TV Seç &amp; Değiştir</div>
+          <button type="button" class="sheet-close" id="tvSwClose">✕</button>
+        </div>
+        <h3 style="margin:2px 0 6px;font-size:20px">Bağlı Televizyon</h3>
+        <div class="tv-list">
+          <div class="tv-item cur">
+            <span class="dot ${reconnectCtrl.isOnline ? "on" : "reconnecting"}"></span>
+            <div class="tv-item-info">
+              <b>${esc(curName)}</b>
+              <small>${esc(RELAY ? ("Relay: " + (PEER || "")) : location.host)}</small>
+            </div>
+            <span class="tv-badge">${reconnectCtrl.isOnline ? "Bağlı" : "Bağlanıyor"}</span>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin:14px 2px 6px">
+          <span style="font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)">Diğer Televizyonlar (${others.length})</span>
+          <button type="button" id="tvSwScan" style="border:0;background:none;color:#7dd3fc;font-size:12.5px;font-weight:700;cursor:pointer">${scanning ? "Taranıyor…" : "↻ Ağda Tara"}</button>
+        </div>
+        <div class="tv-list" id="tvOtherList">
+          ${others.length ? others.map(p => `
+            <button type="button" class="tv-item" data-tv-url="${esc(p.url)}">
+              <span class="dot ${p.live ? "on" : ""}"></span>
+              <div class="tv-item-info">
+                <b>${esc(p.name)}</b>
+                <small>${esc(p.url.replace(/^https?:\/\//, ""))}</small>
+              </div>
+              <span style="font-size:12px;font-weight:700;color:${p.live ? "#7dd3fc" : "var(--dim)"}">${p.live ? "Ağda →" : "Kayıtlı →"}</span>
+            </button>`).join("") : `<div style="font-size:13px;color:var(--dim);padding:12px 14px;border-radius:16px;background:rgba(255,255,255,.04);border:1px dashed rgba(255,255,255,.14)">Aynı Wi-Fi ağında başka bir CineTV otomatik bulunmadı. Aşağıdan IP adresi yazarak doğrudan geçiş yapabilirsiniz.</div>`}
+        </div>
+        <div style="margin-top:14px">
+          <div style="font-size:12px;font-weight:700;color:var(--dim);margin-bottom:4px">IP Adresi veya Adres ile Başka TV'ye Bağlan</div>
+          <form class="tv-manual" id="tvManualForm">
+            <input id="tvManualInput" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Örn: 192.168.1.50 veya http://...">
+            <button type="submit" class="btn">Bağlan</button>
+          </form>
+        </div>
+        <div style="display:flex;gap:10px;margin-top:14px">
+          <button type="button" class="btn ghost" id="tvReconnectBtn" style="flex:1;padding:12px;font-size:13.5px">↻ Bağlantıyı Yenile</button>
+          <button type="button" class="btn ghost" id="tvForgetBtn" style="flex:1;padding:12px;font-size:13.5px;border-color:rgba(248,113,113,.38);color:#fca5a5">Eşleşmeyi Sıfırla</button>
+        </div>`;
+      if ($("tvSwBack")) $("tvSwBack").onclick = () => closeSheet(false);
+      if ($("tvSwClose")) $("tvSwClose").onclick = () => closeSheet(false);
+      if ($("tvSwScan")) $("tvSwScan").onclick = async () => {
+        renderSwitcher(true);
+        await refreshTvInfo();
+        renderSwitcher(false);
+      };
+      sheet.querySelectorAll("[data-tv-url]").forEach(btn => {
+        btn.onclick = () => {
+          const target = btn.dataset.tvUrl;
+          if (!target) return;
+          toast("Diğer TV'ye geçiliyor…");
+          location.href = target;
+        };
+      });
+      if ($("tvManualForm")) $("tvManualForm").onsubmit = e => {
+        e.preventDefault();
+        const url = formatTvInput($("tvManualInput").value);
+        if (!url) { toast("Geçerli bir TV IP adresi girin"); return; }
+        saveTvEntry($("tvManualInput").value.trim(), url);
+        toast("TV'ye bağlanılıyor…");
+        location.href = url;
+      };
+      if ($("tvReconnectBtn")) $("tvReconnectBtn").onclick = () => {
+        closeSheet(false);
+        reconnectCtrl.scheduleProbe(true, false);
+        toast("TV bağlantısı yenileniyor…");
+      };
+      if ($("tvForgetBtn")) $("tvForgetBtn").onclick = () => {
+        token = null;
+        try {
+          localStorage.removeItem("cinetv.k");
+          sessionStorage.removeItem("cinetv.k");
+          localStorage.removeItem("cinetv.p");
+          setCookie("cinetv_k", "");
+        } catch (_) {}
+        closeSheet(false);
+        toast("Eşleşme sıfırlandı");
+        pair();
+      };
+    };
+    renderSwitcher(true);
+    showSheetSurface();
+    await refreshTvInfo();
+    if (sheetOpen) renderSwitcher(false);
+  };
+
+  if ($("tvPick")) {
+    $("tvPick").addEventListener("click", () => openTvSwitcher());
+  }
+  refreshTvInfo();
 
   // connect
   const connected = () => {
-    api("hello").then(() => {
-      reconnectCtrl.notifySuccess();
+    api("hello").then(h => {
+      if (h && h.name) {
+        latestTvInfo.name = h.name;
+        $("status").dataset.tv = h.name;
+        saveTvEntry(h.name, currentTvBaseUrl());
+      }
+      if (h && Array.isArray(h.peers)) {
+        latestTvInfo.peers = h.peers;
+        h.peers.forEach(p => { if (p && p.url) saveTvEntry(p.name, p.url); });
+      }
+      if (h && typeof h.shot === "number") seenShot = h.shot;
+      reconnectCtrl.notifySuccess(h || {});
     }).catch(err => {
       // Only re-pair if api("hello") explicitly cleared token on 401; keep token intact on unstable/offline network
       if (!token && err === 0) {

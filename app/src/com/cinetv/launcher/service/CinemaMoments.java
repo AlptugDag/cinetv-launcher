@@ -124,8 +124,7 @@ public final class CinemaMoments {
         for (String[] ext : EXTENDED_FILMS) {
             out.add(new Moment(ext[0], Integer.parseInt(ext[1]), ext[2], ext[3], ext[4]));
         }
-        Collections.shuffle(out);
-        return out;
+        return ShowcaseHistory.orderFreshMoments(ctx, out);
     }
 
     /** Asynchronously fetches trending catalog movies to keep the screensaver continuously fresh. */

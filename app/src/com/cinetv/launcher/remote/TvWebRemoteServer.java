@@ -308,12 +308,11 @@ public final class TvWebRemoteServer {
                 try {
                     java.io.File apkFile = new java.io.File(app.getApplicationInfo().sourceDir);
                     if (apkFile.exists()) {
-                        byte[] bytes = java.nio.file.Files.readAllBytes(apkFile.toPath());
                         String head = "HTTP/1.1 200 OK\r\nContent-Type: application/vnd.android.package-archive\r\n"
                                 + "Content-Disposition: attachment; filename=\"CineTV-Companion.apk\"\r\n"
-                                + "Content-Length: " + bytes.length + "\r\nConnection: close\r\n\r\n";
+                                + "Content-Length: " + apkFile.length() + "\r\nConnection: close\r\n\r\n";
                         out.write(head.getBytes(StandardCharsets.UTF_8));
-                        out.write(bytes);
+                        streamFileToOutput(apkFile, out);
                         out.flush();
                         return;
                     }
@@ -324,15 +323,14 @@ public final class TvWebRemoteServer {
             if (path.startsWith("/sfx/")) {
                 // The game sounds, so every phone hears exactly what the TV plays.
                 java.io.File f = com.cinetv.launcher.device.SystemAudio.file(app, path.substring(5));
-                if (f == null) {
+                if (f == null || !f.exists()) {
                     send(out, 404, "text/plain", new byte[0]);
                     return;
                 }
-                byte[] bytes = java.nio.file.Files.readAllBytes(f.toPath());
                 String head = "HTTP/1.1 200 OK\r\nContent-Type: audio/wav\r\nCache-Control: public, max-age=604800\r\n"
-                        + "Access-Control-Allow-Origin: *\r\nContent-Length: " + bytes.length + "\r\nConnection: close\r\n\r\n";
+                        + "Access-Control-Allow-Origin: *\r\nContent-Length: " + f.length() + "\r\nConnection: close\r\n\r\n";
                 out.write(head.getBytes(StandardCharsets.UTF_8));
-                out.write(bytes);
+                streamFileToOutput(f, out);
                 out.flush();
                 return;
             }
@@ -451,13 +449,26 @@ public final class TvWebRemoteServer {
         android.graphics.BitmapFactory.decodeByteArray(body, 0, body.length, o);
         if (o.outWidth <= 0) return new JSONObject().put("ok", false).put("error", "image");
         java.io.File f = com.cinetv.launcher.service.ThemeManager.customWallpaper(app);
-        java.nio.file.Files.write(f.toPath(), body);
+        try (java.io.FileOutputStream fos = new java.io.FileOutputStream(f)) {
+            fos.write(body);
+        }
         com.cinetv.launcher.service.ThemeManager.useCustomWallpaper(app, true);
         post(() -> {
             Controller c = controller;
             if (c != null) c.onWallpaperChanged();
         });
         return new JSONObject().put("ok", true);
+    }
+
+    /** API-23-safe streaming copy that avoids loading large APKs or audio files into RAM. */
+    private static void streamFileToOutput(java.io.File f, OutputStream out) throws Exception {
+        byte[] buf = new byte[16384];
+        try (java.io.FileInputStream fis = new java.io.FileInputStream(f)) {
+            int n;
+            while ((n = fis.read(buf)) != -1) {
+                out.write(buf, 0, n);
+            }
+        }
     }
 
     private static void sendCors(OutputStream out, String body, String origin) throws Exception {
@@ -763,12 +774,57 @@ public final class TvWebRemoteServer {
                 new Thread(() -> com.cinetv.launcher.device.DeviceTweaks.restoreAllToPreInstallState(app, handBackHome), "cinetv-web-baseline").start();
                 return ok.put("restored", true);
             }
+            case "/api/system/brain": {
+                return ok.put("brain", com.cinetv.launcher.device.TvSystemBrain.snapshotJson(app));
+            }
+            case "/api/system/cec": {
+                if (q.containsKey("enabled")) {
+                    com.cinetv.launcher.device.TvSystemBrain.setHdmiCecEnabled(app, "1".equals(q.get("enabled")));
+                }
+                if (q.containsKey("wake")) {
+                    com.cinetv.launcher.device.TvSystemBrain.setHdmiAutoWake(app, "1".equals(q.get("wake")));
+                }
+                if ("1".equals(q.get("pulse"))) {
+                    com.cinetv.launcher.device.TvSystemBrain.sendCecWakePulse(app);
+                }
+                return ok.put("brain", com.cinetv.launcher.device.TvSystemBrain.snapshotJson(app));
+            }
+            case "/api/system/afr": {
+                int mode = parseInt(q.get("mode"), com.cinetv.launcher.device.TvSystemBrain.AFR_SEAMLESS);
+                com.cinetv.launcher.device.TvSystemBrain.setMatchFrameRate(app, mode);
+                return ok.put("matchFrameRate", mode);
+            }
+            case "/api/system/allm": {
+                boolean on = "1".equals(q.get("enabled"));
+                com.cinetv.launcher.device.TvSystemBrain.setAllmGameMode(app, on);
+                return ok.put("allm", on);
+            }
+            case "/api/system/surround": {
+                int mode = parseInt(q.get("mode"), com.cinetv.launcher.device.TvSystemBrain.SURROUND_AUTO);
+                com.cinetv.launcher.device.TvSystemBrain.setSurroundMode(app, mode);
+                return ok.put("surroundMode", mode);
+            }
+            case "/api/nuvio/search": {
+                String nq = clip(q.get("q"), 180);
+                if (!nq.isEmpty()) {
+                    if ("1".equals(q.get("open"))) {
+                        com.cinetv.launcher.service.AppLauncher.openNuvioSearch(app, nq);
+                        return ok.put("opened", true);
+                    }
+                    return ok.put("results", toJson(com.cinetv.launcher.service.NuvioSearchBridge.searchNuvio(app, nq, 24)));
+                }
+                return ok.put("results", new JSONArray());
+            }
             case "/api/hello":
                 post(() -> {
                     Controller c = controller;
                     if (c != null) c.onPhoneConnected();
                 });
-                return ok.put("shot", ScreenShot.id()).put("tmdb", MovieCatalog.hasTmdb(app)).put("calibration", PictureCalibration.capabilities(app))
+                return ok.put("name", RemotePairing.tvName(app))
+                        .put("peers", PeerDiscovery.peers())
+                        .put("shot", ScreenShot.id())
+                        .put("tmdb", MovieCatalog.hasTmdb(app))
+                        .put("calibration", PictureCalibration.capabilities(app))
                         .put("inputFocused", TvKeyInterceptorService.isInputFocused() || com.cinetv.launcher.MainActivity.isTvInputActive());
             case "/api/catalog/trending": {
                 String kind = clip(q.get("type"), 16);

@@ -209,15 +209,25 @@ public class DvdCaseView extends View {
         invalidate();
     }
 
+    private String frameThemeId = "cinetv";
+
+    @Override
+    protected void onDetachedFromWindow() {
+        animate().cancel();
+        super.onDetachedFromWindow();
+    }
+
     @Override
     protected void onDraw(Canvas canvas) {
+        if (dvd == null || dvd.cover == null || dvd.cover.isRecycled()) return;
         float cx = getWidth() / 2f, cy = getHeight() / 2f;
         double a = Math.toRadians(yaw + spatialYaw), b = Math.toRadians(tilt), r = Math.toRadians(roll);
         ca = (float) Math.cos(a); sa = (float) Math.sin(a);
         cb = (float) Math.cos(b); sb = (float) Math.sin(b);
         cr = (float) Math.cos(r); sr = (float) Math.sin(r);
         persp = caseH * 2.2f;
-        if (lift > 0.01f && dvd != null && dvd.bloom != null) {
+        frameThemeId = com.cinetv.launcher.service.ThemeManager.current(getContext()).id;
+        if (lift > 0.01f && dvd.bloom != null && !dvd.bloom.isRecycled()) {
             // Subtle 3D backlight parallax: halo shifts slightly opposite the box's 3D yaw/pitch tilt
             float haloShiftX = -sa * caseW * scale * 0.08f;
             float haloShiftY = -sb * caseH * scale * 0.08f;
@@ -235,12 +245,10 @@ public class DvdCaseView extends View {
             }
             canvas.drawBitmap(dvd.bloom, null, rect, fxPaint);
         }
-        // the case and its shadow always come together (the shadow used to stand alone until the cover was baked)
-        if (dvd == null) return;
         drawShadow(canvas, cx, cy);
 
         project(cx, cy);
-        if (dvd.spine == null) {
+        if (dvd.spine == null || dvd.spine.isRecycled()) {
             // Plain poster shelf: only the front face, no case, no wrap.
             drawFace(canvas, 0, 1, 2, 3, dvd.cover, dvd.coverSoft, 0f, 0f, -1f, false);
             return;
@@ -402,7 +410,7 @@ public class DvdCaseView extends View {
             int off = (int) (smooth * (wrap.getWidth() - win));
             mapTo(tex, 0, tex.getWidth());
             // Dynamic theme-calibrated surface reflection & wrap gloss (restrained so cover art remains crisp):
-            String themeId = com.cinetv.launcher.service.ThemeManager.current(getContext()).id;
+            String themeId = frameThemeId;
             float themeWrapMul = "glass".equalsIgnoreCase(themeId) ? 1.15f :
                                  "closet".equalsIgnoreCase(themeId) ? 0.65f :
                                  "cinema".equalsIgnoreCase(themeId) || "redcarpet".equalsIgnoreCase(themeId) ? 0.95f :
