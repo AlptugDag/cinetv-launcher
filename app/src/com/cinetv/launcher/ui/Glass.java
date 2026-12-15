@@ -39,7 +39,7 @@ public final class Glass extends Drawable {
     }
 
     /** The current theme's material (ThemeManager.MAT_*), set when the room changes. */
-    static volatile String material = ThemeManager.MAT_GLASS;
+    static volatile String material = ThemeManager.MAT_CLEAR;
 
     /** How strongly the blurred room covers what is behind a glass panel (0-255). */
     private static final int FROST_ALPHA = 178;
@@ -144,17 +144,29 @@ public final class Glass extends Drawable {
             switch (mat) {
                 case ThemeManager.MAT_METAL:
                     cachedFillShader = new LinearGradient(0, rect.top, 0, rect.bottom,
-                            Color.argb(control ? 204 : 172, 98, 106, 118),
-                            Color.argb(control ? 214 : 194, 36, 40, 48), Shader.TileMode.CLAMP);
+                            Color.argb(control ? 214 : 186, 76, 82, 92),
+                            Color.argb(control ? 228 : 208, 26, 29, 36), Shader.TileMode.CLAMP);
                     break;
                 case ThemeManager.MAT_REDCARPET:
                     cachedFillShader = new LinearGradient(0, rect.top, 0, rect.bottom,
-                            Color.argb(control ? 188 : 162, 142, 12, 26),
-                            Color.argb(control ? 204 : 184, 22, 2, 6), Shader.TileMode.CLAMP);
+                            Color.argb(control ? 196 : 172, 118, 12, 24),
+                            Color.argb(control ? 216 : 196, 22, 2, 6), Shader.TileMode.CLAMP);
                     break;
                 case ThemeManager.MAT_WOOD:
-                    cachedFillShader = new LinearGradient(rect.left, 0, rect.right, 0,
-                            Color.argb(192, 94, 60, 32), Color.argb(204, 58, 34, 16), Shader.TileMode.CLAMP);
+                    // Criterion smoked walnut & warm gallery charcoal glass
+                    cachedFillShader = new LinearGradient(0, rect.top, 0, rect.bottom,
+                            Color.argb(control ? 206 : 184, 54, 42, 31),
+                            Color.argb(control ? 222 : 202, 24, 18, 14), Shader.TileMode.CLAMP);
+                    break;
+                case ThemeManager.MAT_VELVET:
+                    cachedFillShader = new LinearGradient(0, rect.top, 0, rect.bottom,
+                            Color.argb(control ? 196 : 174, 62, 10, 16),
+                            Color.argb(control ? 214 : 194, 22, 4, 7), Shader.TileMode.CLAMP);
+                    break;
+                case ThemeManager.MAT_NEON:
+                    cachedFillShader = new LinearGradient(0, rect.top, 0, rect.bottom,
+                            Color.argb(control ? 188 : 164, 16, 12, 34),
+                            Color.argb(control ? 212 : 192, 7, 8, 19), Shader.TileMode.CLAMP);
                     break;
                 default:
                     cachedFillShader = null;
@@ -235,17 +247,11 @@ public final class Glass extends Drawable {
                 case ThemeManager.MAT_METAL:
                 case ThemeManager.MAT_REDCARPET:
                 case ThemeManager.MAT_WOOD:
+                case ThemeManager.MAT_VELVET:
+                case ThemeManager.MAT_NEON:
                     fill.setShader(fillShader(mat, control));
                     canvas.drawRoundRect(rect, radius, radius, fill);
                     fill.setShader(null);
-                    break;
-                case ThemeManager.MAT_VELVET:
-                    fill.setColor(Color.argb(control ? 168 : 148, 54, 6, 11));
-                    canvas.drawRoundRect(rect, radius, radius, fill);
-                    break;
-                case ThemeManager.MAT_NEON:
-                    fill.setColor(Color.argb(control ? 152 : 132, 18, 6, 36));
-                    canvas.drawRoundRect(rect, radius, radius, fill);
                     break;
                 case ThemeManager.MAT_BLACK:
                     fill.setColor(Color.rgb(16, 16, 20));
@@ -283,12 +289,12 @@ public final class Glass extends Drawable {
         canvas.drawRoundRect(rect.left + inset, rect.top + inset, rect.right - inset, rect.bottom - inset, radius, radius, edge);
     }
 
-    private static final int[] RIM_METAL = {0xF4FFFFFF, 0x58FFFFFF, 0xCCE2E8F0};
-    private static final int[] RIM_VELVET = {0xEAD4AF37, 0x94B8860B, 0xD6C5A059};
-    private static final int[] RIM_REDCARPET = {0xFAFFF5C0, 0xF0FFE082, 0xD4FF2A42};
-    private static final int[] RIM_WOOD = {0xC8FBBF24, 0x64B45309, 0x96FBBF24};
-    private static final int[] RIM_NEON = {0xF4FF4FA0, 0xE4A855F7, 0xF400E5FF};
-    private static final int[] RIM_CLEAR = {0xEEFFFFFF, 0x74BAE6FD, 0xCCFFFFFF};
+    private static final int[] RIM_METAL = {0xF2F8FAFC, 0x84D6B88C, 0xCCCBD5E1};
+    private static final int[] RIM_VELVET = {0xE8F2BA49, 0x84B5862A, 0xD2E0B25A};
+    private static final int[] RIM_REDCARPET = {0xFAFFF5C0, 0xE8FFE082, 0xC8D9464E};
+    private static final int[] RIM_WOOD = {0xE2F3E7D3, 0x8AC89B6E, 0xC4DFC49E};
+    private static final int[] RIM_NEON = {0xECF43F5E, 0xB8945CF6, 0xEC22D3EE};
+    private static final int[] RIM_CLEAR = {0xEEFFFFFF, 0x807DD3FC, 0xCCA5B4FC};
     private static final int[] RIM_BLACK = {0x96FFFFFF, 0x52FFFFFF, 0x96FFFFFF};
 
     /** The rim in the material's own light: chrome, gold braid, brass, neon tube, or optical Fresnel glass. */

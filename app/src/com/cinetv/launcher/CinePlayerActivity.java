@@ -59,12 +59,43 @@ public class CinePlayerActivity extends Activity {
     }
 
     private static final String RESUME_PREFIX = "cineplayer_pos_";
+    private static final String PREF_SOUND_MODE = "cineplayer_cinema_sound";
+    private static final String PREF_SOUND_EXPLICIT = "cineplayer_cinema_sound_explicit";
+    private static final String PREF_AFR_MODE = "cineplayer_afr_mode";
+    private static final String PREF_SUB_HDR_MODE = "cineplayer_sub_hdr_mode";
+    private static final String PREF_SUB_SIZE = "cineplayer_sub_size";
+    private static final String PREF_SIGNAL_HUD = "cineplayer_signal_hud";
+    private static final String PREF_PIC_PRESET = "cineplayer_pic_preset";
     private static final long SEEK_MS = 10_000L;
 
     private ExoPlayer player;
     private PlayerView view;
+    private android.widget.FrameLayout rootLayout;
     private String resumeKey;
     private boolean completed;
+
+    // ---- Home Cinema Engine state ----
+    private com.cinetv.launcher.device.AcousticsCalibrator.AudioOutputInfo audioOutput;
+    private int cinemaSoundMode = com.cinetv.launcher.device.CinemaPlaybackEngine.SOUND_PASSTHROUGH;
+    private int afrMode = com.cinetv.launcher.device.CinemaPlaybackEngine.AFR_FULL;
+    private int subHdrMode = com.cinetv.launcher.device.CinemaPlaybackEngine.SUB_HDR_AUTO;
+    private int subSizeIdx = 1; // Cinema (recommended)
+    private int avSyncMs = 0;
+    private int picPresetIdx = 0; // 0=Original, 1=Filmmaker D65, 2=Night, 3=Natural
+    private boolean showSignalHud = false;
+    private boolean currentAudioUsesPcmDsp = false;
+    private boolean currentVideoIsHdr = false;
+    private float currentVideoFps = 0f;
+    private int originalDisplayModeId = -1;
+    private boolean displayModeChanged = false;
+    private boolean hdmiSettling = false;
+
+    // ---- Cinema Studio Glass Drawer & Signal Path HUD ----
+    private android.widget.LinearLayout cinemaDrawer;
+    private android.widget.TextView signalHudBadge;
+    private android.widget.TextView settleBanner;
+    private android.widget.TextView drawerRouteSubtitle;
+    private android.widget.TextView valSound, valAvSync, valAfr, valSubHdr, valSubSize, valPicPreset, valSignalHud;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -101,9 +132,30 @@ public class CinePlayerActivity extends Activity {
         if (player != null && !firstFrame && player.isPlaying() && hasVideo()) fallback("görüntü gelmedi");
     };
 
+    private void loadCinemaPrefs() {
+        SharedPreferences p = Prefs.get(this);
+        audioOutput = com.cinetv.launcher.device.AcousticsCalibrator.detectAudioOutput(this);
+        int savedSound = p.getInt(PREF_SOUND_MODE, com.cinetv.launcher.device.CinemaPlaybackEngine.SOUND_PASSTHROUGH);
+        boolean explicitSound = p.getBoolean(PREF_SOUND_EXPLICIT, false);
+        boolean nightAudio = com.cinetv.launcher.device.NightCare.isAudioActive(this);
+        cinemaSoundMode = com.cinetv.launcher.device.CinemaPlaybackEngine.resolveEffectiveSoundMode(
+                savedSound, nightAudio, explicitSound);
+        afrMode = p.getInt(PREF_AFR_MODE, com.cinetv.launcher.device.CinemaPlaybackEngine.AFR_FULL);
+        subHdrMode = p.getInt(PREF_SUB_HDR_MODE, com.cinetv.launcher.device.CinemaPlaybackEngine.SUB_HDR_AUTO);
+        subSizeIdx = com.cinetv.launcher.device.CinemaPlaybackEngine.clampSubSizeIndex(p.getInt(PREF_SUB_SIZE, 1));
+        showSignalHud = p.getBoolean(PREF_SIGNAL_HUD, false);
+        picPresetIdx = Math.max(0, Math.min(3, p.getInt(PREF_PIC_PRESET, 0)));
+        String syncKey = com.cinetv.launcher.device.CinemaPlaybackEngine.avSyncPrefKey(
+                audioOutput != null ? audioOutput.type : null);
+        avSyncMs = com.cinetv.launcher.device.CinemaPlaybackEngine.clampAvSyncMs(p.getInt(syncKey, 0));
+    }
+
     private void start(Intent in, Uri uri) {
         this.source = in;
         this.uri = uri;
+        loadCinemaPrefs();
+        snapshotOriginalDisplayMode();
+
         title = in.getStringExtra("title");
         if (title == null) title = in.getStringExtra(Intent.EXTRA_TITLE);
         if (title == null) title = uri.getLastPathSegment();
@@ -123,6 +175,7 @@ public class CinePlayerActivity extends Activity {
         http.setDefaultRequestProperties(headers);
 
         view = buildScreen();
+        applyCinemaSubtitleStyle();
 
         // Where to start: the position the caller asks for, else where the viewer left this film here.
         long start = in.getIntExtra("position", -1);
@@ -141,6 +194,27 @@ public class CinePlayerActivity extends Activity {
         com.cinetv.launcher.service.NowPlaying.set(this, m);
     }
 
+    private void snapshotOriginalDisplayMode() {
+        try {
+            android.view.Display d = getWindowManager().getDefaultDisplay();
+            if (d != null && d.getMode() != null) {
+                originalDisplayModeId = d.getMode().getModeId();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void restoreOriginalDisplayMode() {
+        if (!displayModeChanged || originalDisplayModeId <= 0) return;
+        try {
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.preferredDisplayModeId = originalDisplayModeId;
+            getWindow().setAttributes(lp);
+            displayModeChanged = false;
+        } catch (Throwable ignored) {
+        }
+    }
+
     private String streamKind() {
         String t = source.getType() == null ? "" : source.getType();
         String path = uri.getPath() == null ? "" : uri.getPath().toLowerCase(java.util.Locale.ROOT);
@@ -150,9 +224,10 @@ public class CinePlayerActivity extends Activity {
     }
 
     /**
-     * Builds the player for the current profile. Tunnelled playback is never used (on many TVs it plays the sound
-     * without the picture). 0: HDR10/HDR10+/HLG/Dolby Vision and Dolby/DTS passthrough when the TV has them;
-     * 1: no Dolby Vision tracks (HEVC/AVC instead) and audio decoded here; 2: up to 1080p, AVC first, stereo.
+     * Builds the player for the current profile.
+     * 0: HDR10/HDR10+/HLG/Dolby Vision and pristine Dolby Atmos/TrueHD/DTS-HD MA bitstream passthrough;
+     * 1: no Dolby Vision tracks (HEVC/AVC HDR10 base layer instead);
+     * 2: up to 1080p, AVC first, stereo.
      */
     private static final String SW_PREFIX = "cineplayer_sw_";
 
@@ -235,54 +310,83 @@ public class CinePlayerActivity extends Activity {
         // CineSUB's ambient notes look at the picture every few minutes; tunnelled video never reaches a
         // screenshot, so with them on the film plays untunnelled from the start (no rebuild mid-scene).
         boolean ambient = Prefs.get(this).getBoolean("cinesub_ambient", false);
-        // headphones with the spatial mode on: the virtualizer needs the sound to pass through the app (no tunnelling)
-        boolean spatial = com.cinetv.launcher.device.AirPodsLink.isHeadphoneConnected(this)
-                && Prefs.get(this).getInt(Prefs.AIRPODS_SPATIAL_MODE, 1) > 0;
-        tunnel = !noTunnel && !ambient && !spatial && profile <= 1 && tunnelSupported();
+        final boolean headphones = com.cinetv.launcher.device.AirPodsLink.isHeadphoneConnected(this);
+        final int spatialMode = Math.min(2, Prefs.get(this).getInt(Prefs.AIRPODS_SPATIAL_MODE, 1));
+        final boolean bypassPcmDsp = com.cinetv.launcher.device.CinemaPlaybackEngine.shouldBypassPcmDsp(
+                headphones, spatialMode, cinemaSoundMode, avSyncMs);
+        currentAudioUsesPcmDsp = !bypassPcmDsp;
+
+        // Tunnelled playback stays enabled for direct passthrough/hardware paths; disabled when custom PCM DSP runs
+        tunnel = !noTunnel && !ambient && bypassPcmDsp && profile <= 1 && tunnelSupported();
         if (player != null) {
             com.cinetv.launcher.device.AirPodsLink.detachSession(player.getAudioSessionId());
             player.release();
             player = null;
         }
         firstFrame = false;
-        // AlptugPlayer's own spatial sound (the TV's Virtualizer is often a no-op): processed in the audio sink
-        com.cinetv.launcher.device.SpatialProcessor.mode = Math.min(2, Prefs.get(this).getInt(Prefs.AIRPODS_SPATIAL_MODE, 1));
-        com.cinetv.launcher.device.SpatialProcessor.headphones = com.cinetv.launcher.device.AirPodsLink.isHeadphoneConnected(this);
+
+        // Push live DSP parameters
+        com.cinetv.launcher.device.SpatialProcessor.mode = spatialMode;
+        com.cinetv.launcher.device.SpatialProcessor.headphones = headphones;
+        com.cinetv.launcher.device.CinemaAudioProcessor.soundMode = cinemaSoundMode;
+        com.cinetv.launcher.device.CinemaAudioProcessor.delayMs = avSyncMs;
+
+        final boolean attachSpatial = headphones && spatialMode > 0;
+        final boolean attachCinemaDsp = cinemaSoundMode != com.cinetv.launcher.device.CinemaPlaybackEngine.SOUND_PASSTHROUGH
+                || avSyncMs > 0;
+
         androidx.media3.exoplayer.DefaultRenderersFactory renderers = new androidx.media3.exoplayer.DefaultRenderersFactory(this) {
             @Override
             protected androidx.media3.exoplayer.audio.AudioSink buildAudioSink(android.content.Context c, boolean enableFloat, boolean enableParams) {
-                return new androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(c)
-                        .setAudioProcessors(com.cinetv.launcher.device.SpatialProcessor.chain())
-                        .setEnableFloatOutput(false)
-                        .setEnableAudioTrackPlaybackParams(enableParams)
-                        .build();
+                androidx.media3.exoplayer.audio.DefaultAudioSink.Builder sinkBuilder =
+                        new androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(c)
+                                .setEnableFloatOutput(false)
+                                .setEnableAudioTrackPlaybackParams(enableParams);
+                if (!bypassPcmDsp) {
+                    List<androidx.media3.common.audio.AudioProcessor> chain = new ArrayList<>(2);
+                    if (attachCinemaDsp) chain.add(new com.cinetv.launcher.device.CinemaAudioProcessor());
+                    if (attachSpatial) chain.add(new com.cinetv.launcher.device.SpatialProcessor());
+                    sinkBuilder.setAudioProcessors(chain.toArray(new androidx.media3.common.audio.AudioProcessor[0]));
+                }
+                // When bypassPcmDsp is true, NO custom PCM AudioProcessors are attached:
+                // Media3 routes Dolby Atmos (E-AC3 JOC), TrueHD, AC3, DTS, DTS-HD MA directly over HDMI eARC/ARC!
+                return sinkBuilder.build();
             }
         }
                 .setEnableDecoderFallback(true)
                 .setMediaCodecSelector(codecSelector())
                 .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON);
+
         com.cinetv.launcher.device.PerformanceProfile.Tier hwTier = com.cinetv.launcher.device.PerformanceProfile.detectedTier(this);
         // Strong TVs on Android 12+ feed the decoder asynchronously (smoother 4K); others keep the classic path.
         if (hwTier == com.cinetv.launcher.device.PerformanceProfile.Tier.HIGH && android.os.Build.VERSION.SDK_INT >= 31) {
             renderers.forceEnableMediaCodecAsynchronousQueueing();
         }
+
+        boolean externalArc = audioOutput != null && audioOutput.isExternal
+                && (audioOutput.type.contains("HDMI") || audioOutput.type.contains("Optik"));
+        String[] prefAudioMimes = com.cinetv.launcher.device.CinemaPlaybackEngine.preferredAudioMimes(externalArc, profile);
+
         androidx.media3.exoplayer.trackselection.DefaultTrackSelector tracks = new androidx.media3.exoplayer.trackselection.DefaultTrackSelector(this);
         androidx.media3.exoplayer.trackselection.DefaultTrackSelector.Parameters.Builder pb = tracks.buildUponParameters()
                 .setTunnelingEnabled(tunnel)
                 .setPreferredAudioLanguages("tr", java.util.Locale.getDefault().getLanguage(), "en")
                 .setPreferredTextLanguages("tr", java.util.Locale.getDefault().getLanguage())
+                .setPreferredAudioMimeTypes(prefAudioMimes)
                 .setAllowVideoMixedMimeTypeAdaptiveness(true)
                 .setAllowAudioMixedMimeTypeAdaptiveness(true)
+                .setAllowMultipleAdaptiveSelections(true)
                 .setExceedRendererCapabilitiesIfNecessary(false);
         if (profile >= 1) {
-            pb.setPreferredVideoMimeTypes(MimeTypes.VIDEO_H265, MimeTypes.VIDEO_H264)
-                    .setPreferredAudioMimeTypes(MimeTypes.AUDIO_E_AC3, MimeTypes.AUDIO_AC3, MimeTypes.AUDIO_AAC);
+            pb.setPreferredVideoMimeTypes(MimeTypes.VIDEO_H265, MimeTypes.VIDEO_H264);
         }
         if (profile >= 2) {
-            pb.setMaxVideoSize(1920, 1080).setPreferredVideoMimeTypes(MimeTypes.VIDEO_H264)
-                    .setMaxAudioChannelCount(2).setPreferredAudioMimeTypes(MimeTypes.AUDIO_AAC);
+            pb.setMaxVideoSize(1920, 1080)
+                    .setPreferredVideoMimeTypes(MimeTypes.VIDEO_H264)
+                    .setMaxAudioChannelCount(2);
         }
         tracks.setParameters(pb);
+
         // Buffer by what the TV's actual hardware RAM can hold: bounded byte ceiling on low-RAM boxes,
         // longer duration (with a back-buffer for instant rewinds) on strong ones.
         int minMs, maxMs, backMs;
@@ -298,11 +402,18 @@ public class CinePlayerActivity extends Activity {
                 .setBackBuffer(backMs, true)
                 .setPrioritizeTimeOverSizeThresholds(hwTier == com.cinetv.launcher.device.PerformanceProfile.Tier.HIGH)
                 .build();
+
+        int frameRateStrategy = afrMode == com.cinetv.launcher.device.CinemaPlaybackEngine.AFR_OFF
+                ? C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
+                : C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS;
+
         player = new ExoPlayer.Builder(this, renderers)
                 .setLoadControl(load)
                 .setTrackSelector(tracks)
                 .setMediaSourceFactory(new DefaultMediaSourceFactory(new DefaultDataSource.Factory(this, http))
                         .setLoadErrorHandlingPolicy(patientNetwork()))
+                .setWakeMode(C.WAKE_MODE_NETWORK)
+                .setVideoChangeFrameRateStrategy(frameRateStrategy)
                 .setSeekBackIncrementMs(SEEK_MS).setSeekForwardIncrementMs(SEEK_MS)
                 .build();
         player.setAudioAttributes(new androidx.media3.common.AudioAttributes.Builder()
@@ -322,6 +433,7 @@ public class CinePlayerActivity extends Activity {
                 if (s == Player.STATE_READY) {
                     ui.removeCallbacks(blackCheck);
                     ui.postDelayed(blackCheck, 8000);
+                    refreshSignalHud();
                 }
                 if (s == Player.STATE_ENDED) {
                     completed = true;
@@ -341,6 +453,7 @@ public class CinePlayerActivity extends Activity {
                 ui.removeCallbacks(blackCheck);
                 // this profile works here: remember it for the next film of the same kind
                 Prefs.get(CinePlayerActivity.this).edit().putInt(PROFILE_PREF + streamKind(), profile).apply();
+                refreshSignalHud();
             }
 
             @Override
@@ -350,8 +463,11 @@ public class CinePlayerActivity extends Activity {
 
             @Override
             public void onTracksChanged(androidx.media3.common.Tracks t) {
+                inspectVideoDynamicRangeAndDv7(t);
                 if (profile >= 1) dropDolbyVision(t);
                 matchFrameRate(t);
+                applyCinemaSubtitleStyle();
+                refreshSignalHud();
             }
 
             @Override
@@ -397,6 +513,8 @@ public class CinePlayerActivity extends Activity {
         com.cinetv.launcher.device.AirPodsLink.attachSession(this, player.getAudioSessionId());
         player.play();
         view.setPlayer(player);
+        refreshCinemaDrawerValues();
+        refreshSignalHud();
     }
 
     private String forcedMime;
@@ -420,6 +538,36 @@ public class CinePlayerActivity extends Activity {
         return false;
     }
 
+    /**
+     * Inspects active video track for HDR10/HLG/Dolby Vision dynamic range (to auto-dim HDR subtitles)
+     * and applies the Dolby Vision Profile 7 FEL safety guard if a non-DV fallback track exists.
+     */
+    private void inspectVideoDynamicRangeAndDv7(androidx.media3.common.Tracks t) {
+        currentVideoIsHdr = false;
+        if (t == null) return;
+        for (androidx.media3.common.Tracks.Group g : t.getGroups()) {
+            if (g.getType() != C.TRACK_TYPE_VIDEO) continue;
+            for (int i = 0; i < g.length; i++) {
+                if (!g.isTrackSelected(i)) continue;
+                androidx.media3.common.Format f = g.getTrackFormat(i);
+                int transfer = f.colorInfo != null ? f.colorInfo.colorTransfer : C.COLOR_TRANSFER_SDR;
+                currentVideoIsHdr = com.cinetv.launcher.device.CinemaPlaybackEngine.isHdrContent(f.sampleMimeType, transfer);
+                // Guard against UHD Blu-ray Dolby Vision Profile 7 FEL/MEL magenta/black-screen faults on standard TVs
+                if (com.cinetv.launcher.device.CinemaPlaybackEngine.isDolbyVisionProfile7(f.codecs)) {
+                    for (int j = 0; j < g.length; j++) {
+                        if (j != i && g.isTrackSupported(j)
+                                && !MimeTypes.VIDEO_DOLBY_VISION.equals(g.getTrackFormat(j).sampleMimeType)) {
+                            player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+                                    .setOverrideForType(new androidx.media3.common.TrackSelectionOverride(g.getMediaTrackGroup(), j))
+                                    .build());
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /** From profile 1: a Dolby Vision video track is replaced by the stream's HDR10/SDR one when there is one. */
     private void dropDolbyVision(androidx.media3.common.Tracks t) {
         for (androidx.media3.common.Tracks.Group g : t.getGroups()) {
@@ -435,6 +583,28 @@ public class CinePlayerActivity extends Activity {
                 }
             }
         }
+    }
+
+    /** Applies reference cinema subtitle luminance (auto-dimmed in HDR to prevent OLED/Mini-LED blooming) & scale. */
+    private void applyCinemaSubtitleStyle() {
+        if (view == null || view.getSubtitleView() == null) return;
+        androidx.media3.ui.SubtitleView sv = view.getSubtitleView();
+        int fg = com.cinetv.launcher.device.CinemaPlaybackEngine.resolveSubtitleForegroundArgb(currentVideoIsHdr, subHdrMode);
+        int edge = com.cinetv.launcher.device.CinemaPlaybackEngine.resolveSubtitleEdgeArgb(currentVideoIsHdr);
+        androidx.media3.ui.CaptionStyleCompat style = new androidx.media3.ui.CaptionStyleCompat(
+                fg,
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT,
+                androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW,
+                edge,
+                android.graphics.Typeface.SANS_SERIF
+        );
+        sv.setApplyEmbeddedStyles(false);
+        sv.setApplyEmbeddedFontSizes(false);
+        sv.setStyle(style);
+        sv.setFractionalTextSize(com.cinetv.launcher.device.CinemaPlaybackEngine.SUB_TEXT_FRACTIONS[
+                com.cinetv.launcher.device.CinemaPlaybackEngine.clampSubSizeIndex(subSizeIdx)]);
+        sv.setBottomPaddingFraction(0.065f);
     }
 
     /** The current profile failed: carry on from the same second with the next safer one, or give up politely. */
@@ -458,65 +628,400 @@ public class CinePlayerActivity extends Activity {
         finishWithResult();
     }
 
-    /** The player view under the AlptugPlayer wordmark, in CineTV's lettering (shown with the controls). */
+    /** The player view under the AlptugPlayer wordmark, Cinema Studio drawer, and Signal Path HUD. */
     private PlayerView buildScreen() {
-        android.widget.FrameLayout root = new android.widget.FrameLayout(this);
-        root.setBackgroundColor(android.graphics.Color.BLACK);
+        rootLayout = new android.widget.FrameLayout(this);
+        rootLayout.setBackgroundColor(android.graphics.Color.BLACK);
         final PlayerView pv = new PlayerView(this);
         pv.setShowSubtitleButton(true);
         pv.setKeepScreenOn(true);
         pv.setControllerShowTimeoutMs(3500);
-        root.addView(pv, new android.widget.FrameLayout.LayoutParams(-1, -1));
-        // subtitles in the TV's own caption style (size, colour, background from its accessibility settings)
-        if (pv.getSubtitleView() != null) {
-            pv.getSubtitleView().setUserDefaultStyle();
-            pv.getSubtitleView().setUserDefaultTextSize();
-        }
+        rootLayout.addView(pv, new android.widget.FrameLayout.LayoutParams(-1, -1));
+
         fit = Prefs.get(this).getInt("cineplayer_fit", androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT);
         pv.setResizeMode(fit);
         float d = getResources().getDisplayMetrics().density;
         glassControls(pv, d);
+        buildSignalHudAndSettleBanner(rootLayout, d);
+        buildCinemaStudioDrawer(rootLayout, d);
+
         pv.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener) vis -> {
-            if (vis == android.view.View.VISIBLE && playButton != null) playButton.post(playButton::requestFocus);
+            if (vis == android.view.View.VISIBLE && !isCinemaDrawerOpen() && playButton != null) {
+                playButton.post(playButton::requestFocus);
+            }
         });
-        setContentView(root);
+        setContentView(rootLayout);
         return pv;
     }
 
     /**
-     * The TV switches to the film's own refresh rate (23.976 / 24 / 25 / 50 / 60 Hz) at the same resolution, so
-     * pans do not judder; when no mode fits, the screen stays as it is.
+     * Exact reference cinema Auto Frame Rate (AFR) matching:
+     * <ul>
+     *   <li>Distinguishes 23.976024 fps from 24.000 fps to eliminate the 41.7-second pulldown stutter.</li>
+     *   <li>Uses Android 11+ {@code Surface.setFrameRate} for HDMI 2.1 QMS / Seamless VRR when supported.</li>
+     *   <li>Pauses briefly (~1.1s) on non-seamless mode switches so the opening frames aren't lost in HDMI black-screen resync.</li>
+     * </ul>
      */
     private void matchFrameRate(androidx.media3.common.Tracks t) {
         try {
-            float fps = 0;
-            for (androidx.media3.common.Tracks.Group g : t.getGroups()) {
-                if (g.getType() != C.TRACK_TYPE_VIDEO) continue;
-                for (int i = 0; i < g.length; i++) if (g.isTrackSelected(i)) fps = g.getTrackFormat(i).frameRate;
+            float fps = 0f;
+            if (t != null) {
+                for (androidx.media3.common.Tracks.Group g : t.getGroups()) {
+                    if (g.getType() != C.TRACK_TYPE_VIDEO) continue;
+                    for (int i = 0; i < g.length; i++) {
+                        if (g.isTrackSelected(i)) fps = g.getTrackFormat(i).frameRate;
+                    }
+                }
             }
-            if (fps <= 0) return;
-            android.view.Display d = getWindowManager().getDefaultDisplay();
-            android.view.Display.Mode cur = d.getMode(), best = null;
-            for (android.view.Display.Mode m : d.getSupportedModes()) {
-                if (m.getPhysicalWidth() != cur.getPhysicalWidth() || m.getPhysicalHeight() != cur.getPhysicalHeight()) continue;
-                float r = m.getRefreshRate();
-                // an exact rate or a whole multiple of it (48 for 24, 50 for 25)
-                float k = Math.round(r / fps);
-                if (k < 1 || Math.abs(r - fps * k) > 0.05f * k) continue;
-                if (best == null || r < best.getRefreshRate()) best = m;
+            if (fps <= 0f) return;
+            currentVideoFps = fps;
+
+            if (afrMode == com.cinetv.launcher.device.CinemaPlaybackEngine.AFR_OFF) {
+                restoreOriginalDisplayMode();
+                return;
             }
-            if (best == null || best.getModeId() == cur.getModeId()) return;
+
+            // Android 11+ (API 30+): hint exact fixed-source frame rate directly on the video Surface (QMS / Seamless AFR)
+            applySurfaceFrameRateHint(fps);
+
+            android.view.Display disp = getWindowManager().getDefaultDisplay();
+            if (disp == null) return;
+            android.view.Display.Mode cur = disp.getMode();
+            if (cur == null) return;
+            android.view.Display.Mode[] rawModes = disp.getSupportedModes();
+            List<com.cinetv.launcher.device.CinemaPlaybackEngine.ModeCandidate> candidates = new ArrayList<>(rawModes.length);
+            for (android.view.Display.Mode m : rawModes) {
+                candidates.add(new com.cinetv.launcher.device.CinemaPlaybackEngine.ModeCandidate(
+                        m.getModeId(), m.getPhysicalWidth(), m.getPhysicalHeight(), m.getRefreshRate()));
+            }
+            com.cinetv.launcher.device.CinemaPlaybackEngine.ModeMatch match =
+                    com.cinetv.launcher.device.CinemaPlaybackEngine.selectBestMode(
+                            fps, candidates, cur.getModeId(),
+                            cur.getPhysicalWidth(), cur.getPhysicalHeight(), cur.getRefreshRate(), afrMode);
+
+            if (match == null || !match.changedMode) return;
+
             WindowManager.LayoutParams lp = getWindow().getAttributes();
-            lp.preferredDisplayModeId = best.getModeId();
+            lp.preferredDisplayModeId = match.modeId;
             getWindow().setAttributes(lp);
+            displayModeChanged = true;
+
+            // Brief HDMI resync settle guard when jumping across refresh-rate families (e.g. 60 Hz -> 23.976 Hz)
+            if (match.needsHdmiSettle && !hdmiSettling && player != null && player.isPlaying()) {
+                hdmiSettling = true;
+                player.pause();
+                showSettleBanner(com.cinetv.launcher.device.CinemaPlaybackEngine.formatRate(match.refreshRate)
+                        + " Hz sinema akıcılığına geçiliyor…");
+                ui.postDelayed(() -> {
+                    hdmiSettling = false;
+                    hideSettleBanner();
+                    if (!isFinishing() && player != null) {
+                        player.play();
+                        refreshSignalHud();
+                    }
+                }, 1150L);
+            }
         } catch (Throwable ignored) {
         }
     }
 
+    private void applySurfaceFrameRateHint(float fps) {
+        if (android.os.Build.VERSION.SDK_INT < 30 || view == null) return;
+        try {
+            android.view.View sv = view.getVideoSurfaceView();
+            if (sv instanceof android.view.SurfaceView) {
+                android.view.Surface surface = ((android.view.SurfaceView) sv).getHolder().getSurface();
+                if (surface != null && surface.isValid()) {
+                    if (android.os.Build.VERSION.SDK_INT >= 31) {
+                        int strategy = afrMode == com.cinetv.launcher.device.CinemaPlaybackEngine.AFR_SEAMLESS_ONLY
+                                ? android.view.Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS
+                                : android.view.Surface.CHANGE_FRAME_RATE_ALWAYS;
+                        surface.setFrameRate(fps, android.view.Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE, strategy);
+                    } else {
+                        surface.setFrameRate(fps, android.view.Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE);
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void buildSignalHudAndSettleBanner(android.widget.FrameLayout root, float d) {
+        signalHudBadge = new android.widget.TextView(this);
+        signalHudBadge.setTextColor(android.graphics.Color.argb(235, 240, 244, 250));
+        signalHudBadge.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 12.5f * d);
+        signalHudBadge.setTypeface(com.cinetv.launcher.FontManager.getMedium(this));
+        signalHudBadge.setPadding(Math.round(14 * d), Math.round(7 * d), Math.round(14 * d), Math.round(7 * d));
+        signalHudBadge.setBackground(glass(d, 16));
+        signalHudBadge.setVisibility(showSignalHud ? android.view.View.VISIBLE : android.view.View.GONE);
+        android.widget.FrameLayout.LayoutParams hlp = new android.widget.FrameLayout.LayoutParams(
+                -2, -2, android.view.Gravity.TOP | android.view.Gravity.END);
+        hlp.topMargin = Math.round(22 * d);
+        hlp.rightMargin = Math.round(28 * d);
+        root.addView(signalHudBadge, hlp);
+
+        settleBanner = new android.widget.TextView(this);
+        settleBanner.setTextColor(android.graphics.Color.WHITE);
+        settleBanner.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 14 * d);
+        settleBanner.setTypeface(com.cinetv.launcher.FontManager.getMedium(this));
+        settleBanner.setPadding(Math.round(20 * d), Math.round(10 * d), Math.round(20 * d), Math.round(10 * d));
+        settleBanner.setBackground(glass(d, 20));
+        settleBanner.setVisibility(android.view.View.GONE);
+        android.widget.FrameLayout.LayoutParams slp = new android.widget.FrameLayout.LayoutParams(
+                -2, -2, android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL);
+        slp.topMargin = Math.round(26 * d);
+        root.addView(settleBanner, slp);
+    }
+
+    private void showSettleBanner(String text) {
+        if (settleBanner == null) return;
+        settleBanner.setText(text);
+        settleBanner.setAlpha(0f);
+        settleBanner.setVisibility(android.view.View.VISIBLE);
+        settleBanner.animate().alpha(1f).setDuration(180).start();
+    }
+
+    private void hideSettleBanner() {
+        if (settleBanner == null) return;
+        settleBanner.animate().alpha(0f).setDuration(220)
+                .withEndAction(() -> settleBanner.setVisibility(android.view.View.GONE)).start();
+    }
+
+    private void refreshSignalHud() {
+        if (signalHudBadge == null) return;
+        signalHudBadge.setVisibility(showSignalHud ? android.view.View.VISIBLE : android.view.View.GONE);
+        if (!showSignalHud || player == null) return;
+        try {
+            androidx.media3.common.Format vf = player.getVideoFormat();
+            androidx.media3.common.Format af = player.getAudioFormat();
+            android.view.Display disp = getWindowManager().getDefaultDisplay();
+            float dispHz = disp != null && disp.getMode() != null ? disp.getMode().getRefreshRate() : 0f;
+
+            int vw = vf != null ? vf.width : 0;
+            int vh = vf != null ? vf.height : 0;
+            String vMime = vf != null ? vf.sampleMimeType : null;
+            int transfer = vf != null && vf.colorInfo != null ? vf.colorInfo.colorTransfer : C.COLOR_TRANSFER_SDR;
+            float vFps = vf != null && vf.frameRate > 0f ? vf.frameRate : currentVideoFps;
+
+            String aMime = af != null ? af.sampleMimeType : null;
+            int aCh = af != null ? af.channelCount : 0;
+            String outType = audioOutput != null ? audioOutput.type : "TV";
+
+            String line = com.cinetv.launcher.device.CinemaPlaybackEngine.formatSignalPath(
+                    vw, vh, vMime, transfer, vFps, dispHz,
+                    aMime, aCh, outType, !currentAudioUsesPcmDsp, cinemaSoundMode, avSyncMs);
+            signalHudBadge.setText(line);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Builds the visionOS Liquid Glass "Ev Sineması Stüdyosu" quick drawer right over the live movie. */
+    private void buildCinemaStudioDrawer(android.widget.FrameLayout root, float d) {
+        cinemaDrawer = new android.widget.LinearLayout(this);
+        cinemaDrawer.setOrientation(android.widget.LinearLayout.VERTICAL);
+        cinemaDrawer.setPadding(Math.round(22 * d), Math.round(24 * d), Math.round(22 * d), Math.round(22 * d));
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{android.graphics.Color.argb(232, 22, 24, 30), android.graphics.Color.argb(242, 12, 14, 18)});
+        bg.setCornerRadius(24 * d);
+        bg.setStroke(Math.max(1, Math.round(d)), android.graphics.Color.argb(72, 255, 255, 255));
+        cinemaDrawer.setBackground(bg);
+        cinemaDrawer.setVisibility(android.view.View.GONE);
+
+        android.widget.TextView heading = new android.widget.TextView(this);
+        heading.setText("Ev Sineması Stüdyosu");
+        heading.setTextColor(android.graphics.Color.WHITE);
+        heading.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 18 * d);
+        heading.setTypeface(com.cinetv.launcher.FontManager.getBlack(this));
+        cinemaDrawer.addView(heading);
+
+        drawerRouteSubtitle = new android.widget.TextView(this);
+        drawerRouteSubtitle.setTextColor(android.graphics.Color.argb(175, 210, 220, 235));
+        drawerRouteSubtitle.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 12 * d);
+        drawerRouteSubtitle.setPadding(0, Math.round(3 * d), 0, Math.round(14 * d));
+        cinemaDrawer.addView(drawerRouteSubtitle);
+
+        valSound = addCinemaRow(cinemaDrawer, d, "Ses İşleme & Passthrough", v -> cycleCinemaSoundMode());
+        valAvSync = addCinemaRow(cinemaDrawer, d, "Dudak Senkronu (A/V Sync)", v -> cycleAvSyncMs());
+        valAfr = addCinemaRow(cinemaDrawer, d, "24p Kare Hızı (AFR)", v -> cycleAfrMode());
+        valSubHdr = addCinemaRow(cinemaDrawer, d, "HDR Altyazı Parlaklığı", v -> cycleSubHdrMode());
+        valSubSize = addCinemaRow(cinemaDrawer, d, "Altyazı Boyutu", v -> cycleSubSize());
+        valPicPreset = addCinemaRow(cinemaDrawer, d, "Görüntü Kalibrasyonu", v -> cyclePicturePreset());
+        valSignalHud = addCinemaRow(cinemaDrawer, d, "Sinyal Yolu Göstergesi (HUD)", v -> toggleSignalHud());
+
+        android.widget.FrameLayout.LayoutParams dlp = new android.widget.FrameLayout.LayoutParams(
+                Math.round(370 * d), -2, android.view.Gravity.END | android.view.Gravity.CENTER_VERTICAL);
+        dlp.rightMargin = Math.round(28 * d);
+        root.addView(cinemaDrawer, dlp);
+        refreshCinemaDrawerValues();
+    }
+
+    private android.widget.TextView addCinemaRow(android.widget.LinearLayout parent, float d,
+                                                 String label, android.view.View.OnClickListener click) {
+        android.widget.LinearLayout row = new android.widget.LinearLayout(this);
+        row.setOrientation(android.widget.LinearLayout.VERTICAL);
+        row.setPadding(Math.round(14 * d), Math.round(10 * d), Math.round(14 * d), Math.round(10 * d));
+        final android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setCornerRadius(14 * d);
+        bg.setColor(android.graphics.Color.argb(24, 255, 255, 255));
+        row.setBackground(bg);
+        row.setFocusable(true);
+        row.setClickable(true);
+        row.setOnClickListener(click);
+
+        final android.widget.TextView titleTv = new android.widget.TextView(this);
+        titleTv.setText(label);
+        titleTv.setTextColor(android.graphics.Color.argb(190, 210, 218, 232));
+        titleTv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 11.5f * d);
+        row.addView(titleTv);
+
+        final android.widget.TextView valTv = new android.widget.TextView(this);
+        valTv.setTextColor(android.graphics.Color.WHITE);
+        valTv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 14 * d);
+        valTv.setTypeface(com.cinetv.launcher.FontManager.getMedium(this));
+        valTv.setPadding(0, Math.round(2 * d), 0, 0);
+        row.addView(valTv);
+
+        row.setOnFocusChangeListener((v, has) -> {
+            bg.setColor(has ? android.graphics.Color.argb(235, 255, 255, 255) : android.graphics.Color.argb(24, 255, 255, 255));
+            titleTv.setTextColor(has ? android.graphics.Color.argb(180, 30, 35, 45) : android.graphics.Color.argb(190, 210, 218, 232));
+            valTv.setTextColor(has ? android.graphics.Color.BLACK : android.graphics.Color.WHITE);
+            v.animate().scaleX(has ? 1.03f : 1f).scaleY(has ? 1.03f : 1f).setDuration(120).start();
+        });
+
+        android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(-1, -2);
+        lp.bottomMargin = Math.round(7 * d);
+        parent.addView(row, lp);
+        return valTv;
+    }
+
+    private boolean isCinemaDrawerOpen() {
+        return cinemaDrawer != null && cinemaDrawer.getVisibility() == android.view.View.VISIBLE;
+    }
+
+    private void openCinemaDrawer() {
+        if (cinemaDrawer == null) return;
+        refreshCinemaDrawerValues();
+        if (view != null) view.hideController();
+        cinemaDrawer.setVisibility(android.view.View.VISIBLE);
+        cinemaDrawer.setAlpha(0f);
+        cinemaDrawer.setTranslationX(48f);
+        cinemaDrawer.animate().alpha(1f).translationX(0f).setDuration(190).start();
+        // Focus first interactive row
+        if (cinemaDrawer.getChildCount() > 2) {
+            cinemaDrawer.getChildAt(2).post(() -> cinemaDrawer.getChildAt(2).requestFocus());
+        }
+    }
+
+    private void closeCinemaDrawer() {
+        if (cinemaDrawer == null || !isCinemaDrawerOpen()) return;
+        cinemaDrawer.animate().alpha(0f).translationX(40f).setDuration(150)
+                .withEndAction(() -> cinemaDrawer.setVisibility(android.view.View.GONE)).start();
+    }
+
+    private void refreshCinemaDrawerValues() {
+        if (drawerRouteSubtitle != null) {
+            String outName = audioOutput != null ? audioOutput.name : "Dahili TV Hoparlörleri";
+            drawerRouteSubtitle.setText("Çıkış: " + outName + (currentAudioUsesPcmDsp ? " · PCM DSP" : " · Bitstream"));
+        }
+        if (valSound != null) valSound.setText(com.cinetv.launcher.device.CinemaPlaybackEngine.soundModeLabelTr(cinemaSoundMode));
+        if (valAvSync != null) valAvSync.setText(avSyncMs == 0 ? "0 ms (Doğal)" : "+" + avSyncMs + " ms");
+        if (valAfr != null) valAfr.setText(com.cinetv.launcher.device.CinemaPlaybackEngine.afrModeLabelTr(afrMode));
+        if (valSubHdr != null) valSubHdr.setText(com.cinetv.launcher.device.CinemaPlaybackEngine.subHdrModeLabelTr(subHdrMode));
+        if (valSubSize != null) valSubSize.setText(com.cinetv.launcher.device.CinemaPlaybackEngine.SUB_SIZE_LABELS_TR[
+                com.cinetv.launcher.device.CinemaPlaybackEngine.clampSubSizeIndex(subSizeIdx)]);
+        if (valPicPreset != null) {
+            String[] picNames = {"Orijinal TV Ayarı", "Filmmaker D65 (Sinema)", "Gece Sineması (Sıcak)", "Doğal Referans"};
+            valPicPreset.setText(picNames[Math.max(0, Math.min(picNames.length - 1, picPresetIdx))]);
+        }
+        if (valSignalHud != null) valSignalHud.setText(showSignalHud ? "Açık (Canlı Sinyal Yolu)" : "Kapalı");
+    }
+
+    private void cycleCinemaSoundMode() {
+        cinemaSoundMode = (cinemaSoundMode + 1) % 3;
+        Prefs.get(this).edit()
+                .putInt(PREF_SOUND_MODE, cinemaSoundMode)
+                .putBoolean(PREF_SOUND_EXPLICIT, true)
+                .apply();
+        com.cinetv.launcher.device.CinemaAudioProcessor.soundMode = cinemaSoundMode;
+        applyAudioPipelineChangeIfNeeded();
+        refreshCinemaDrawerValues();
+        refreshSignalHud();
+    }
+
+    private void cycleAvSyncMs() {
+        avSyncMs += com.cinetv.launcher.device.CinemaPlaybackEngine.AV_SYNC_STEP_MS;
+        if (avSyncMs > com.cinetv.launcher.device.CinemaPlaybackEngine.AV_SYNC_MAX_MS) avSyncMs = 0;
+        String syncKey = com.cinetv.launcher.device.CinemaPlaybackEngine.avSyncPrefKey(
+                audioOutput != null ? audioOutput.type : null);
+        Prefs.get(this).edit().putInt(syncKey, avSyncMs).apply();
+        com.cinetv.launcher.device.CinemaAudioProcessor.delayMs = avSyncMs;
+        applyAudioPipelineChangeIfNeeded();
+        refreshCinemaDrawerValues();
+        refreshSignalHud();
+    }
+
+    /** Rebuilds AudioSink seamlessly from exact position ONLY when crossing Bitstream Passthrough <-> PCM DSP. */
+    private void applyAudioPipelineChangeIfNeeded() {
+        boolean headphones = com.cinetv.launcher.device.AirPodsLink.isHeadphoneConnected(this);
+        int spatialMode = Math.min(2, Prefs.get(this).getInt(Prefs.AIRPODS_SPATIAL_MODE, 1));
+        boolean needsPcmDsp = !com.cinetv.launcher.device.CinemaPlaybackEngine.shouldBypassPcmDsp(
+                headphones, spatialMode, cinemaSoundMode, avSyncMs);
+        if (needsPcmDsp != currentAudioUsesPcmDsp && player != null) {
+            long pos = Math.max(0, player.getCurrentPosition());
+            build(pos);
+        }
+    }
+
+    private void cycleAfrMode() {
+        afrMode = (afrMode + 1) % 3;
+        Prefs.get(this).edit().putInt(PREF_AFR_MODE, afrMode).apply();
+        if (afrMode == com.cinetv.launcher.device.CinemaPlaybackEngine.AFR_OFF) {
+            restoreOriginalDisplayMode();
+        } else if (player != null) {
+            matchFrameRate(player.getCurrentTracks());
+        }
+        refreshCinemaDrawerValues();
+        refreshSignalHud();
+    }
+
+    private void cycleSubHdrMode() {
+        subHdrMode = (subHdrMode + 1) % 4;
+        Prefs.get(this).edit().putInt(PREF_SUB_HDR_MODE, subHdrMode).apply();
+        applyCinemaSubtitleStyle();
+        refreshCinemaDrawerValues();
+    }
+
+    private void cycleSubSize() {
+        subSizeIdx = (subSizeIdx + 1) % com.cinetv.launcher.device.CinemaPlaybackEngine.SUB_TEXT_FRACTIONS.length;
+        Prefs.get(this).edit().putInt(PREF_SUB_SIZE, subSizeIdx).apply();
+        applyCinemaSubtitleStyle();
+        refreshCinemaDrawerValues();
+    }
+
+    private void cyclePicturePreset() {
+        picPresetIdx = (picPresetIdx + 1) % 4;
+        Prefs.get(this).edit().putInt(PREF_PIC_PRESET, picPresetIdx).apply();
+        try {
+            if (picPresetIdx == 0) com.cinetv.launcher.device.PictureCalibration.reset(this);
+            else if (picPresetIdx == 1) com.cinetv.launcher.device.PictureCalibration.applyPreset(this, "cinema");
+            else if (picPresetIdx == 2) com.cinetv.launcher.device.PictureCalibration.applyPreset(this, "night");
+            else com.cinetv.launcher.device.PictureCalibration.applyPreset(this, "natural");
+        } catch (Throwable ignored) {
+        }
+        refreshCinemaDrawerValues();
+    }
+
+    private void toggleSignalHud() {
+        showSignalHud = !showSignalHud;
+        Prefs.get(this).edit().putBoolean(PREF_SIGNAL_HUD, showSignalHud).apply();
+        refreshCinemaDrawerValues();
+        refreshSignalHud();
+    }
+
     /**
      * visionOS-style controls: one floating glass ornament at the bottom holding the timeline, the times, the
-     * buttons and a small half-transparent AlptugPlayer signature, plus a glass capsule for play/seek in the
-     * centre. Everything appears and disappears together with the controls.
+     * buttons (including Ev Sineması Studio) and a small half-transparent AlptugPlayer signature.
      */
     private void glassControls(PlayerView pv, float d) {
         try {
@@ -549,19 +1054,25 @@ public class CinePlayerActivity extends Activity {
                 mark.setAlpha(0.5f);
                 brand = mark; // placed after the times below, clear of the buttons
             }
-            // Audio, quality, picture and speed as round glass icon buttons next to subtitles and settings
+            // Cinema Studio, Audio, quality, picture and speed as round glass icon buttons next to subtitles and settings
             android.view.View basic = pv.findViewById(androidx.media3.ui.R.id.exo_basic_controls);
             if (basic instanceof android.view.ViewGroup) {
                 android.view.ViewGroup row = (android.view.ViewGroup) basic;
-                int[] icons = {com.cinetv.launcher.R.drawable.ic_player_audio, com.cinetv.launcher.R.drawable.ic_player_quality,
-                        com.cinetv.launcher.R.drawable.ic_player_aspect, com.cinetv.launcher.R.drawable.ic_player_speed};
-                String[] names = {"Ses", "Kalite", "Görüntü", "Hız"};
+                int[] icons = {
+                        com.cinetv.launcher.R.drawable.ic_tab_cinema,
+                        com.cinetv.launcher.R.drawable.ic_player_audio,
+                        com.cinetv.launcher.R.drawable.ic_player_quality,
+                        com.cinetv.launcher.R.drawable.ic_player_aspect,
+                        com.cinetv.launcher.R.drawable.ic_player_speed
+                };
+                String[] names = {"Ev Sineması", "Ses", "Kalite", "Görüntü", "Hız"};
                 for (int i = 0; i < icons.length; i++) {
                     final int which = i;
                     android.widget.ImageView b = iconButton(icons[i], names[i], d, v -> {
-                        if (which == 0) chooseTrack(C.TRACK_TYPE_AUDIO);
-                        else if (which == 1) chooseTrack(C.TRACK_TYPE_VIDEO);
-                        else if (which == 2) chooseFit();
+                        if (which == 0) openCinemaDrawer();
+                        else if (which == 1) chooseTrack(C.TRACK_TYPE_AUDIO);
+                        else if (which == 2) chooseTrack(C.TRACK_TYPE_VIDEO);
+                        else if (which == 3) chooseFit();
                         else chooseSpeed();
                     });
                     row.addView(b, i, iconParams(d));
@@ -643,14 +1154,15 @@ public class CinePlayerActivity extends Activity {
                 androidx.media3.common.Format f = g.getTrackFormat(i);
                 String l;
                 if (type == C.TRACK_TYPE_VIDEO) {
-                    l = (f.height > 0 ? f.height + "p" : "?") + (f.frameRate > 0 ? " · " + Math.round(f.frameRate) + " fps" : "")
+                    l = (f.height > 0 ? f.height + "p" : "?") + (f.frameRate > 0 ? " · " + com.cinetv.launcher.device.CinemaPlaybackEngine.formatRate(f.frameRate) + " fps" : "")
                             + (f.bitrate > 0 ? " · " + String.format(java.util.Locale.ROOT, "%.1f Mbps", f.bitrate / 1e6) : "")
-                            + (MimeTypes.VIDEO_DOLBY_VISION.equals(f.sampleMimeType) ? " · Dolby Vision" : f.colorInfo != null && f.colorInfo.colorTransfer == C.COLOR_TRANSFER_ST2084 ? " · HDR10" : "");
+                            + (MimeTypes.VIDEO_DOLBY_VISION.equals(f.sampleMimeType) ? " · Dolby Vision"
+                                    : f.colorInfo != null && f.colorInfo.colorTransfer == C.COLOR_TRANSFER_ST2084 ? " · HDR10"
+                                    : f.colorInfo != null && f.colorInfo.colorTransfer == C.COLOR_TRANSFER_HLG ? " · HLG" : "");
                 } else {
                     String lang = f.language == null ? "" : new java.util.Locale(f.language).getDisplayLanguage(new java.util.Locale("tr"));
                     String ch = f.channelCount == 6 ? "5.1" : f.channelCount == 8 ? "7.1" : f.channelCount == 2 ? "Stereo" : f.channelCount > 0 ? f.channelCount + " kanal" : "";
-                    String codec = f.sampleMimeType == null ? "" : f.sampleMimeType.contains("eac3") ? "Dolby Digital+" : f.sampleMimeType.contains("ac3") ? "Dolby Digital"
-                            : f.sampleMimeType.contains("dts") ? "DTS" : f.sampleMimeType.contains("true-hd") ? "Dolby TrueHD" : f.sampleMimeType.contains("mp4a") ? "AAC" : "";
+                    String codec = com.cinetv.launcher.device.CinemaPlaybackEngine.friendlyAudioCodec(f.sampleMimeType);
                     l = (f.label != null ? f.label : lang.isEmpty() ? "Ses " + (labels.size() + 1) : lang) + (ch.isEmpty() ? "" : " · " + ch) + (codec.isEmpty() ? "" : " · " + codec);
                 }
                 if (g.isTrackSelected(i) && !(type == C.TRACK_TYPE_VIDEO && player.getTrackSelectionParameters().overrides.isEmpty())) checked = labels.size();
@@ -675,11 +1187,12 @@ public class CinePlayerActivity extends Activity {
     private int fit = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT;
     private android.widget.TextView endLabel, brand;
 
-    /** Keeps "Bitiş HH:mm" current (speed included); once a second while the player is on screen. */
+    /** Keeps "Bitiş HH:mm" and live Signal Path HUD current; once a second while the player is on screen. */
     private final Runnable endClock = new Runnable() {
         @Override
         public void run() {
             ui.postDelayed(this, 1000);
+            if (showSignalHud) refreshSignalHud();
             if (endLabel == null || player == null) return;
             long dur = player.getDuration(), pos = player.getCurrentPosition();
             if (dur <= 0 || dur == C.TIME_UNSET) {
@@ -783,6 +1296,23 @@ public class CinePlayerActivity extends Activity {
     public boolean dispatchKeyEvent(KeyEvent e) {
         if (player == null) return super.dispatchKeyEvent(e);
         int code = e.getKeyCode();
+
+        // Menu / Info remote key toggles the Cinema Studio glass drawer directly
+        if ((code == KeyEvent.KEYCODE_MENU || code == KeyEvent.KEYCODE_INFO) && e.getAction() == KeyEvent.ACTION_UP) {
+            if (isCinemaDrawerOpen()) closeCinemaDrawer();
+            else openCinemaDrawer();
+            return true;
+        }
+
+        if (isCinemaDrawerOpen()) {
+            if (code == KeyEvent.KEYCODE_BACK && e.getAction() == KeyEvent.ACTION_UP) {
+                closeCinemaDrawer();
+                return true;
+            }
+            if (code == KeyEvent.KEYCODE_BACK) return true;
+            return super.dispatchKeyEvent(e);
+        }
+
         if (e.getAction() == KeyEvent.ACTION_DOWN && !view.isControllerFullyVisible()) {
             // With the controls hidden: left/right seek ten seconds, OK pauses or plays and shows the bar.
             if (code == KeyEvent.KEYCODE_DPAD_LEFT) {
@@ -816,6 +1346,7 @@ public class CinePlayerActivity extends Activity {
 
     /** MX Player and VLC result conventions, so the caller saves where the viewer stopped. */
     private void finishWithResult() {
+        restoreOriginalDisplayMode();
         if (player == null) {
             finish();
             return;
@@ -869,6 +1400,7 @@ public class CinePlayerActivity extends Activity {
     @Override
     protected void onDestroy() {
         active = false;
+        restoreOriginalDisplayMode();
         ui.removeCallbacksAndMessages(null);
         if (player != null) {
             com.cinetv.launcher.device.AirPodsLink.detachSession(player.getAudioSessionId());

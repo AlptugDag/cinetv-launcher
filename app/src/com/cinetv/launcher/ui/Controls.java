@@ -124,19 +124,28 @@ public final class Controls {
             return active;
         }
 
+        private final android.graphics.Paint rimPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+
+        {
+            rimPaint.setStyle(android.graphics.Paint.Style.STROKE);
+            rimPaint.setStrokeWidth(Math.max(1f, UiKit.pxf(1.2f)));
+            rimPaint.setColor(android.graphics.Color.argb(65, 255, 255, 255));
+        }
+
         private int getThemeOnColor() {
             try {
                 com.cinetv.launcher.service.ThemeManager.Theme cur = com.cinetv.launcher.service.ThemeManager.current(getContext());
                 if (cur != null) {
-                    if ("cinetv".equals(cur.id)) return android.graphics.Color.parseColor("#34C759"); // Classic Apple Emerald
-                    if ("cinema".equals(cur.id) || "amber".equals(cur.id) || "warm".equals(cur.id)) return android.graphics.Color.parseColor("#F59E0B"); // Cinema Gold
-                    if ("neon".equals(cur.id)) return android.graphics.Color.parseColor("#00E5FF"); // Electric Neon Cyan
-                    if ("redcarpet".equals(cur.id) || "velvet".equals(cur.id)) return android.graphics.Color.parseColor("#E50914"); // Velvet Crimson
-                    if ("glass".equals(cur.id)) return android.graphics.Color.parseColor("#38BDF8"); // Liquid Glass Sky
+                    if ("glass".equals(cur.id)) return android.graphics.Color.parseColor("#38BDF8");
+                    if ("metal".equals(cur.id)) return android.graphics.Color.parseColor("#D6B88C");
+                    if ("cinema".equals(cur.id)) return android.graphics.Color.parseColor("#F2BA49");
+                    if ("closet".equals(cur.id)) return android.graphics.Color.parseColor("#C89B6E");
+                    if ("neon".equals(cur.id)) return android.graphics.Color.parseColor("#F43F5E");
+                    if ("redcarpet".equals(cur.id)) return android.graphics.Color.parseColor("#FFE082");
                     if (cur.accent != 0) return cur.accent;
                 }
             } catch (Throwable ignored) {}
-            return android.graphics.Color.parseColor("#34C759");
+            return android.graphics.Color.parseColor("#38BDF8");
         }
 
         private static int blend(int c1, int c2, float ratio) {
@@ -158,22 +167,21 @@ public final class Controls {
             int w = getWidth();
             int h = getHeight();
             float r = h / 2f;
-            trackRect.set(0, 0, w, h);
+            trackRect.set(0.8f, 0.8f, w - 0.8f, h - 0.8f);
             int onColor = getThemeOnColor();
-            int offColor = android.graphics.Color.parseColor("#FF3B30");
+            int offColor = android.graphics.Color.argb(58, 255, 255, 255);
             trackPaint.setColor(blend(offColor, onColor, progress));
             canvas.drawRoundRect(trackRect, r, r, trackPaint);
+            canvas.drawRoundRect(trackRect, r, r, rimPaint);
 
             // Thumb
-            float thumbR = (h - UiKit.pxf(4)) / 2f;
+            float thumbR = (h - UiKit.pxf(5)) / 2f;
             float leftCx = thumbR + UiKit.pxf(3);
             float rightCx = w - thumbR - UiKit.pxf(3);
             float cx = leftCx + (rightCx - leftCx) * progress;
             float cy = h / 2f;
 
-            // Subtle drop shadow behind thumb
             canvas.drawCircle(cx, cy + UiKit.pxf(1.2f), thumbR + UiKit.pxf(0.5f), shadowPaint);
-            // White circle knob
             canvas.drawCircle(cx, cy, thumbR, thumbPaint);
         }
     }
@@ -268,8 +276,10 @@ public final class Controls {
         top.setGravity(Gravity.CENTER_VERTICAL);
         final View dot = new View(ctx);
         dot.setBackground(new android.graphics.drawable.ShapeDrawable(new android.graphics.drawable.shapes.OvalShape()));
-        ((android.graphics.drawable.ShapeDrawable) dot.getBackground()).getPaint().setColor(0xFF34D399);
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(UiKit.px(10), UiKit.px(10));
+        com.cinetv.launcher.service.ThemeManager.Theme curTheme = com.cinetv.launcher.service.ThemeManager.current(ctx);
+        ((android.graphics.drawable.ShapeDrawable) dot.getBackground()).getPaint().setColor(
+                curTheme != null ? curTheme.accent : 0xFF7DD3FC);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(UiKit.px(9), UiKit.px(9));
         dlp.setMargins(0, 0, UiKit.px(10), 0);
         dot.setVisibility(active ? View.VISIBLE : View.GONE);
         top.addView(dot, dlp);
@@ -349,12 +359,13 @@ public final class Controls {
         final Glass g = new Glass(f, UiKit.pxf(34), Glass.Style.CONTROL);
         f.setBackground(g);
 
-        // Inner glowing ambient disc layer per button color
+        // Subtle inner focus ambient glow tagged so applyTheme can re-tint header buttons live
         final View glowView = new View(ctx);
         final android.graphics.drawable.GradientDrawable glowDrawable = new android.graphics.drawable.GradientDrawable();
         glowDrawable.setShape(android.graphics.drawable.GradientDrawable.OVAL);
         glowDrawable.setColor(glowColor);
         glowView.setBackground(glowDrawable);
+        glowView.setTag("hdr_glow");
         glowView.setAlpha(0f);
         f.addView(glowView, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
@@ -362,7 +373,7 @@ public final class Controls {
         final Drawable d = icon.mutate();
         d.setTint(UiKit.INK);
         iv.setImageDrawable(d);
-        f.addView(iv, new FrameLayout.LayoutParams(UiKit.px(30), UiKit.px(30), Gravity.CENTER));
+        f.addView(iv, new FrameLayout.LayoutParams(UiKit.px(28), UiKit.px(28), Gravity.CENTER));
 
         final GlassBevelView bevel = new GlassBevelView(ctx, UiKit.pxf(34), true);
         f.addView(bevel, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
@@ -371,9 +382,8 @@ public final class Controls {
             bevel.setFocusedState(has);
             g.setStyle(has ? Glass.Style.FOCUSED : Glass.Style.CONTROL);
             d.setTint(has ? UiKit.INK_DARK : UiKit.INK);
-            // Smooth subtle scale: 1.07f
-            UiKit.lift(v, has, 1.07f, PerformanceProfile.animationMs(ctx, 180));
-            glowView.animate().alpha(has ? 0.38f : 0f).setDuration(PerformanceProfile.animationMs(ctx, 180)).start();
+            UiKit.lift(v, has, 1.065f, PerformanceProfile.animationMs(ctx, 180));
+            glowView.animate().alpha(has ? 0.30f : 0f).setDuration(PerformanceProfile.animationMs(ctx, 180)).start();
             if (has) com.cinetv.launcher.device.SystemAudio.tick(ctx);
         });
 

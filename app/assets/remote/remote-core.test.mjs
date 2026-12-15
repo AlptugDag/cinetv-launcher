@@ -16,7 +16,9 @@ import {
   normalizeMetadataCacheKey,
   buildOfflinePosterSvg,
   synthesizeMetadataFallback,
-  ReconnectionController
+  ReconnectionController,
+  extractCastUrl,
+  classifyCastInput
 } from "./remote-core.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -383,4 +385,40 @@ test("ReconnectionController: Automatically manages reconnecting state, backoff,
 
   ctrl.destroy();
 });
+
+test("Smart Phone-to-TV Cast: extracts clean URLs from share text, classifies inputs, and bypasses SW cache", () => {
+  assert.equal(
+    extractCastUrl("Bu filmi izle! https://www.imdb.com/title/tt0816692/?ref=share."),
+    "https://www.imdb.com/title/tt0816692/?ref=share"
+  );
+  assert.equal(extractCastUrl("Interstellar"), "");
+
+  const imdb = classifyCastInput("https://m.imdb.com/title/tt1375666/");
+  assert.equal(imdb.kind, "imdb_title");
+  assert.equal(imdb.imdbId, "tt1375666");
+
+  const tmdb = classifyCastInput("https://www.themoviedb.org/movie/27205-inception");
+  assert.equal(tmdb.kind, "tmdb_title");
+  assert.equal(tmdb.tmdbId, 27205);
+
+  const yt = classifyCastInput("https://youtu.be/YoHD9XEInc0");
+  assert.equal(yt.kind, "youtube");
+
+  const hls = classifyCastInput("https://stream.example.com/movie/index.m3u8?hd=1");
+  assert.equal(hls.kind, "direct_stream");
+
+  const title = classifyCastInput("Dune Part Two");
+  assert.equal(title.kind, "search_query");
+
+  // /api/cast/smart must always bypass SW cache
+  assert.equal(
+    classifyCacheRequest({ url: "http://192.168.1.50:9443/api/cast/smart", method: "POST" }),
+    "bypass"
+  );
+  assert.equal(
+    classifyCacheRequest({ url: "http://192.168.1.50:9443/api/cast/status", method: "GET" }),
+    "bypass"
+  );
+});
+
 

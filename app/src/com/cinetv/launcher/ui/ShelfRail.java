@@ -60,6 +60,7 @@ public final class ShelfRail extends HorizontalScrollView {
     /** Grows with every refresh: each category brings different films, and the cards come in a new order. */
     private int round;
     private String active = "";
+    private int themeAccent = Color.parseColor("#7DD3FC");
     private static final long REFRESH_MS = 50 * 60 * 1000L;
     private final Runnable refresher = new Runnable() {
         @Override
@@ -108,10 +109,19 @@ public final class ShelfRail extends HorizontalScrollView {
         listener = l;
     }
 
-    /** The shelf now on the DVD row, so its card carries the mark. */
+    /** The shelf now on the DVD row, so its card carries the active accent bar. */
     public void setActive(String shelfName) {
         active = shelfName == null ? "" : shelfName.toUpperCase(Locale.getDefault());
         for (Card c : cards) c.invalidate();
+    }
+
+    public void setThemeAccent(int accent) {
+        themeAccent = accent;
+        for (Card c : cards) c.invalidate();
+    }
+
+    public void setCentered(boolean centered) {
+        row.setPadding(UiKit.px(centered ? 108 : 12), UiKit.px(4), UiKit.px(64), UiKit.px(8));
     }
 
     public void focusFirst() {
@@ -235,34 +245,37 @@ public final class ShelfRail extends HorizontalScrollView {
 
         @Override
         protected void onMeasure(int wSpec, int hSpec) {
-            text.setTextSize(UiKit.pxf(17));
-            int w = Math.round(text.measureText(name) + UiKit.pxf(gamze ? 50 : 36));
+            text.setTextSize(UiKit.pxf(16));
+            int w = Math.round(text.measureText(name) + UiKit.pxf(34));
             setMeasuredDimension(w, UiKit.px(44));
         }
 
         @Override
         protected void onDraw(Canvas c) {
-            float w = getWidth(), h = getHeight(), rad = h / 2f;
+            float w = getWidth(), h = getHeight(), rad = UiKit.pxf(12);
             boolean focused = isFocused();
             boolean on = isActive();
-            r.set(UiKit.pxf(2), UiKit.pxf(4), w - UiKit.pxf(2), h - UiKit.pxf(4));
-            // a quiet text tab; the focused one becomes a white pill, the shelf on screen keeps a red dot
+            r.set(UiKit.pxf(2), UiKit.pxf(4), w - UiKit.pxf(2), h - UiKit.pxf(6));
             if (focused) {
                 p.setColor(Color.WHITE);
                 c.drawRoundRect(r, rad, rad, p);
             } else if (on) {
-                p.setColor(Color.argb(46, 255, 255, 255));
+                p.setColor(Color.argb(38, 255, 255, 255));
                 c.drawRoundRect(r, rad, rad, p);
             }
-            text.setTextSize(UiKit.pxf(17));
-            text.setColor(focused ? Color.BLACK : on ? Color.WHITE : Color.argb(170, 255, 255, 255));
-            text.setShadowLayer(focused ? 0 : UiKit.pxf(6), 0, 0, Color.argb(200, 0, 0, 0));
-            float tx = UiKit.pxf(gamze ? 32 : 18);
-            float ty = h / 2f - (text.descent() + text.ascent()) / 2f;
+            text.setTextSize(UiKit.pxf(16));
+            text.setColor(focused ? Color.BLACK : on ? Color.WHITE : Color.argb(175, 240, 244, 248));
+            text.setShadowLayer(focused ? 0 : UiKit.pxf(8), 0, UiKit.pxf(1), Color.argb(210, 0, 0, 0));
+            float tw = text.measureText(name);
+            float tx = (w - tw) / 2f;
+            float ty = (h - UiKit.pxf(2)) / 2f - (text.descent() + text.ascent()) / 2f;
             c.drawText(name, tx, ty, text);
-            if (gamze || on) {
-                p.setColor(gamze ? 0xFFFF4D5E : Brand.TV_RED);
-                c.drawCircle(gamze ? UiKit.pxf(18) : w - UiKit.pxf(8), h / 2f, UiKit.pxf(gamze ? 5 : 3), p);
+            if ((on || gamze) && !focused) {
+                p.setColor(themeAccent);
+                float barW = on ? Math.min(w - UiKit.pxf(24), tw * 0.65f) : UiKit.pxf(16);
+                float bx = (w - barW) / 2f;
+                r.set(bx, h - UiKit.pxf(4.5f), bx + barW, h - UiKit.pxf(2f));
+                c.drawRoundRect(r, UiKit.pxf(2), UiKit.pxf(2), p);
             }
         }
 

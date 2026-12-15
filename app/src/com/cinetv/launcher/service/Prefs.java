@@ -23,6 +23,7 @@ public final class Prefs {
     public static final String CUSTOM_KEY_PREFIX = "custom_map_";
     public static final String CUSTOM_SCAN_PREFIX = "custom_map_sc_";
     public static final String THEME = "theme_id";
+    public static final String HOME_LAYOUT_PREFIX = "home_layout_";
     public static final String SPATIAL_3D = "pref_hud_visor";
     public static final String DVD_ANIMATION = "pref_dvd_animation";
     /** Home's cinematic stage (film card, continue card, the film's scene as the room's light). Default on. */

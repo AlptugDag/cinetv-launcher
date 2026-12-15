@@ -163,22 +163,13 @@ public final class UiKit {
             box.setPadding(px(26), px(16), px(30), px(16));
 
             android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-            bg.setCornerRadius(pxf(22));
-            bg.setColor(light ? Color.argb(242, 244, 246, 252) : Color.argb(238, 14, 18, 28));
-            bg.setStroke(Math.max(1, px(1.5f)), withAlpha(accent, 195));
+            bg.setCornerRadius(pxf(18));
+            bg.setColor(light ? Color.argb(242, 244, 246, 252) : Color.argb(238, 12, 16, 24));
+            bg.setStroke(Math.max(1, px(1.4f)), withAlpha(accent, 180));
             box.setBackground(bg);
-            box.setElevation(pxf(36));
+            box.setElevation(pxf(32));
 
-            View dot = new View(ctx);
-            android.graphics.drawable.GradientDrawable dotBg = new android.graphics.drawable.GradientDrawable();
-            dotBg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-            dotBg.setColor(accent);
-            dot.setBackground(dotBg);
-            android.widget.LinearLayout.LayoutParams dotLp = new android.widget.LinearLayout.LayoutParams(px(10), px(10));
-            dotLp.rightMargin = px(16);
-            box.addView(dot, dotLp);
-
-            TextView tv = text(ctx, 20, INK, FontManager.getMedium(ctx));
+            TextView tv = text(ctx, 19, INK, FontManager.getMedium(ctx));
             tv.setText(message);
             tv.setMaxWidth(px(980));
             tv.setMaxLines(3);

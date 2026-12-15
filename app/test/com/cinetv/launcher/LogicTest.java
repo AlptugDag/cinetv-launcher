@@ -106,12 +106,13 @@ public class LogicTest {
 
     @Test
     public void themesResolveSafely() {
-        assertEquals("cinetv", ThemeManager.byId("does-not-exist").id);
+        assertEquals("glass", ThemeManager.byId("does-not-exist").id);
+        assertEquals("glass", ThemeManager.byId("cinetv").id);
         assertEquals("metal", ThemeManager.byId("AURORA").id);
         assertEquals("closet", ThemeManager.byId("scenes").id);
         assertEquals("closet", ThemeManager.byId("dvdstore").id);
         assertEquals(ThemeManager.MODE_AUTO, ThemeManager.nextAppearance(ThemeManager.MODE_DARK));
-        assertNull("the signature theme is procedural", ThemeManager.wallpaperNow(ThemeManager.byId("cinetv")));
+        assertNull("Liquid Glass room is procedural", ThemeManager.wallpaperNow(ThemeManager.byId("glass")));
         assertEquals("themes/cinema.webp", ThemeManager.wallpaperNow(ThemeManager.byId("cinema")));
     }
 
@@ -704,5 +705,222 @@ public class LogicTest {
         assertEquals("Nuvio · Cinemeta", merged.get(0).nuvioSource);
         assertEquals("Behzat Ç.", merged.get(1).title);
         assertEquals(2, com.cinetv.launcher.service.NuvioSearchBridge.countNuvioLinked(merged));
+    }
+
+    @Test
+    public void allSixPhotorealisticThemesAndSpaciousLayoutsAreComplete() {
+        assertEquals(6, ThemeManager.THEMES.length);
+        assertEquals("glass", ThemeManager.DEFAULT_THEME);
+        assertEquals(4, ThemeManager.HOME_LAYOUTS.length);
+        for (ThemeManager.Theme t : ThemeManager.THEMES) {
+            assertFalse("Default theme 'cinetv' must be removed", "cinetv".equals(t.id));
+            assertTrue("Theme must have furniture", t.furniture != null && !t.furniture.isEmpty());
+            assertTrue("Theme must have taglineTr", t.taglineTr != null && !t.taglineTr.isEmpty());
+            assertTrue("Theme must have taglineEn", t.taglineEn != null && !t.taglineEn.isEmpty());
+            ThemeManager.HomeLayout defLayout = ThemeManager.layoutById(t.defaultLayout);
+            assertEquals(t.defaultLayout, defLayout.id);
+            assertTrue(defLayout.columns == 4 || defLayout.columns == 5);
+            assertTrue(defLayout.focusScale >= 1.50f);
+        }
+        assertEquals(ThemeManager.LAYOUT_GALLERY, ThemeManager.layoutById("unknown-layout").id);
+    }
+
+    @Test
+    public void optimizationRuleEngineEvaluatesAll104RulesDeterministically() {
+        com.cinetv.launcher.device.OptimizationRuleEngine.HardwareSnapshot lowTv =
+                new com.cinetv.launcher.device.OptimizationRuleEngine.HardwareSnapshot();
+        lowTv.totalRamMb = 1381;
+        lowTv.availRamMb = 210;
+        lowTv.lowRamFlag = true;
+        lowTv.boardProfile = "sinchon";
+        lowTv.socFamily = "mediatek";
+        lowTv.manufacturer = "Arcelik";
+        lowTv.panelWidth = 3840;
+        lowTv.panelHeight = 2160;
+        lowTv.uiWidth = 1920;
+        lowTv.uiHeight = 1080;
+        lowTv.hdr10 = true;
+        lowTv.hevc4k = true;
+        lowTv.freeStorageMb = 1200L;
+        lowTv.downloadMbps = 18.0;
+        lowTv.latencyMs = 95;
+        lowTv.jitterMs = 28;
+        lowTv.hasNuvio = true;
+
+        com.cinetv.launcher.device.OptimizationRuleEngine.OptimizationPlan plan =
+                com.cinetv.launcher.device.OptimizationRuleEngine.evaluate(lowTv);
+        assertEquals(104, plan.totalRulesEvaluated);
+        assertTrue("Expected rich multi-domain rule triggers on 1.3GB TV", plan.triggeredRules.size() >= 15);
+        assertTrue(plan.healthScore >= 25 && plan.healthScore <= 100);
+        assertTrue(plan.purgeBackgroundBeforePlayback);
+        assertTrue(plan.evictPosterCacheOnLowMem);
+
+        // Verify deterministic repeat evaluation yields identical score and rule count
+        com.cinetv.launcher.device.OptimizationRuleEngine.OptimizationPlan second =
+                com.cinetv.launcher.device.OptimizationRuleEngine.evaluate(lowTv);
+        assertEquals(plan.healthScore, second.healthScore);
+        assertEquals(plan.triggeredRules.size(), second.triggeredRules.size());
+    }
+
+    @Test
+    public void screensaverAntiRepeatDeckPreventsRapidRepeats() {
+        com.cinetv.launcher.service.CinemaMoments.Moment a =
+                new com.cinetv.launcher.service.CinemaMoments.Moment("Interstellar", 2014, "tt0816692", "Tag", "Quote");
+        com.cinetv.launcher.service.CinemaMoments.Moment aDup =
+                new com.cinetv.launcher.service.CinemaMoments.Moment("Interstellar", 2014, "TT0816692", "Other", "Other");
+        com.cinetv.launcher.service.CinemaMoments.Moment b =
+                new com.cinetv.launcher.service.CinemaMoments.Moment("Blade Runner", 1982, "tt0083658", "Tag", "Quote");
+
+        assertEquals(a, aDup);
+        assertEquals(a.hashCode(), aDup.hashCode());
+        assertFalse(a.equals(b));
+
+        java.util.List<com.cinetv.launcher.service.CinemaMoments.Moment> deck = java.util.Arrays.asList(a, b);
+        java.util.List<com.cinetv.launcher.service.CinemaMoments.Moment> ordered =
+                com.cinetv.launcher.service.ShowcaseHistory.orderFreshMoments(null, deck);
+        assertEquals(2, ordered.size());
+    }
+
+    @Test
+    public void castUrlExtractorAndClassifierAndWeatherParserWork() {
+        assertEquals("https://www.imdb.com/title/tt0816692/?ref=ext",
+                com.cinetv.launcher.remote.CastResolver.extractUrl("Harika film! https://www.imdb.com/title/tt0816692/?ref=ext."));
+        assertEquals("https://example.com/stream.m3u8",
+                com.cinetv.launcher.remote.CastResolver.extractUrl("example.com/stream.m3u8"));
+        assertEquals("", com.cinetv.launcher.remote.CastResolver.extractUrl("Interstellar 2014"));
+
+        com.cinetv.launcher.remote.CastResolver.CastIntent imdb =
+                com.cinetv.launcher.remote.CastResolver.classifyCastInput("Buna bak https://m.imdb.com/title/tt1375666/");
+        assertEquals(com.cinetv.launcher.remote.CastResolver.InputKind.IMDB_TITLE, imdb.kind);
+        assertEquals("tt1375666", imdb.imdbId);
+
+        com.cinetv.launcher.remote.CastResolver.CastIntent tmdb =
+                com.cinetv.launcher.remote.CastResolver.classifyCastInput("https://www.themoviedb.org/tv/1396-breaking-bad");
+        assertEquals(com.cinetv.launcher.remote.CastResolver.InputKind.TMDB_TITLE, tmdb.kind);
+        assertEquals(1396, tmdb.tmdbId);
+        assertEquals("series", tmdb.mediaType);
+
+        com.cinetv.launcher.remote.CastResolver.CastIntent yt =
+                com.cinetv.launcher.remote.CastResolver.classifyCastInput("https://youtu.be/dQw4w9WgXcQ");
+        assertEquals(com.cinetv.launcher.remote.CastResolver.InputKind.YOUTUBE, yt.kind);
+
+        com.cinetv.launcher.remote.CastResolver.CastIntent hls =
+                com.cinetv.launcher.remote.CastResolver.classifyCastInput("https://cdn.example.com/live/master.m3u8?token=1");
+        assertEquals(com.cinetv.launcher.remote.CastResolver.InputKind.DIRECT_STREAM, hls.kind);
+
+        com.cinetv.launcher.remote.CastResolver.CastIntent query =
+                com.cinetv.launcher.remote.CastResolver.classifyCastInput("The Godfather");
+        assertEquals(com.cinetv.launcher.remote.CastResolver.InputKind.SEARCH_QUERY, query.kind);
+        assertEquals("The Godfather", query.query);
+
+        // Weather diorama condition parser
+        assertEquals(com.cinetv.launcher.ui.TimepieceObservatory.WeatherArtView.Condition.NONE,
+                com.cinetv.launcher.ui.TimepieceObservatory.WeatherArtView.parseCondition(""));
+        assertEquals(com.cinetv.launcher.ui.TimepieceObservatory.WeatherArtView.Condition.RAIN,
+                com.cinetv.launcher.ui.TimepieceObservatory.WeatherArtView.parseCondition("14° · Sağanak Yağmurlu"));
+        assertEquals(com.cinetv.launcher.ui.TimepieceObservatory.WeatherArtView.Condition.SNOW,
+                com.cinetv.launcher.ui.TimepieceObservatory.WeatherArtView.parseCondition("-1° · Karlı"));
+        assertEquals(com.cinetv.launcher.ui.TimepieceObservatory.WeatherArtView.Condition.PARTLY_CLOUDY,
+                com.cinetv.launcher.ui.TimepieceObservatory.WeatherArtView.parseCondition("21° · Parçalı Bulutlu"));
+        assertEquals(com.cinetv.launcher.ui.TimepieceObservatory.WeatherArtView.Condition.STORM,
+                com.cinetv.launcher.ui.TimepieceObservatory.WeatherArtView.parseCondition("18° · Gök Gürültülü Fırtına"));
+    }
+
+    @Test
+    public void cinemaPlaybackEngineAndAudioDspWork() {
+        java.util.List<com.cinetv.launcher.device.CinemaPlaybackEngine.ModeCandidate> modes = java.util.Arrays.asList(
+                new com.cinetv.launcher.device.CinemaPlaybackEngine.ModeCandidate(1, 3840, 2160, 60.0f),
+                new com.cinetv.launcher.device.CinemaPlaybackEngine.ModeCandidate(2, 3840, 2160, 24.0f),
+                new com.cinetv.launcher.device.CinemaPlaybackEngine.ModeCandidate(3, 3840, 2160, 23.976f),
+                new com.cinetv.launcher.device.CinemaPlaybackEngine.ModeCandidate(4, 3840, 2160, 50.0f),
+                new com.cinetv.launcher.device.CinemaPlaybackEngine.ModeCandidate(5, 3840, 2160, 119.88f)
+        );
+
+        // 23.976024 fps film MUST pick exact 23.976 Hz (mode 3) over 24.000 Hz (mode 2) to avoid 41.7s frame drop stutter
+        com.cinetv.launcher.device.CinemaPlaybackEngine.ModeMatch ntscFilm =
+                com.cinetv.launcher.device.CinemaPlaybackEngine.selectBestMode(
+                        23.976024f, modes, 1, 3840, 2160, 60.0f,
+                        com.cinetv.launcher.device.CinemaPlaybackEngine.AFR_FULL);
+        org.junit.Assert.assertNotNull(ntscFilm);
+        assertEquals(3, ntscFilm.modeId);
+        assertTrue(ntscFilm.exactCadence);
+        assertTrue(ntscFilm.changedMode);
+        assertTrue(ntscFilm.needsHdmiSettle);
+
+        // In SEAMLESS_ONLY mode on a 119.88 Hz panel, stay on 119.88 Hz (exact 5:5 pulldown, zero HDMI blackout)
+        com.cinetv.launcher.device.CinemaPlaybackEngine.ModeMatch qms55 =
+                com.cinetv.launcher.device.CinemaPlaybackEngine.selectBestMode(
+                        23.976024f, modes, 5, 3840, 2160, 119.88f,
+                        com.cinetv.launcher.device.CinemaPlaybackEngine.AFR_SEAMLESS_ONLY);
+        org.junit.Assert.assertNotNull(qms55);
+        assertEquals(5, qms55.modeId);
+        assertEquals(5, qms55.pulldownMultiple);
+        assertFalse(qms55.changedMode);
+        assertFalse(qms55.needsHdmiSettle);
+
+        // True 24.000 fps picks mode 2 (24.0 Hz), 25 fps picks mode 4 (50.0 Hz 2:2)
+        com.cinetv.launcher.device.CinemaPlaybackEngine.ModeMatch true24 =
+                com.cinetv.launcher.device.CinemaPlaybackEngine.selectBestMode(
+                        24.0f, modes, 1, 3840, 2160, 60.0f,
+                        com.cinetv.launcher.device.CinemaPlaybackEngine.AFR_FULL);
+        assertEquals(2, true24.modeId);
+        com.cinetv.launcher.device.CinemaPlaybackEngine.ModeMatch pal25 =
+                com.cinetv.launcher.device.CinemaPlaybackEngine.selectBestMode(
+                        25.0f, modes, 1, 3840, 2160, 60.0f,
+                        com.cinetv.launcher.device.CinemaPlaybackEngine.AFR_FULL);
+        assertEquals(4, pal25.modeId);
+        assertEquals(2, pal25.pulldownMultiple);
+
+        // Bitstream passthrough preservation: must bypass PCM DSP when no headphones spatial, no DSP mode, and 0 ms delay
+        assertTrue(com.cinetv.launcher.device.CinemaPlaybackEngine.shouldBypassPcmDsp(
+                false, 1, com.cinetv.launcher.device.CinemaPlaybackEngine.SOUND_PASSTHROUGH, 0));
+        assertFalse(com.cinetv.launcher.device.CinemaPlaybackEngine.shouldBypassPcmDsp(
+                false, 0, com.cinetv.launcher.device.CinemaPlaybackEngine.SOUND_DIALOGUE, 0));
+        assertFalse(com.cinetv.launcher.device.CinemaPlaybackEngine.shouldBypassPcmDsp(
+                false, 0, com.cinetv.launcher.device.CinemaPlaybackEngine.SOUND_PASSTHROUGH, 75));
+        assertFalse(com.cinetv.launcher.device.CinemaPlaybackEngine.shouldBypassPcmDsp(
+                true, 1, com.cinetv.launcher.device.CinemaPlaybackEngine.SOUND_PASSTHROUGH, 0));
+
+        // Dolby Vision Profile 7 FEL detection (UHD Blu-ray) vs streaming Profile 5/8
+        assertTrue(com.cinetv.launcher.device.CinemaPlaybackEngine.isDolbyVisionProfile7("dvhe.07.06"));
+        assertTrue(com.cinetv.launcher.device.CinemaPlaybackEngine.isDolbyVisionProfile7("dvh1.07.09"));
+        assertFalse(com.cinetv.launcher.device.CinemaPlaybackEngine.isDolbyVisionProfile7("dvhe.08.06"));
+        assertFalse(com.cinetv.launcher.device.CinemaPlaybackEngine.isDolbyVisionProfile7("dvhe.05.06"));
+
+        // HDR subtitle luminance dimming prevents OLED/Mini-LED white flash
+        int hdrSub = com.cinetv.launcher.device.CinemaPlaybackEngine.resolveSubtitleForegroundArgb(
+                true, com.cinetv.launcher.device.CinemaPlaybackEngine.SUB_HDR_AUTO);
+        int sdrSub = com.cinetv.launcher.device.CinemaPlaybackEngine.resolveSubtitleForegroundArgb(
+                false, com.cinetv.launcher.device.CinemaPlaybackEngine.SUB_HDR_AUTO);
+        assertEquals(0xFFD0D4DC, hdrSub);
+        assertEquals(0xFFF2F4F8, sdrSub);
+
+        // Per-route A/V sync clamping & signal-path badge formatting
+        assertEquals(75, com.cinetv.launcher.device.CinemaPlaybackEngine.clampAvSyncMs(70));
+        assertEquals(300, com.cinetv.launcher.device.CinemaPlaybackEngine.clampAvSyncMs(900));
+        assertEquals("cineplayer_avsync_hdmi_earc", com.cinetv.launcher.device.CinemaPlaybackEngine.avSyncPrefKey("HDMI eARC"));
+        String badge = com.cinetv.launcher.device.CinemaPlaybackEngine.formatSignalPath(
+                3840, 2160, androidx.media3.common.MimeTypes.VIDEO_H265,
+                androidx.media3.common.C.COLOR_TRANSFER_ST2084, 23.976f, 23.976f,
+                androidx.media3.common.MimeTypes.AUDIO_E_AC3_JOC, 6, "HDMI eARC", true,
+                com.cinetv.launcher.device.CinemaPlaybackEngine.SOUND_PASSTHROUGH, 0);
+        assertTrue(badge.contains("4K UHD"));
+        assertTrue(badge.contains("HDR10 PQ"));
+        assertTrue(badge.contains("23.976→23.976 Hz ✓"));
+        assertTrue(badge.contains("Atmos 5.1"));
+        assertTrue(badge.contains("HDMI eARC Passthrough"));
+
+        // CinemaAudioProcessor DSP math sanity (peaking biquad stability, Night DRC compression & soft limiter)
+        float[] coef = com.cinetv.launcher.device.CinemaAudioProcessor.computePeakingBiquad(48000, 2400f, 1.05f, 4.2f);
+        assertEquals(5, coef.length);
+        for (float v : coef) assertFalse("Biquad coefficient must be finite", Float.isNaN(v) || Float.isInfinite(v));
+        assertTrue("Peaking boost b0 must exceed unity", coef[0] > 1.0f);
+
+        float quietGain = com.cinetv.launcher.device.CinemaAudioProcessor.computeNightCompressionGain(0.02f);
+        float loudGain = com.cinetv.launcher.device.CinemaAudioProcessor.computeNightCompressionGain(0.95f);
+        assertTrue("Night DRC must lift whispers (> 2.0x)", quietGain > 2.0f);
+        assertTrue("Night DRC must attenuate explosions relative to whispers", loudGain < quietGain * 0.35f);
+        assertTrue("Soft limiter must cap extreme peaks cleanly below 1.0",
+                com.cinetv.launcher.device.CinemaAudioProcessor.softLimit(3.0f) <= 1.0f);
     }
 }

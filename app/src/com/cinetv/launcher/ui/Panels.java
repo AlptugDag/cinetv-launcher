@@ -65,6 +65,7 @@ public final class Panels {
     /** Things a panel asks the home screen to do. */
     public interface Actions {
         void applyTheme(String id);
+        void applyHomeLayout(String layoutId);
         void applyAppearance();
         void setSpatial(boolean on);
         void setDvdCases(boolean on);
@@ -126,7 +127,7 @@ public final class Panels {
 
     private static int inferSettingsPage(String focusTag) {
         if (focusTag == null) return PAGE_THEMES;
-        if (focusTag.startsWith("theme_") || focusTag.startsWith("opt_night")) return PAGE_THEMES;
+        if (focusTag.startsWith("theme_") || focusTag.startsWith("layout_") || focusTag.startsWith("opt_night")) return PAGE_THEMES;
         if (focusTag.startsWith("opt_bevel") || focusTag.startsWith("opt_ambilight")
                 || focusTag.startsWith("opt_trailers") || focusTag.startsWith("opt_cinematic")
                 || focusTag.startsWith("opt_trailer") || focusTag.startsWith("opt_sys_audio")
@@ -535,8 +536,8 @@ public final class Panels {
     private static String categoryHeroCaption(int page, boolean tr) {
         switch (page) {
             case PAGE_THEMES:
-                return tr ? "7 mimari sinema odası, özel duvar kağıdı ve gece göz koruma atmosferi"
-                          : "7 architectural cinema rooms, custom wallpaper & night eye-care ambiance";
+                return tr ? "6 fotogerçekçi sinema odası, temaya özel ferah ana sayfa yerleşimi ve gece atmosferi"
+                          : "6 photorealistic cinema rooms, per-theme spacious Home layout & night ambiance";
             case PAGE_VISUAL:
                 return tr ? "Kyant0 Liquid Glass optikleri, 3D DVD açılışı, Ambilight ve akustik ses"
                           : "Kyant0 Liquid Glass optics, 3D DVD opening, Ambilight & spatial audio";
@@ -599,7 +600,7 @@ public final class Panels {
 
     // ── Category 0: Temalar & Atmosfer ──────────────────────────────────────────────────────────
     private static void populateThemesCategory(final Context ctx, final ModalHost host, final Actions a, LinearLayout cols, final boolean tr) {
-        LinearLayout c1 = column(ctx, cols, tr ? "Mimari Sinema Temaları (7 Stüdyo Odası)" : "Architectural Cinema Themes (7 Studio Rooms)", 0);
+        LinearLayout c1 = column(ctx, cols, tr ? "Fotogerçekçi Sinema Odaları (6 Mekan)" : "Photorealistic Cinema Rooms (6 Spaces)", 0);
         ThemeManager.Theme current = ThemeManager.current(ctx);
         for (int k = 0; k < ThemeManager.THEMES.length; k++) {
             final ThemeManager.Theme t = ThemeManager.THEMES[k];
@@ -626,7 +627,29 @@ public final class Panels {
                     }));
         }
 
-        LinearLayout c2 = column(ctx, cols, tr ? "Gece İzleme & Uyku Atmosferi" : "Night Viewing & Sleep Ambiance", 0);
+        LinearLayout c2 = column(ctx, cols, tr ? "Ana Sayfa Yerleşimi — " + themeName(ctx, current) : "Home Layout — " + themeName(ctx, current), 0);
+        ThemeManager.HomeLayout activeLayout = ThemeManager.layoutForTheme(ctx, current.id);
+        for (int i = 0; i < ThemeManager.HOME_LAYOUTS.length; i++) {
+            final ThemeManager.HomeLayout hl = ThemeManager.HOME_LAYOUTS[i];
+            final String layoutTag = "layout_" + hl.id;
+            boolean isSel = hl.id.equals(activeLayout.id);
+            String title = tr ? hl.nameTr : hl.nameEn;
+            String desc = tr ? hl.descTr : hl.descEn;
+            LinearLayout ltile = Controls.tile(ctx, title, desc, isSel, v -> {
+                a.applyHomeLayout(hl.id);
+                host.replace(() -> buildSettings(ctx, host, a, PAGE_THEMES, layoutTag));
+            });
+            ltile.setTag(layoutTag);
+            c2.addView(ltile);
+        }
+
+        TextView nightHeading = UiKit.bold(ctx, 13, UiKit.INK_FAINT);
+        nightHeading.setText(tr ? "GECE İZLEME & UYKU ATMOSFERİ" : "NIGHT VIEWING & SLEEP AMBIANCE");
+        nightHeading.setLetterSpacing(0.10f);
+        LinearLayout.LayoutParams nhlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        nhlp.topMargin = UiKit.px(16);
+        nhlp.bottomMargin = UiKit.px(6);
+        c2.addView(nightHeading, nhlp);
         boolean nightViewActive = com.cinetv.launcher.device.NightCare.isNightViewingModeActive(ctx);
         boolean visualPref = com.cinetv.launcher.device.NightCare.isVisualPrefEnabled(ctx);
         boolean audioPref = com.cinetv.launcher.device.NightCare.isAudioPrefEnabled(ctx);
@@ -2936,12 +2959,33 @@ public final class Panels {
                 bench = null;
             }
             final com.cinetv.launcher.device.NetworkProbe.Result net = com.cinetv.launcher.device.NetworkProbe.run();
+            final com.cinetv.launcher.device.OptimizationRuleEngine.OptimizationPlan rulePlan = applyAv
+                    ? com.cinetv.launcher.device.OptimizationRuleEngine.runFullOptimization(ctx, av, net)
+                    : com.cinetv.launcher.device.OptimizationRuleEngine.evaluate(
+                            com.cinetv.launcher.device.OptimizationRuleEngine.capture(ctx, av, net));
             final com.cinetv.launcher.service.StreamProfile profile = com.cinetv.launcher.service.StreamProfile.recommend(net, av);
             NuvioSetup.deployConfigs(ctx);
             Prefs.get(ctx).edit().putString("setup_report", av.toJson().toString())
                     .putFloat("setup_mbps", (float) net.downloadMbps).putBoolean(Prefs.FIRST_SETUP_DONE, true).apply();
             main.post(() -> {
+                final boolean trLang = "tr".equals(Locale.getDefault().getLanguage());
                 StringBuilder sb = new StringBuilder();
+                if (rulePlan != null) {
+                    sb.append(trLang
+                            ? ("Akıllı Optimizasyon Motoru (" + rulePlan.totalRulesEvaluated + " Kural): Sağlık Skoru "
+                                    + rulePlan.healthScore + "/100  ·  " + rulePlan.triggeredRules.size() + " kural etkin")
+                            : ("Smart Rule Engine (" + rulePlan.totalRulesEvaluated + " Rules): Health Score "
+                                    + rulePlan.healthScore + "/100  ·  " + rulePlan.triggeredRules.size() + " rules active"))
+                      .append('\n');
+                    int shown = Math.min(5, rulePlan.triggeredRules.size());
+                    for (int ri = 0; ri < shown; ri++) {
+                        com.cinetv.launcher.device.OptimizationRuleEngine.TriggeredRule trRule = rulePlan.triggeredRules.get(ri);
+                        sb.append("  • [").append(trRule.id).append("] ")
+                          .append(trLang ? trRule.titleTr : trRule.titleEn)
+                          .append(" — ").append(trLang ? trRule.actionTr : trRule.actionEn).append('\n');
+                    }
+                    sb.append('\n');
+                }
                 String hdr = (av.hdr10 ? "HDR10 " : "") + (av.hlg ? "HLG " : "") + (av.hdr10Plus ? "HDR10+ " : "") + (av.dolbyVision ? "Dolby Vision" : "");
                 sb.append(ctx.getString(R.string.setup_picture, av.panelWidth > 0 ? av.panelClass() : av.uiWidth + "×" + av.uiHeight,
                         hdr.trim().isEmpty() ? "SDR" : hdr.trim(), Math.round(av.peakNits))).append('\n');
@@ -2966,7 +3010,6 @@ public final class Panels {
                 }
                 body.setText(sb);
                 buttons.removeAllViews();
-                final boolean trLang = "tr".equals(Locale.getDefault().getLanguage());
 
                 LinearLayout row1 = new LinearLayout(ctx);
                 row1.setOrientation(LinearLayout.HORIZONTAL);

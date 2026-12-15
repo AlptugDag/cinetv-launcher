@@ -54,6 +54,8 @@ public class AppGrid {
     private AppTileItem moving;
     private boolean movingInDock;
     private int movingIndex = -1;
+    private int lastNavKey;
+    private long lastNavAt;
 
     public AppGrid(Context ctx, Host host) {
         this.ctx = ctx;
@@ -74,12 +76,28 @@ public class AppGrid {
     /** The theme's density; more apps raise it so tiles stay one size on every row. */
     public void setColumns(int columns) { this.baseColumns = columns; }
 
-    private int baseColumns = 4;
+    /** Applies the active theme layout's horizontal canvas inset and tile gutters with zero extra views. */
+    public void setLayoutGeometry(int columns, int sidePadDesignPx, int tileGutterHDesignPx, int tileGutterVDesignPx) {
+        boolean changed = this.baseColumns != columns
+                || this.layoutSidePadDesign != sidePadDesignPx
+                || this.tileGutterHDesign != tileGutterHDesignPx
+                || this.tileGutterVDesign != tileGutterVDesignPx;
+        this.baseColumns = columns;
+        this.layoutSidePadDesign = sidePadDesignPx;
+        this.tileGutterHDesign = tileGutterHDesignPx;
+        this.tileGutterVDesign = tileGutterVDesignPx;
+        if (changed && dock != null) render();
+    }
+
+    private int baseColumns = 5;
+    private int layoutSidePadDesign = 82;
+    private int tileGutterHDesign = 14;
+    private int tileGutterVDesign = 10;
 
     private int columnsFor(int apps) {
         int c = baseColumns;
-        if (apps > 13) c = Math.max(c, 5);
-        if (apps > 19) c = Math.max(c, 6);
+        if (apps > 14) c = Math.max(c, 5);
+        if (apps > 20) c = Math.max(c, 6);
         return c;
     }
     public void setSpatial(boolean on) {
@@ -271,10 +289,11 @@ public class AppGrid {
     }
 
     private LinearLayout.LayoutParams tileParams(float weight) {
-        // 16:9 tiles sized from the column count (1792 design px of row width).
-        float w = 1792f / columns - 24f;
+        // 16:9 executive tiles sized cleanly from the active theme layout's canvas width and gutters.
+        float rowDesignW = Math.max(1200f, 1920f - layoutSidePadDesign * 2f);
+        float w = rowDesignW / Math.max(1, columns) - tileGutterHDesign * 2f;
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, UiKit.px(w * TILE_H / TILE_W), weight);
-        lp.setMargins(UiKit.px(12), UiKit.px(8), UiKit.px(12), UiKit.px(8));
+        lp.setMargins(UiKit.px(tileGutterHDesign), UiKit.px(tileGutterVDesign), UiKit.px(tileGutterHDesign), UiKit.px(tileGutterVDesign));
         return lp;
     }
 
@@ -436,15 +455,15 @@ public class AppGrid {
     }
 
     private void applyFocus(View frame, ImageView bloom, View art, AppTileItem item, boolean has, float[] rest) {
-        int ms = PerformanceProfile.animationMs(ctx, 220);
+        int ms = PerformanceProfile.animationMs(ctx, 210);
         if (has) {
-            bloom.setImageBitmap(Glow.bloom(UiKit.px(TILE_W), UiKit.px(TILE_H), UiKit.px(BLOOM_PAD), UiKit.pxf(36), item.neonColor));
-            // On light rooms a full neon bloom looks smeared: keep it as a faint tint.
-            bloom.animate().alpha(UiKit.isLight() ? 0.35f : 1f).setDuration(ms).setInterpolator(UiKit.EASE_IN_OUT).start();
+            bloom.setImageBitmap(Glow.bloom(UiKit.px(TILE_W), UiKit.px(TILE_H), UiKit.px(BLOOM_PAD), UiKit.pxf(32), item.neonColor));
+            // Restrained architectural focus bloom so plaques stay razor-sharp and executive
+            bloom.animate().alpha(UiKit.isLight() ? 0.28f : 0.58f).setDuration(ms).setInterpolator(UiKit.EASE_IN_OUT).start();
         } else {
             bloom.animate().alpha(0f).setDuration(ms).setInterpolator(UiKit.EASE_IN_OUT).withEndAction(() -> bloom.setImageDrawable(null)).start();
         }
-        art.animate().alpha(has ? 1f : 0.92f).setDuration(ms).setInterpolator(UiKit.EASE_IN_OUT).start();
+        art.animate().alpha(has ? 1f : 0.94f).setDuration(ms).setInterpolator(UiKit.EASE_IN_OUT).start();
         if (art instanceof ViewGroup) {
             View focusedArt = ((ViewGroup) art).findViewWithTag("art_focused");
             if (focusedArt != null) {
@@ -453,18 +472,32 @@ public class AppGrid {
             View sheen = ((ViewGroup) art).findViewWithTag("flow_sheen");
             if (sheen != null) {
                 if (has) {
-                    sheen.setTranslationX(-UiKit.pxf(40));
-                    sheen.animate().alpha(1f).translationX(UiKit.pxf(16)).setDuration(ms + 90).setInterpolator(UiKit.EASE_IN_OUT).start();
+                    sheen.setTranslationX(-UiKit.pxf(34));
+                    sheen.animate().alpha(0.75f).translationX(UiKit.pxf(14)).setDuration(ms + 80).setInterpolator(UiKit.EASE_IN_OUT).start();
                 } else {
                     sheen.animate().alpha(0f).translationX(0f).setDuration(ms).setInterpolator(UiKit.EASE_IN_OUT).start();
                 }
             }
         }
         pushNeighbours(frame, has, ms);
-        frame.animate().scaleX(has ? 1.115f : 1f).scaleY(has ? 1.115f : 1f)
+        if (has && !MotionChoreographer.reduced(ctx) && !PerformanceProfile.lowProfile(ctx)
+                && (android.os.SystemClock.uptimeMillis() - lastNavAt) < 420L) {
+            // tvOS tactile parallax impulse: plaque leans subtly into the D-pad vector then settles upright with spring physics
+            float impulseY = 0f, impulseX = 0f;
+            if (lastNavKey == KeyEvent.KEYCODE_DPAD_RIGHT) impulseY = 4.2f;
+            else if (lastNavKey == KeyEvent.KEYCODE_DPAD_LEFT) impulseY = -4.2f;
+            else if (lastNavKey == KeyEvent.KEYCODE_DPAD_DOWN) impulseX = -3.2f;
+            else if (lastNavKey == KeyEvent.KEYCODE_DPAD_UP) impulseX = 3.2f;
+            if (impulseY != 0f || impulseX != 0f) {
+                frame.setRotationY(impulseY);
+                frame.setRotationX(impulseX);
+            }
+        }
+        frame.animate().scaleX(has ? 1.09f : 1f).scaleY(has ? 1.09f : 1f)
                 .rotationY(has ? 0f : rest[0]).rotationX(has ? 0f : rest[1])
-                .translationY(has ? -UiKit.pxf(14) : rest[3]).translationZ(has ? UiKit.pxf(58) : rest[2])
-                .setDuration(ms).setInterpolator(has ? UiKit.FLOW_SPRING : UiKit.EASE_IN_OUT).start();
+                .translationY(has ? -UiKit.pxf(12) : rest[3]).translationZ(has ? UiKit.pxf(52) : rest[2])
+                .setDuration(has ? Math.max(ms, 240) : ms)
+                .setInterpolator(has ? MotionChoreographer.SPRING_SNAPPY : UiKit.EASE_IN_OUT).start();
     }
 
     /** The focused tile grows; its row-mates move aside by half the growth so nothing overlaps. */
@@ -517,17 +550,17 @@ public class AppGrid {
         frame.setOnFocusChangeListener((v, has) -> {
             int ms = PerformanceProfile.animationMs(ctx, 170);
             if (has) {
-                bloom.setImageBitmap(Glow.bloom(UiKit.px(TILE_W), UiKit.px(TILE_H), UiKit.px(BLOOM_PAD), UiKit.pxf(36), neonColor));
-                bloom.animate().alpha(UiKit.isLight() ? 0.35f : 1f).setDuration(ms).start();
+                bloom.setImageBitmap(Glow.bloom(UiKit.px(TILE_W), UiKit.px(TILE_H), UiKit.px(BLOOM_PAD), UiKit.pxf(32), neonColor));
+                bloom.animate().alpha(UiKit.isLight() ? 0.28f : 0.55f).setDuration(ms).start();
             } else {
                 bloom.animate().alpha(0f).setDuration(ms).withEndAction(() -> bloom.setImageDrawable(null)).start();
             }
             bevel.setFocusedState(has);
-            face.animate().alpha(has ? 1f : 0.92f).setDuration(ms).start();
+            face.animate().alpha(has ? 1f : 0.94f).setDuration(ms).start();
             pushNeighbours(frame, has, ms);
-            frame.animate().scaleX(has ? 1.10f : 1f).scaleY(has ? 1.10f : 1f)
+            frame.animate().scaleX(has ? 1.08f : 1f).scaleY(has ? 1.08f : 1f)
                     .rotationY(has ? 0f : rest[0]).rotationX(has ? 0f : rest[1])
-                    .translationY(has ? -UiKit.pxf(12) : rest[3]).translationZ(has ? UiKit.pxf(55) : rest[2])
+                    .translationY(has ? -UiKit.pxf(10) : rest[3]).translationZ(has ? UiKit.pxf(44) : rest[2])
                     .setDuration(ms).start();
             if (has) {
                 com.cinetv.launcher.device.SystemAudio.tick(ctx);
@@ -550,6 +583,11 @@ public class AppGrid {
 
     /** Wrap-around navigation inside the dock and grid; up from the dock goes to the shelf. */
     private boolean navigate(int keyCode, boolean inDock, int index) {
+        if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
+                || keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+            lastNavKey = keyCode;
+            lastNavAt = android.os.SystemClock.uptimeMillis();
+        }
         if (inDock) {
             int n = dockRow.getChildCount();
             if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT && index == 0) { dockRow.getChildAt(n - 1).requestFocus(); return true; }

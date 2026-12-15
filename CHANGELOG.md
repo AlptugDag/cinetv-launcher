@@ -1,5 +1,31 @@
 # Sürüm notları · Release notes
 
+## 1.0.0.60
+
+- **6 Bütünleşik Fotogerçekçi Sinema Odası & Default Temanın Kaldırılması (`ThemeManager`, `ThemeArt`, `Closet`, `Glass`, `AppArtwork`):**
+  - Eski varsayılan (`cinetv`) tema kaldırıldı; **Liquid Glass (`glass`)** yeni varsayılan oda oldu. Tüm 6 sinema odası (`Liquid Glass`, `Brushed Titanium`, `Cinema Hall`, `Film Closet`, `Neon Night`, `Red Carpet`) mimari arka plan, raf yüzeyi, cam/metal çerçeve, uygulama plakaları, klavye, uygulama çekmecesi ve sesli arama katmanlarıyla tek bir bütünleşik mekan olarak baştan tasarlandı.
+- **Her Tema İçin Ayrı 4 Ferah Ana Sayfa Yerleşimi (`ThemeManager.HomeLayout`, `HomeScreen`, `PosterShelf`, `AppGrid`, `Panels`):**
+  - *Ferah Galeri*, *Sinema Sahnesi*, *Geniş Vitrin* ve *Atölye Stüdyo* yerleşimleri her tema için bağımsız olarak kaydedilir; tüm yerleşimlerde fotogerçekçi 3D DVD kutusu deneyimi sıfır performans kaybıyla korunur.
+- **Müze Kalitesinde Fotogerçekçi DVD Kutusu Dış & İç Tasarımı, Kutu Animasyonları ve Raf Etkileşimi (`DvdCase`, `DvdOpeningView`, `DvdCaseView`, `ShelfSet`, `PosterShelf`):**
+  - Dış kapaklarda 170 gsm saten kağıt mikro-dokusu, polipropilen jelatin gerilim dalgaları, köşe yansıma parıltıları ve silindirik sarım ışığı altına entegre edilmiş sırt tipografisi eklendi; iç kapak ve kitapçıkta pamuk-kumaş kağıt lifleri, letterpress mürekkep derinliği, koleksiyon kolofon damgası ve ipek baskı disk parlaklığı (sıfır kare-içi bellek tahsisli) uygulandı.
+  - Kaldırma yüksekliğine duyarlı ayrık raf gölgeleri, raf yüzeyinde yumuşak ayna yansıması, odaklanan DVD'nin kapak renginden rafa yansıyan canlı ışık havuzu, raftan çekme yayı ve komşu kutuların fiziksel aralanma tepkisi eklendi.
+- **Fotogerçekçi Özel Gün Mesaj Ekranları ve Saat / Hava Durumu Gözlemevi (`SpecialDayArt`, `CelebrationOverlay`, `TimepieceObservatory`, `HomeScreen`):**
+  - Dalgalanan saten ipek Türk bayrağı (ay-yıldız üzerine oturan kumaş kıvrım gölgelemesiyle), katlı siyah saten 10 Kasım yas kurdelesi, fırçalanmış altın hilal, yakut kalp ve kristal kar tanesi çizimleri sıfır-tahsisli önbellekli gölgelendiricilerle yenilendi; mermer/kadife tören plakası ve aydınlatmalı madalyon kaidesi eklendi.
+  - Ana sayfadaki saat, tarih ve hava durumu bölgesi 6 odaya uyumlu mimari malzeme plakasına ve canlı hava durumu metnine göre otomatik çizilen 3D mini hava durumu dioramasına (`WeatherArtView`) kavuştu.
+- **Apple TV (tvOS) Hissiyatı & Kontrol Merkezi (`TvControlCenter`, `ModalHost`, `AppGrid`):**
+  - Sağdan süzülen buzlu cam Kontrol Merkezi (saat/hava, Aerial ekran koruyucu, gece modu, ses/sessiz, canlı oda & yerleşim seçici, tek tıkla 104 kurallı optimizasyon), modal açılışlarında arka plan derinlik gerilemesi ve uygulama plakalarında yönlü 3D paralaks tepkisi eklendi.
+- **104 Kurallı Akıllı TV Optimizasyon Motoru (`OptimizationRuleEngine`, `Panels`, `TvSystemBrain`):**
+  - Bellek/süreçler, SoC/termal, görüntü/HDR, ses/eARC, ağ/DNS, depolama/önbellek, akış/Nuvio, üretici/OEM ve akıcılık alanlarını kapsayan 104 deterministik kurallı motor ve 0–100 Sağlık Skoru devreye alındı.
+- **Tekrarsız Ekran Koruyucu (`CinemaMoments`, `ShowcaseHistory`, `CinemaScreensaverView`) & Kusursuz Telefondan TV'ye Film Gönderme (`CastResolver`, `TvWebRemoteServer`, `remote-core.mjs`):**
+  - 105+ seçkin dünya sineması karesi, çok sayfalı dinamik TMDB keşfi ve 160 filmlik tekrarsız geçmiş koruması eklendi.
+  - Telefon paylaşım metinlerinden temiz URL ayıklama, IMDb/TMDB/YouTube/doğrudan akış/film adı için `/api/cast/smart` + `/api/cast/status` hattı ve yerleşik `CinePlayerActivity` HTTP başlık destekli oynatma yedeklemesi tamamlandı.
+- **AlptugPlayer Referans Ev Sineması Motoru & Stüdyo Paneli (`CinemaPlaybackEngine`, `CinemaAudioProcessor`, `CinePlayerActivity`):**
+  - **Saf HDMI eARC / ARC Bitstream Passthrough Koruması:** Özel PCM DSP etkin değilken özel ses işleyiciler zincirden çıkarılarak Dolby Atmos (E-AC3 JOC), Dolby TrueHD, DTS ve DTS-HD MA akışlarının ses sistemine ham (dokunulmadan) iletilmesi sağlandı.
+  - **Hassas 23.976p / 24p / 119.88 Hz (5:5) Kare Hızı Eşleştirme & Android 11+ QMS:** 23.976 fps ile 24.000 fps ayrımı yapılarak 41.7 saniyelik kare takılması giderildi; `Surface.setFrameRate` (QMS/Seamless AFR), HDMI geçiş bekleme koruması ve çıkışta TV'nin orijinal tazeleme hızına dönüş eklendi.
+  - **Gerçek Zamanlı Sinema Ses DSP'si & Çıkışa Özel Dudak Senkronu (A/V Sync):** 5.1/7.1 orta kanal (+4.5 dB) + 2.4 kHz RBJ biquad **Diyalog Netleştirme**, yumuşak dizli **Gece Sineması Dinamik Aralık Sıkıştırma (DRC)** ve eARC/Bluetooth/TV hoparlörü için ayrı hatırlanan 0–300 ms ses gecikme hattı eklendi.
+  - **HDR Altyazı Parlaklık Kısma, Dolby Vision Profil 7 Koruması & Ev Sineması Stüdyosu:** HDR10/Dolby Vision sahnelerinde OLED/Mini-LED göz kamaşmasını önleyen otomatik referans gri altyazı kısma (`#D0D4DC`), UHD Blu-ray DV Profil 7 (`dvhe.07`) siyah/mor ekran koruması, canlı Sinyal Yolu göstergesi (HUD) ve film üzerine açılan buzlu cam **Ev Sineması Stüdyosu** yan paneli eklendi.
+- **Dokümantasyon:** Shazam bölümü ve ilgili ifadeler `README.md`'den kaldırıldı.
+
 ## 1.0.0.59
 
 - **Kyant0/AndroidLiquidGlass Optik Likit Cam & AGSL Shader Motoru (`LiquidGlassEngine`, `Glass`, `GlassBevelView`):**

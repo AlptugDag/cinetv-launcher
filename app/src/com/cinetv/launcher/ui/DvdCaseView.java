@@ -42,6 +42,9 @@ public class DvdCaseView extends View {
     private final Paint celloSeamPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint celloThreadPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint celloFoldPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint reflPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final android.graphics.Rect reflSrc = new android.graphics.Rect();
+    private final float[] reflQuad = new float[8];
     private final Matrix matrix = new Matrix();
     private final RectF rect = new RectF();
     private final float[] proj = new float[16];
@@ -209,7 +212,7 @@ public class DvdCaseView extends View {
         invalidate();
     }
 
-    private String frameThemeId = "cinetv";
+    private String frameThemeId = "glass";
 
     @Override
     protected void onDetachedFromWindow() {
@@ -246,19 +249,20 @@ public class DvdCaseView extends View {
             canvas.drawBitmap(dvd.bloom, null, rect, fxPaint);
         }
         drawShadow(canvas, cx, cy);
-
         project(cx, cy);
+        drawShelfReflection(canvas);
         if (dvd.spine == null || dvd.spine.isRecycled()) {
             // Plain poster shelf: only the front face, no case, no wrap.
             drawFace(canvas, 0, 1, 2, 3, dvd.cover, dvd.coverSoft, 0f, 0f, -1f, false);
             return;
         }
         // Faces as corner indexes, seen from outside: front, left, right, top, bottom.
+        Bitmap edgeTex = DvdCase.edge(frameThemeId);
         drawFace(canvas, 0, 1, 2, 3, dvd.cover, dvd.coverSoft, 0f, 0f, -1f, true);
-        drawFace(canvas, 4, 0, 3, 7, spineRight ? DvdCase.edge(UiKit.isLight()) : dvd.spine, spineRight ? null : dvd.spineSoft, -1f, 0f, 0f, !spineRight);
-        drawFace(canvas, 1, 5, 6, 2, spineRight ? dvd.spine : DvdCase.edge(UiKit.isLight()), spineRight ? dvd.spineSoft : null, 1f, 0f, 0f, spineRight);
-        drawFace(canvas, 4, 5, 1, 0, DvdCase.edge(UiKit.isLight()), null, 0f, -1f, 0f, false);
-        drawFace(canvas, 3, 2, 6, 7, DvdCase.edge(UiKit.isLight()), null, 0f, 1f, 0f, false);
+        drawFace(canvas, 4, 0, 3, 7, spineRight ? edgeTex : dvd.spine, spineRight ? null : dvd.spineSoft, -1f, 0f, 0f, !spineRight);
+        drawFace(canvas, 1, 5, 6, 2, spineRight ? dvd.spine : edgeTex, spineRight ? dvd.spineSoft : null, 1f, 0f, 0f, spineRight);
+        drawFace(canvas, 4, 5, 1, 0, edgeTex, null, 0f, -1f, 0f, false);
+        drawFace(canvas, 3, 2, 6, 7, edgeTex, null, 0f, 1f, 0f, false);
     }
 
     private static final LightingColorFilter[] LIGHTING = new LightingColorFilter[256];
@@ -285,28 +289,104 @@ public class DvdCaseView extends View {
     }
 
     /**
-     * Contact shadow: the box's footprint on the floor, projected with the box itself, so its edges
-     * run parallel to the case's bottom at any angle. A tight dark core plus a wider soft penumbra
-     * falling back-right, away from the light. The case lifting off the floor softens it.
+     * Physical contact & lift shadow: seated boxes cast a razor-tight ambient occlusion crease onto
+     * the shelf deck plus a directional penumbra falling back-right away from the key light. As a
+     * box lifts forward off the shelf (lift 0..1), the shadow physically detaches, spreads wider,
+     * drifts slightly back-right onto the shelf plane, and softens naturally instead of popping off.
      */
     private void drawShadow(Canvas canvas, float cx, float cy) {
-        if (lift > 0.01f) return; // Vitrinde bir dvd kutusu odakta ise kutunun altında gölge olmasın
-        float shadowVisibility = Math.max(0f, 1f - lift * 1.4f);
-        if (shadowVisibility <= 0.01f) return;
         Bitmap sh = DvdCase.shadow();
         float hw = caseW / 2f, hh = caseH / 2f;
         float hd = dvd != null && dvd.spine == null ? caseW * 0.05f : depth / 2f;
-        float up = lift * caseH * 0.05f;
-        // Wide penumbra (near the focus only: down the shelf the core alone reads the same, at half the cost).
-        if (dim > 0.7f) {
-            footprint(cx, cy, -hw * 1.06f + hw * 0.06f, hw * 1.06f + hw * 0.12f, -hd - caseW * 0.08f, hd + caseW * 0.14f, hh + up);
-            fxPaint.setAlpha((int) (110 * shadowVisibility * dim));
+        float liftClamped = Math.max(0f, Math.min(1f, lift));
+        float up = liftClamped * caseH * 0.075f;
+        float spread = 1f + liftClamped * 0.24f;
+        float driftX = liftClamped * hw * 0.14f;
+        // 1. Wide soft penumbra falling back-right onto the shelf deck
+        if (dim > 0.55f) {
+            footprint(cx, cy,
+                    -hw * 1.06f * spread + hw * 0.05f + driftX,
+                    hw * 1.06f * spread + hw * 0.14f + driftX,
+                    -hd * spread - caseW * (0.07f + 0.05f * liftClamped),
+                    hd * spread + caseW * (0.14f + 0.08f * liftClamped),
+                    hh + up);
+            int penAlpha = Math.round((118f * (1f - liftClamped * 0.46f)) * dim);
+            if (penAlpha > 4) {
+                fxPaint.setAlpha(penAlpha);
+                drawQuad(canvas, sh, floor, fxPaint);
+            }
+        }
+        // 2. Tight ambient-occlusion contact crease right where the seated box meets the shelf
+        float coreVis = Math.max(0f, 1f - liftClamped * 0.72f);
+        if (coreVis > 0.02f) {
+            footprint(cx, cy,
+                    -hw * (1.03f + 0.08f * liftClamped) + driftX * 0.4f,
+                    hw * (1.03f + 0.08f * liftClamped) + driftX * 0.4f,
+                    -hd - caseW * 0.028f,
+                    hd + caseW * 0.055f,
+                    hh + up * 0.85f);
+            fxPaint.setAlpha(Math.round(212f * coreVis * dim));
             drawQuad(canvas, sh, floor, fxPaint);
         }
-        // Tight core right under the box.
-        footprint(cx, cy, -hw * 1.03f, hw * 1.03f, -hd - caseW * 0.03f, hd + caseW * 0.06f, hh + up);
-        fxPaint.setAlpha((int) (200 * shadowVisibility * dim));
-        drawQuad(canvas, sh, floor, fxPaint);
+    }
+
+    /**
+     * Physical specular shelf-surface reflection: mirrors the bottom 18% of the DVD cover onto
+     * glossy/satin shelves (Liquid Glass, Titanium, Neon Night, Red Carpet, and subtle lacquer on
+     * Cinema/Closet), softening and receding cleanly as the case lifts off the shelf surface.
+     */
+    private void drawShelfReflection(Canvas canvas) {
+        if (ultraLowRam || dvd == null || dvd.cover == null || dvd.cover.isRecycled()) return;
+        if (dim < 0.48f) return;
+        float reflStrength;
+        switch (frameThemeId) {
+            case "glass": reflStrength = 0.24f; break;
+            case "neon": reflStrength = 0.22f; break;
+            case "metal": reflStrength = 0.19f; break;
+            case "redcarpet": reflStrength = 0.17f; break;
+            case "cinema": reflStrength = 0.11f; break;
+            case "closet": reflStrength = 0.09f; break;
+            default: reflStrength = 0.18f; break;
+        }
+        float liftClamped = Math.max(0f, Math.min(1f, lift));
+        float alphaF = reflStrength * dim * (1f - liftClamped * 0.52f);
+        int alpha = Math.round(255f * alphaF);
+        if (alpha <= 5) return;
+
+        // Bottom edge of the front face is corners 3 (bottom-left) and 2 (bottom-right)
+        float blx = proj[3 * 2], bly = proj[3 * 2 + 1];
+        float brx = proj[2 * 2], bry = proj[2 * 2 + 1];
+        float tlx = proj[0], tly = proj[1];
+        float trx = proj[2], try_ = proj[3];
+        // Front face must be facing viewer
+        if ((brx - blx) <= 2f) return;
+
+        float gap = liftClamped * caseH * scale * 0.062f;
+        float reflDrop = ((bly - tly) + (bry - try_)) * 0.5f * (0.17f - liftClamped * 0.03f);
+        if (reflDrop < 3f) return;
+
+        // Inverted bottom-edge quad projected onto the shelf plane directly beneath the box
+        reflQuad[0] = blx;
+        reflQuad[1] = bly + gap;
+        reflQuad[2] = brx;
+        reflQuad[3] = bry + gap;
+        reflQuad[4] = brx + (brx - trx) * 0.06f;
+        reflQuad[5] = bry + gap + reflDrop;
+        reflQuad[6] = blx + (blx - tlx) * 0.06f;
+        reflQuad[7] = bly + gap + reflDrop;
+
+        Bitmap tex = (dvd.coverSoft != null && !dvd.coverSoft.isRecycled()) ? dvd.coverSoft : dvd.cover;
+        int tw = tex.getWidth(), th = tex.getHeight();
+        int sliceTop = Math.max(0, Math.round(th * 0.80f));
+        // Map bottom strip of cover upside-down (y=th at top of reflection -> y=sliceTop at bottom)
+        src[0] = 0;  src[1] = th;
+        src[2] = tw; src[3] = th;
+        src[4] = tw; src[5] = sliceTop;
+        src[6] = 0;  src[7] = sliceTop;
+        matrix.setPolyToPoly(src, 0, reflQuad, 0, 4);
+        reflPaint.setAlpha(alpha);
+        reflPaint.setColorFilter(themeFilter);
+        canvas.drawBitmap(tex, matrix, reflPaint);
     }
 
     private void footprint(float cx, float cy, float x0, float x1, float z0, float z1, float y) {
@@ -704,34 +784,34 @@ public class DvdCaseView extends View {
                     new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP);
 
         } else {
-            // Default CineTV / OLED: balanced studio master reflection
+            // Default Liquid Glass optical crystal sheen
             haloShader = new android.graphics.LinearGradient(
-                    -tw * 0.42f - slant, -th * 0.25f, tw * 0.42f - slant, th * 1.25f,
-                    new int[]{Color.TRANSPARENT, Color.argb(26, 225, 240, 255), Color.argb(26, 255, 250, 240), Color.TRANSPARENT},
+                    -tw * 0.30f - slant, -th * 0.25f, tw * 0.30f - slant, th * 1.25f,
+                    new int[]{Color.TRANSPARENT, Color.argb(45, 125, 211, 252), Color.argb(35, 56, 189, 248), Color.TRANSPARENT},
                     HALO_STOPS, Shader.TileMode.CLAMP);
             coreShader = new android.graphics.LinearGradient(
-                    -tw * 0.075f - slant, -th * 0.25f, tw * 0.075f - slant, th * 1.25f,
-                    new int[]{Color.TRANSPARENT, Color.argb(52, 255, 255, 255), Color.TRANSPARENT},
+                    -tw * 0.038f - slant, -th * 0.25f, tw * 0.038f - slant, th * 1.25f,
+                    new int[]{Color.TRANSPARENT, Color.argb(115, 255, 255, 255), Color.TRANSPARENT},
                     null, Shader.TileMode.CLAMP);
             topGlossShader = new android.graphics.LinearGradient(
-                    0f, 0f, 0f, Math.max(1f, th * 0.038f),
-                    Color.argb(44, 255, 255, 255), Color.TRANSPARENT, Shader.TileMode.CLAMP);
-            float flareRadius = Math.max(16f, tw * 0.46f);
+                    0f, 0f, 0f, Math.max(1f, th * 0.045f),
+                    Color.argb(92, 224, 242, 254), Color.TRANSPARENT, Shader.TileMode.CLAMP);
+            float flareRadius = Math.max(16f, tw * 0.38f);
             flareShader = new android.graphics.RadialGradient(
                     0f, 0f, flareRadius,
                     new int[]{
-                            Color.argb(56, 255, 253, 248),
-                            Color.argb(30, 224, 244, 255),
-                            Color.argb(14, 255, 232, 200),
-                            Color.argb(4, 200, 230, 255),
+                            Color.argb(125, 255, 255, 255),
+                            Color.argb(72, 186, 230, 253),
+                            Color.argb(34, 56, 189, 248),
+                            Color.argb(8, 14, 165, 233),
                             Color.TRANSPARENT
                     },
                     FLARE_STOPS, Shader.TileMode.CLAMP);
             spineFlareShader = new android.graphics.RadialGradient(
                     0f, 0f, Math.max(12f, th * 0.36f),
                     new int[]{
-                            Color.argb(82, 255, 255, 255),
-                            Color.argb(36, 220, 240, 255),
+                            Color.argb(145, 255, 255, 255),
+                            Color.argb(68, 125, 211, 252),
                             Color.TRANSPARENT
                     },
                     new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP);

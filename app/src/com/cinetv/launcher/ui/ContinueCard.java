@@ -29,7 +29,7 @@ public final class ContinueCard extends FrameLayout {
     private final ImageView thumb;
     private final TextView eyebrow, title, left;
     private final Progress bar;
-    private final GradientDrawable bg;
+    private final Glass glass;
     private WatchHistory.Entry entry;
     private final boolean tr = "tr".equals(Locale.getDefault().getLanguage());
 
@@ -38,12 +38,9 @@ public final class ContinueCard extends FrameLayout {
         setFocusable(true);
         setClickable(true);
         setClipChildren(false);
-        bg = new GradientDrawable();
-        bg.setCornerRadius(UiKit.pxf(22));
-        bg.setColor(Color.argb(150, 10, 10, 16));
-        bg.setStroke(Math.max(1, UiKit.px(1.5f)), Color.argb(50, 255, 255, 255));
-        setBackground(bg);
-        setPadding(UiKit.px(12), UiKit.px(12), UiKit.px(16), UiKit.px(12));
+        glass = new Glass(this, UiKit.pxf(20), Glass.Style.PANEL);
+        setBackground(glass);
+        setPadding(UiKit.px(14), UiKit.px(12), UiKit.px(18), UiKit.px(12));
 
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -83,12 +80,19 @@ public final class ContinueCard extends FrameLayout {
         addView(row, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         setOnFocusChangeListener((v, has) -> {
-            bg.setStroke(Math.max(1, UiKit.px(has ? 3 : 1.5f)), has ? Color.WHITE : Color.argb(50, 255, 255, 255));
-            bg.setColor(has ? Color.argb(200, 24, 24, 32) : Color.argb(150, 10, 10, 16));
-            UiKit.lift(this, has, 1.05f, 180);
+            glass.setStyle(has ? Glass.Style.FOCUSED : Glass.Style.PANEL);
+            title.setTextColor(has ? UiKit.INK_DARK : Color.WHITE);
+            left.setTextColor(has ? UiKit.withAlpha(UiKit.INK_DARK, 185) : Color.argb(200, 255, 255, 255));
+            UiKit.lift(this, has, 1.045f, 180);
             updateLeftText(has);
         });
         setVisibility(GONE);
+    }
+
+    public void setThemeAccent(int accent) {
+        eyebrow.setTextColor(accent);
+        bar.accent = accent;
+        bar.invalidate();
     }
 
     private void updateLeftText(boolean focused) {
@@ -133,9 +137,10 @@ public final class ContinueCard extends FrameLayout {
         return entry;
     }
 
-    /** A thin glass track with a red fill (the "TV" red). */
+    /** A thin glass track filled with the active room's accent color. */
     private static final class Progress extends View {
         float fraction;
+        int accent = Color.parseColor("#7DD3FC");
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF r = new RectF();
 
@@ -147,10 +152,10 @@ public final class ContinueCard extends FrameLayout {
         protected void onDraw(Canvas c) {
             float h = getHeight(), rad = h / 2f;
             r.set(0, 0, getWidth(), h);
-            p.setColor(Color.argb(60, 255, 255, 255));
+            p.setColor(Color.argb(56, 255, 255, 255));
             c.drawRoundRect(r, rad, rad, p);
             r.set(0, 0, Math.max(h, getWidth() * fraction), h);
-            p.setColor(Brand.TV_RED);
+            p.setColor(accent);
             c.drawRoundRect(r, rad, rad, p);
         }
     }

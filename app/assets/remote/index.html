@@ -2626,15 +2626,39 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
   // the ads and presses the film's play; the film's stream (3 minutes or more) then plays on the TV.
   let browsing = false, opened = false, frameT = null;
   const bImg = $("bImg"), bView = $("bView");
+  const extractUrl = s => {
+    const t = String(s || "").trim();
+    const m = t.match(/https?:\/\/[^\s<>"'\])]+/i);
+    if (m) return m[0].replace(/[.,;!\])]+$/, "");
+    if (t && !/\s/.test(t) && /^(?:www\.)?[a-z0-9-]+\.[a-z]{2,}(?:\/[^\s]*)?$/i.test(t)) return "https://" + t;
+    return "";
+  };
   const direct = u => /\.(m3u8|mp4|m4v|webm|mkv|mpd)(\?|#|$)/i.test(u) || /youtube\.com\/|youtu\.be\//i.test(u);
-  $("castPaste").onclick = async () => { try { $("castUrl").value = await navigator.clipboard.readText(); } catch (e) { $("castUrl").focus(); } };
+  const smartLink = s => /imdb\.com\/(?:[a-z]{2}\/)?title\/tt\d+|themoviedb\.org\/(?:movie|tv)\/\d+|^tt\d{6,10}$/i.test(s);
+  $("castPaste").onclick = async () => { try { const clip = await navigator.clipboard.readText(); $("castUrl").value = clip; if (clip && (direct(extractUrl(clip)) || smartLink(clip))) $("bForm").dispatchEvent(new Event("submit", {cancelable: true})); } catch (e) { $("castUrl").focus(); } };
   const castPlay = async (u, ref) => {
     try { const r = await api("cast/play", {url: u, ref: ref || ""}); toast(r.ok ? t("castPlaying") : t("castNone")); } catch (e) {}
   };
   $("bForm").addEventListener("submit", async () => {
-    let u = $("castUrl").value.trim(); if (!u) return;
+    const raw = $("castUrl").value.trim(); if (!raw) return;
     $("castUrl").blur();
-    if (direct(u)) return castPlay(/^https?:/i.test(u) ? u : "https://" + u);
+    const cleanUrl = extractUrl(raw);
+    if (cleanUrl && direct(cleanUrl)) return castPlay(cleanUrl);
+    if (smartLink(raw) || !cleanUrl) {
+      try {
+        $("bStatus").className = "bstatus";
+        $("bStatus").textContent = t("castFinding");
+        const sm = await api("cast/smart", {url: raw});
+        if (sm.ok && sm.mode === "title") {
+          $("bStatus").className = "bstatus ok";
+          $("bStatus").textContent = "▶ " + (sm.title || t("castPlaying"));
+          return toast("▶ " + (sm.title || t("castPlaying")));
+        }
+        if (sm.ok && sm.mode === "play") return toast(t("castPlaying"));
+        if (sm.ok && sm.mode === "search") return toast("TV'de aranıyor: " + (sm.query || raw));
+      } catch (e) { return toast(t("offline")); }
+    }
+    const u = cleanUrl || raw;
     try {
       const vr = bView.getBoundingClientRect();
       const r = await api("browse/open", {url: u, ar: (vr.height / Math.max(1, vr.width)).toFixed(3)});

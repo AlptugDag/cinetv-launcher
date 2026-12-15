@@ -6,12 +6,16 @@ import com.cinetv.launcher.R;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Random;
 
 /**
  * The screensaver's film moments: a still from the film, one of its lines and its tagline.
- * Expanded with legendary world cinema classics and dynamically replenished from MovieCatalog
- * to guarantee screensaver frames never fall into repetition.
+ * Features 105+ curated world-cinema masterworks plus multi-page dynamic TMDB rotation so
+ * the Aerial screensaver stays endlessly varied without falling into repetition.
  */
 public final class CinemaMoments {
 
@@ -27,15 +31,35 @@ public final class CinemaMoments {
         public final String quote;
 
         public Moment(String film, int year, String imdbId, String fallbackTagline, String quote) {
-            this.film = film;
+            this.film = film != null ? film : "";
             this.year = year;
-            this.imdbId = imdbId;
+            this.imdbId = imdbId != null ? imdbId.trim() : "";
             this.fallbackTagline = fallbackTagline != null ? fallbackTagline : "";
             this.quote = quote != null ? quote : "";
         }
 
         Moment(String[] film, String quote) {
             this(film[0], Integer.parseInt(film[1]), film[2], film[3], quote);
+        }
+
+        /** Canonical identity key used to deduplicate moments and track screensaver history. */
+        public String canonicalKey() {
+            if (imdbId != null && !imdbId.isEmpty()) {
+                return imdbId.toLowerCase(Locale.ROOT);
+            }
+            return film.toLowerCase(Locale.ROOT).trim() + "|" + year;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof Moment)) return false;
+            return canonicalKey().equals(((Moment) o).canonicalKey());
+        }
+
+        @Override
+        public int hashCode() {
+            return canonicalKey().hashCode();
         }
     }
 
@@ -68,7 +92,7 @@ public final class CinemaMoments {
             {"Ratatouille", "2007", "tt0382932", "He's dying to become a chef."}
     };
 
-    /** Extended curated cinematic masterworks to expand screensaver variety across all eras. */
+    /** Extended curated cinematic masterworks (80+ films) spanning every era, country, and visual language. */
     static final String[][] EXTENDED_FILMS = {
             {"Pulp Fiction", "1994", "tt0110912", "You won't know the facts until you've seen the fiction.", "Zed öldü bebeğim. Zed öldü."},
             {"The Silence of the Lambs", "1991", "tt0102926", "To enter the mind of a killer she must challenge the mind of a madman.", "Kuzuların çığlığı dindi mi Clarice?"},
@@ -109,42 +133,106 @@ public final class CinemaMoments {
             {"Gran Torino", "2008", "tt1205489", "Ever notice how you come across somebody once in a while you shouldn't have messed with?", "Çimlerimden uzak dur."},
             {"Children of Men", "2006", "tt0206634", "The last one to die please turn out the light.", "Umut etmek cesaret ister."},
             {"Pan's Labyrinth", "2006", "tt0457430", "Innocence has a power evil cannot imagine.", "Yıllar önce, kimsenin hatırlamadığı bir krallıkta..."},
-            {"The Pianist", "2002", "tt0253474", "Music was his passion. Survival was his masterpiece.", "Müzik onun kurtuluşuydu."}
+            {"The Pianist", "2002", "tt0253474", "Music was his passion. Survival was his masterpiece.", "Müzik onun kurtuluşuydu."},
+            {"Oppenheimer", "2023", "tt15398776", "The world forever changes.", "Şimdi ben ölüm oldum, dünyaların yok edicisi."},
+            {"Dune: Part Two", "2024", "tt15239678", "Long live the fighters.", "Korku aklın katilidir."},
+            {"In the Mood for Love", "2000", "tt0118694", "Feel the heat, keep the feeling burning, let the sensation explode.", "O günleri hatırlasa bile, artık tozlu bir pencerenin ardından bakar."},
+            {"Mad Max: Fury Road", "2015", "tt1392190", "What a lovely day.", "Ne harika bir gün!"},
+            {"1917", "2019", "tt8579674", "Time is the enemy.", "Zaman düşmandır."},
+            {"The Revenant", "2015", "tt1663202", "Blood lost. Life found.", "Nefes aldığın sürece savaşmaya devam edersin."},
+            {"Gravity", "2013", "tt1454468", "Don't let go.", "Sessizliğin ortasında hayata tutunmak."},
+            {"Ex Machina", "2014", "tt0470752", "There is nothing more human than the will to survive.", "Bir gün yapay zekâlar bize tıpkı fosillere baktığımız gibi bakacak."},
+            {"Prisoners", "2013", "tt1392214", "Every moment matters.", "En iyisini umut et, en kötüsüne hazırlan."},
+            {"Sicario", "2015", "tt3397884", "The border is just another line to cross.", "Burası kurtların diyarı."},
+            {"There Will Be Blood", "2007", "tt0469494", "There will be greed. There will be vengeance.", "İçimde başkalarının başarısını görmeye dayanamayan bir yarış var."},
+            {"The Social Network", "2010", "tt1285016", "You don't get to 500 million friends without making a few enemies.", "Bir milyon dolar havalı değil. Ne havalı biliyor musun? Bir milyar dolar."},
+            {"Shutter Island", "2010", "tt1130884", "Some places never let you go.", "Canavar olarak yaşamak mı daha kötü, yoksa iyi bir adam olarak ölmek mi?"},
+            {"Goodfellas", "1990", "tt0099685", "Three decades of life in the mafia.", "Kendimi bildim bileli hep gangster olmak istemişimdir."},
+            {"Schindler's List", "1993", "tt0108052", "Whoever saves one life, saves the world entire.", "Bir hayatı kurtaran, tüm dünyayı kurtarmış gibidir."},
+            {"Jurassic Park", "1993", "tt0107290", "An adventure 65 million years in the making.", "Hayat bir yolunu bulur."},
+            {"Heat", "1995", "tt0113277", "A Los Angeles crime saga.", "Otuz saniyede geride bırakamayacağın hiçbir şeye bağlanma."},
+            {"The Godfather Part II", "1974", "tt0071562", "All the power on earth can't change destiny.", "Dostlarını yakın tut, düşmanlarını daha da yakın."},
+            {"Lawrence of Arabia", "1962", "tt0056172", "A mighty motion picture of action and adventure!", "Çöl bir okyanustur, hiçbir insan ona hükmedemez."},
+            {"Stalker", "1979", "tt0079944", "A journey into the Zone.", "İnsan zayıflığı büyük bir şeydir, güç ise hiçbir şey."},
+            {"Solaris", "1972", "tt0069293", "We don't want other worlds. We want mirrors.", "Başka dünyalar değil, aynalar arıyoruz."},
+            {"Paris, Texas", "1984", "tt0087884", "A place for dreams. A place for heartbreak.", "Seni her zaman bekledim."},
+            {"Before Sunrise", "1995", "tt0112471", "Can the greatest romance of your life last only one night?", "Dünyada bir tür sihir varsa, birbirimizi anlama çabasındadır."},
+            {"Portrait of a Lady on Fire", "2019", "tt8613070", "Don't regret. Remember.", "Pişman olma. Hatırla."},
+            {"Everything Everywhere All at Once", "2022", "tt6710474", "The universe is so much bigger than you realize.", "Başka bir hayatta seninle sadece çamaşır yıkayıp vergi ödemek isterdim."},
+            {"Past Lives", "2023", "tt13238346", "Love and destiny across lifetimes.", "İki yabancının sokakta omuzları değerse, bu sekiz bin katmanlık bir bağdır."},
+            {"Spider-Man: Into the Spider-Verse", "2018", "tt4633694", "More than one wears the mask.", "Bu sadece bir inanç sıçraması."},
+            {"Princess Mononoke", "1997", "tt0119698", "The fate of the world rests on the courage of one warrior.", "Nefretin gölgelemediği gözlerle görmek."},
+            {"Your Name.", "2016", "tt5311514", "I am always searching for someone.", "Kim olduğunu unutmuş olsam bile, seni hep arıyorum."},
+            {"Akira", "1988", "tt0094625", "Neo-Tokyo is about to explode.", "Gelecek düz bir çizgi değildir."},
+            {"WALL-E", "2008", "tt0910970", "After 700 years of doing what he was built for, he'll discover what he was meant for.", "Sadece hayatta kalmak istemiyorum, yaşamak istiyorum."},
+            {"Up", "2009", "tt1049413", "Fly up to Venezuela.", "Macera dışarıda bizi bekliyor!"},
+            {"Coco", "2017", "tt2380307", "The celebration of a lifetime.", "Beni hatırla."},
+            {"Life Is Beautiful", "1997", "tt0118799", "An unforgettable fable that proves love, family and imagination conquer all.", "Günaydın prenses!"},
+            {"The Intouchables", "2011", "tt1675434", "Sometimes you have to reach into someone else's world to find out what's missing in your own.", "Gerçek dostluk sınır tanımaz."},
+            {"The Lives of Others", "2006", "tt0405094", "Before the fall of the Berlin Wall, East Germany's Secret Police listened to your secrets.", "Bu kitap benim için."},
+            {"Winter Sleep", "2014", "tt2758880", "Kış Uykusu.", "Anadolu'nun ortasında kar altında sessiz bir yüzleşme."},
+            {"Once Upon a Time in Anatolia", "2011", "tt1827487", "Bir Zamanlar Anadolu'da.", "Bozkır gecesinde gerçeği arayan uzun bir yolculuk."},
+            {"Memories of Murder", "2003", "tt0353969", "Based on a true story.", "Sıradan bir yüz."},
+            {"The Handmaiden", "2016", "tt4016934", "Never did they expect into getting into a controversial relationship.", "Her hikâyenin iki yüzü vardır."},
+            {"Roma", "2018", "tt6155172", "There are periods in history that scar societies.", "Hatıralar su gibi akar."},
+            {"Poor Things", "2023", "tt14230458", "She's like nothing you've ever seen.", "Dünyayı keşfetmek için özgür bir zihin."}
     };
+
+    private static final Random PAGE_RNG = new Random();
 
     private CinemaMoments() {}
 
-    /** All moments in the current language, shuffled across both primary and extended collections. */
+    /** All built-in moments in the current language, ordered freshest-first without mutating history. */
     public static List<Moment> load(Context ctx) {
         String[] quotes = ctx.getResources().getStringArray(R.array.cinema_quotes);
-        List<Moment> out = new ArrayList<>();
+        Map<String, Moment> dedup = new LinkedHashMap<>();
         for (int i = 0; i < FILMS.length && i < quotes.length; i++) {
-            out.add(new Moment(FILMS[i], quotes[i]));
+            Moment m = new Moment(FILMS[i], quotes[i]);
+            dedup.put(m.canonicalKey(), m);
         }
         for (String[] ext : EXTENDED_FILMS) {
-            out.add(new Moment(ext[0], Integer.parseInt(ext[1]), ext[2], ext[3], ext[4]));
+            Moment m = new Moment(ext[0], Integer.parseInt(ext[1]), ext[2], ext[3], ext[4]);
+            dedup.put(m.canonicalKey(), m);
         }
-        return ShowcaseHistory.orderFreshMoments(ctx, out);
+        return ShowcaseHistory.orderFreshMoments(ctx, new ArrayList<>(dedup.values()));
     }
 
-    /** Asynchronously fetches trending catalog movies to keep the screensaver continuously fresh. */
+    /**
+     * Asynchronously fetches diverse multi-page catalog films & acclaimed series from randomized TMDB
+     * pages (1..12) so the screensaver continually discovers new cinematography across sessions.
+     */
     public static void fetchDynamicMoments(Context ctx, DynamicCallback cb) {
         if (ctx == null || cb == null) return;
         final Context app = ctx.getApplicationContext();
         new Thread(() -> {
             try {
-                List<MovieCatalog.Movie> trending = MovieCatalog.trending(app, 30);
-                List<Moment> dynamicList = new ArrayList<>();
-                for (MovieCatalog.Movie m : trending) {
-                    if (m != null && m.imdbId != null && m.imdbId.startsWith("tt") && m.title != null && !m.title.isEmpty()) {
-                        String tagline = MovieCatalog.taglineFor(app, m.tmdbId);
-                        String quote = (tagline != null && !tagline.isEmpty()) ? tagline : m.title + " (" + m.year + ")";
-                        dynamicList.add(new Moment(m.title, m.year, m.imdbId, tagline != null ? tagline : "", quote));
+                int seed = PAGE_RNG.nextInt(99991) + 1;
+                int pageA = 1 + PAGE_RNG.nextInt(6);
+                int pageB = 4 + PAGE_RNG.nextInt(9);
+                int pageTv = 1 + PAGE_RNG.nextInt(5);
+
+                List<MovieCatalog.Movie> combined = new ArrayList<>();
+                combined.addAll(MovieCatalog.trending(app, "movie", pageA, true, seed, 24));
+                combined.addAll(MovieCatalog.trending(app, "movie", pageB, true, seed + 17, 24));
+                combined.addAll(MovieCatalog.trending(app, "tv", pageTv, true, seed + 31, 16));
+
+                Map<String, Moment> unique = new LinkedHashMap<>();
+                for (MovieCatalog.Movie m : combined) {
+                    if (m == null || m.title == null || m.title.isEmpty()) continue;
+                    String imdb = m.imdbId;
+                    if ((imdb == null || !imdb.startsWith("tt")) && m.tmdbId > 0) {
+                        imdb = MovieCatalog.imdbFor(app, m.tmdbId, m.type != null ? m.type : "movie");
                     }
+                    if (imdb == null || !imdb.startsWith("tt")) continue;
+                    String tagline = m.tmdbId > 0 ? MovieCatalog.taglineFor(app, m.tmdbId) : "";
+                    String quote = (tagline != null && !tagline.isEmpty()) ? tagline : "";
+                    Moment moment = new Moment(m.title, m.year, imdb, tagline != null ? tagline : "", quote);
+                    unique.put(moment.canonicalKey(), moment);
+                    if (unique.size() >= 36) break;
                 }
-                if (!dynamicList.isEmpty()) {
-                    Collections.shuffle(dynamicList);
-                    cb.onMoments(dynamicList);
+                if (!unique.isEmpty()) {
+                    List<Moment> fresh = ShowcaseHistory.orderFreshMoments(app, new ArrayList<>(unique.values()));
+                    cb.onMoments(fresh);
                 }
             } catch (Throwable ignored) {
             }

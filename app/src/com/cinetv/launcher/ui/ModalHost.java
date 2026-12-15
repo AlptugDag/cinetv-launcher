@@ -36,6 +36,7 @@ public class ModalHost extends FrameLayout {
     private Runnable onBlockedDismiss;
     private boolean spatial;
     private View activeCard;
+    private View backgroundStage;
     private final int[] focusLoc = new int[2];
     private final int[] cardLoc = new int[2];
 
@@ -62,6 +63,30 @@ public class ModalHost extends FrameLayout {
 
     public void setOnClosed(Runnable r) {
         onClosed = r;
+    }
+
+    /** Background Home stage that gently recedes in depth (Apple TV spatial sheet layering) while a centered modal is open. */
+    public void setBackgroundStage(View stage) {
+        this.backgroundStage = stage;
+    }
+
+    private void setStageReceded(boolean receded) {
+        if (backgroundStage == null) return;
+        backgroundStage.animate().cancel();
+        int dur = MotionChoreographer.scaledDuration(getContext(), receded ? 240 : 210);
+        if (MotionChoreographer.reduced(getContext()) || PerformanceProfile.lowProfile(getContext())) {
+            backgroundStage.animate().alpha(receded ? 0.76f : 1f).setDuration(dur).start();
+            return;
+        }
+        backgroundStage.setPivotX(backgroundStage.getWidth() * 0.5f);
+        backgroundStage.setPivotY(backgroundStage.getHeight() * 0.45f);
+        backgroundStage.animate()
+                .scaleX(receded ? 0.968f : 1f)
+                .scaleY(receded ? 0.968f : 1f)
+                .alpha(receded ? 0.72f : 1f)
+                .setDuration(dur)
+                .setInterpolator(receded ? MotionChoreographer.EASE_OUT_EXPO : MotionChoreographer.SPRING_SNAPPY)
+                .start();
     }
 
     public void setCancelable(boolean cancelable) {
@@ -149,6 +174,7 @@ public class ModalHost extends FrameLayout {
         onBlockedDismiss = null;
         stack.clear();
         anchor = null;
+        setStageReceded(false);
         setVisibility(GONE);
         removeAllViews();
         if (onClosed != null) onClosed.run();
@@ -176,6 +202,7 @@ public class ModalHost extends FrameLayout {
         onBlockedDismiss = null;
         stack.clear();
         anchor = null;
+        setStageReceded(false);
         if (activeCard != null) {
             MotionChoreographer.exitFadeScale(activeCard, 190, 0.95f, 16f, null);
         }
@@ -237,7 +264,7 @@ public class ModalHost extends FrameLayout {
         if (near != null) card.setPadding(UiKit.px(14), UiKit.px(12), UiKit.px(14), UiKit.px(12));
         else card.setPadding(UiKit.px(38), UiKit.px(22), UiKit.px(38), UiKit.px(22));
         card.setBackground(Glass.panel(card, near != null ? 36 : 44));
-        setBackgroundColor(Color.argb(near != null ? 90 : 150, 0, 0, 0));
+        setBackgroundColor(Color.argb(near != null ? 105 : 176, 4, 6, 10));
         ViewGroup.LayoutParams clp = content.getLayoutParams();
         if (clp == null) {
             clp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -289,6 +316,7 @@ public class ModalHost extends FrameLayout {
                 card.setVisibility(VISIBLE);
             });
         }
+        setStageReceded(near == null);
         if (getVisibility() != VISIBLE) {
             setAlpha(0f);
             setVisibility(VISIBLE);

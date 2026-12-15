@@ -224,19 +224,21 @@ public final class AllApps {
     }
 
     private static void applyTabBg(TextView tv, boolean selected, boolean focused) {
+        com.cinetv.launcher.service.ThemeManager.Theme theme = com.cinetv.launcher.service.ThemeManager.current(tv.getContext());
+        int accent = theme != null ? theme.accent : Color.parseColor("#38BDF8");
         GradientDrawable gd = new GradientDrawable();
         gd.setCornerRadius(UiKit.pxf(20));
         if (focused) {
-            gd.setColor(Color.parseColor("#4C1D95"));
-            gd.setStroke(UiKit.px(2), Color.parseColor("#A78BFA"));
+            gd.setColor(UiKit.withAlpha(accent, 195));
+            gd.setStroke(UiKit.px(2), Color.argb(230, 255, 255, 255));
             tv.setTextColor(Color.WHITE);
         } else if (selected) {
-            gd.setColor(Color.parseColor("#2E1065"));
-            gd.setStroke(UiKit.px(1), Color.parseColor("#7C3AED"));
+            gd.setColor(UiKit.withAlpha(accent, 95));
+            gd.setStroke(UiKit.px(1), UiKit.withAlpha(accent, 210));
             tv.setTextColor(Color.WHITE);
         } else {
-            gd.setColor(Color.argb(35, 255, 255, 255));
-            gd.setStroke(0, 0);
+            gd.setColor(Color.argb(32, 255, 255, 255));
+            gd.setStroke(Math.max(1, UiKit.px(1)), Color.argb(28, 255, 255, 255));
             tv.setTextColor(UiKit.INK_DIM);
         }
         tv.setBackground(gd);

@@ -62,9 +62,13 @@ public class PosterShelf extends FrameLayout {
     });
     private static final float SIDE_ANGLE = 62f;
     private static final float PROFILE_ANGLE = -16f;
-    /** The focused case comes far forward, as if taken off the shelf. */
-    private static final float FOCUS_SCALE = 1.52f;
+    /** The focused case comes far forward, as if taken off the shelf (refined per active HomeLayout). */
+    private static final float FOCUS_SCALE = 1.54f;
     private static final long SWAY_AFTER_MS = 650L, SWAY_MS = 14000L;
+    private float layoutFocusScale = FOCUS_SCALE;
+    private float layoutStep1Factor = 1.20f;
+    private float layoutStepNMaxFactor = 0.50f;
+    private float layoutSpanRatio = 0.48f;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final List<Movie> movies = new ArrayList<>();
@@ -197,7 +201,7 @@ public class PosterShelf extends FrameLayout {
 
     /** The theme's furniture around the row (curtains, a wooden shelf) and tailored cinematic lighting grade. */
     public void setTheme(String themeId, String furniture) {
-        String targetScene = (furniture != null && !furniture.isEmpty()) ? furniture : (themeId != null ? themeId : "cinetv");
+        String targetScene = (furniture != null && !furniture.isEmpty()) ? furniture : (themeId != null ? themeId : "glass");
         if (!targetScene.equals(this.scene)) {
             this.scene = targetScene;
             if (setBack != null) removeView(setBack);
@@ -249,6 +253,17 @@ public class PosterShelf extends FrameLayout {
         setMovies(new ArrayList<>(movies), circular);
     }
 
+    /** Re-bakes visible DVD case exteriors/spines in the newly selected room's physical collector material. */
+    public void rebakeForTheme() {
+        if (!asCases || movies.isEmpty()) return;
+        int keepIndex = index;
+        setMovies(new ArrayList<>(movies), circular);
+        index = Math.min(keepIndex, Math.max(0, movies.size() - 1));
+        targetPos = index;
+        focusPos = index;
+        layoutCases();
+    }
+
     public void setSpatial(boolean on) {
         // Spatial HUD is disabled for the showcase shelf and DVD cases
         spatial = false;
@@ -258,8 +273,23 @@ public class PosterShelf extends FrameLayout {
         layoutCases();
     }
 
+    /**
+     * Applies the active theme's spacious Home layout geometry to the physical DVD shelf with zero
+     * extra bitmaps or allocations: adjusts hero prominence, inter-case breathing gap, and shelf span
+     * while keeping every DVD case physically seated on the curved shelf deck.
+     */
+    public void applyLayout(com.cinetv.launcher.service.ThemeManager.HomeLayout layout) {
+        if (layout == null) return;
+        layoutFocusScale = layout.focusScale;
+        layoutStep1Factor = layout.step1Factor;
+        layoutStepNMaxFactor = layout.stepNMaxFactor;
+        layoutSpanRatio = layout.spanRatio;
+        lastFurnW = -1; // force physical shelf deck curve refresh to match new spacing
+        layoutCases();
+    }
+
     public int shelfHeight() {
-        return Math.round(caseW / DvdCase.ASPECT * FOCUS_SCALE) + glowPad;
+        return Math.round(caseW / DvdCase.ASPECT * 1.60f) + glowPad;
     }
 
     public Movie focusedMovie() {
@@ -639,9 +669,9 @@ public class PosterShelf extends FrameLayout {
 
         boolean focused = hasFocus();
         float anchor = w * 0.5f;
-        float step1 = caseW * (focused ? 1.14f : 0.94f);
+        float step1 = caseW * (focused ? layoutStep1Factor : Math.max(0.96f, layoutStep1Factor - 0.20f));
         int perSide = circular ? Math.max(1, (n - 1) / 2) : VISIBLE_RANGE;
-        float stepN = Math.max(caseW * 0.30f, Math.min(caseW * 0.48f, (w * 0.47f - step1) / Math.max(1, perSide - 1)));
+        float stepN = Math.max(caseW * 0.30f, Math.min(caseW * layoutStepNMaxFactor, (w * layoutSpanRatio - step1) / Math.max(1, perSide - 1)));
         float caseH = caseW / DvdCase.ASPECT;
         int bestIdx = -1;
         float bestDist = Float.MAX_VALUE;
@@ -1035,7 +1065,7 @@ public class PosterShelf extends FrameLayout {
         int w = getWidth(), h = getHeight();
         DvdCaseView v = cases.get(index);
         boolean focused = hasFocus();
-        float focusScale = focused ? FOCUS_SCALE : 0.80f;
+        float focusScale = focused ? layoutFocusScale : 0.80f;
         float centerYaw = focused ? PROFILE_ANGLE : -34f;
         float dim = focused ? 1f : 0.94f;
         float lift = focused ? 1f : 0f;
@@ -1151,9 +1181,9 @@ public class PosterShelf extends FrameLayout {
         boolean light = PerformanceProfile.gpuLimited(getContext());
         float range = Math.min(VISIBLE_RANGE, n / 2f);
         // Slightly widen immediate neighbor spacing during rapid hold-riffle so cases fan out clearly
-        float step1 = caseW * ((focused ? 1.14f : 0.94f) - 0.08f * riffleEnv);
+        float step1 = caseW * ((focused ? layoutStep1Factor : Math.max(0.96f, layoutStep1Factor - 0.20f)) - 0.08f * riffleEnv);
         int perSide = circular ? Math.max(1, (n - 1) / 2) : VISIBLE_RANGE;
-        float stepN = Math.max(caseW * 0.30f, Math.min(caseW * 0.48f, (w * 0.47f - step1) / Math.max(1, perSide - 1)));
+        float stepN = Math.max(caseW * 0.30f, Math.min(caseW * layoutStepNMaxFactor, (w * layoutSpanRatio - step1) / Math.max(1, perSide - 1)));
 
         compute3dSway(swayState);
 
@@ -1195,8 +1225,8 @@ public class PosterShelf extends FrameLayout {
             float x = anchor + Math.signum(d) * offset + hoverOutX;
 
             // During hold-to-scroll (riffleEnv > 0), intermediate cases form a flowing crested wave instead of
-            // popping sharply up and down on each slot, then bloom to full FOCUS_SCALE on release:
-            float activeFocusScale = focused ? (FOCUS_SCALE - 0.14f * riffleEnv) : 1.08f;
+            // popping sharply up and down on each slot, then bloom to full layoutFocusScale on release:
+            float activeFocusScale = focused ? (layoutFocusScale - 0.14f * riffleEnv) : 1.08f;
             float waveWidth = 1f + 0.65f * riffleEnv;
             float waveT = Math.min(1f, ad / waveWidth);
             float smoothWave = waveT * waveT * (3f - 2f * waveT);
@@ -1217,11 +1247,22 @@ public class PosterShelf extends FrameLayout {
             float yaw = signedBlend * sideYaw + centerYaw * (1f - smoothNear) + spatialWrap;
 
             float lift = Math.max(focused ? 1f - blendNear : 0f, (focused ? 0.58f : 0.68f) * hv);
+            // Physical shelf-pull arc: as a box leaves or enters the center slot (0 < ad < 1), it lifts slightly
+            // up and tilts gently back as if fingers are pulling the case clear of the shelf rail
+            float pullArc = focused ? (float) Math.sin(Math.PI * smoothNear) * (1f - Math.min(1f, far)) : 0f;
+            float pullArcY = -UiKit.pxf(7.5f) * pullArc;
+            float pullArcTilt = -2.4f * pullArc;
+            // Subtle physical shelf-parting reaction: immediate left/right neighbors lean gently away from the pulled-out hero
+            float neighborPart = (focused && ad > 0.28f && ad < 1.85f)
+                    ? (1f - Math.min(1f, Math.abs(ad - 1f) / 0.85f)) : 0f;
+            float neighborPartYaw = Math.signum(d) * 2.6f * neighborPart * (1f - hv);
+            float neighborPartX = Math.signum(d) * UiKit.pxf(4.5f) * neighborPart * (1f - hv);
+
             // Physical 3D domino tilt & roll as the shelf glides
             float dominoFactor = Math.max(0f, 1f - far * 0.28f);
             float dominoTilt = Math.min(4.2f, Math.abs(lean) * 0.28f) * dominoFactor;
             float dominoRoll = lean * 0.15f * dominoFactor;
-            float tilt = (spatial ? (7.0f - 1.2f * lift) : 0f) + dominoTilt;
+            float tilt = (spatial ? (7.0f - 1.2f * lift) : 0f) + dominoTilt + pullArcTilt;
             float roll = dominoRoll;
 
             float turn = 0f, glint = 0.65f * hv + Math.min(0.35f, Math.abs(lean) * 0.025f) * (1f - near * 0.5f);
@@ -1246,9 +1287,9 @@ public class PosterShelf extends FrameLayout {
                 continue;
             }
             v.setVisibility(VISIBLE);
-            v.setTranslationX(x + swayShiftX - vw / 2f);
+            v.setTranslationX(x + neighborPartX + swayShiftX - vw / 2f);
             float hoverSlideY = -UiKit.pxf(14f) * hv;
-            v.setTranslationY((h - vh) / 2f + (UiKit.pxf(5f) - bow) - UiKit.pxf(16f) * lift + hoverSlideY + swayLiftY);
+            v.setTranslationY((h - vh) / 2f + (UiKit.pxf(5f) - bow) - UiKit.pxf(16f) * lift + pullArcY + hoverSlideY + swayLiftY);
             v.setTranslationZ(110f - ad * 10f + 45f * lift + 25f * hv);
             v.setDepthBlur(blur);
             v.setGlint(glint);
@@ -1256,9 +1297,14 @@ public class PosterShelf extends FrameLayout {
             v.setSleeve(!light || ad < 1.5f || hv > 0.05f);
             float driftVal = (i == index ? focusPos + swayDrift : focusPos) + hv * 0.45f;
             float extraYaw = lean * (0.5f + 0.5f * near);
-            float totalYaw = yaw + turn;
+            float totalYaw = yaw + neighborPartYaw + turn;
             // Flip spine side at exact optical zero-crossing (totalYaw + extraYaw > 0f) so side texture never pops
             v.setPose(totalYaw, tilt, scale, lift, extraYaw, dim, (totalYaw + extraYaw) > 0f, driftVal);
+        }
+        if (setBack instanceof ShelfSet.Layer) {
+            DvdCaseView fc = focusedCase();
+            int bounceAccent = (fc != null && fc.dvdCase() != null) ? fc.dvdCase().accent : 0;
+            ((ShelfSet.Layer) setBack).setFocusBounce(bounceAccent, focused ? 1f : 0.35f);
         }
         updateShelfFurniture(w, h);
     }
@@ -1331,7 +1377,7 @@ public class PosterShelf extends FrameLayout {
 
         float anchor = w * 0.5f;
         boolean focused = hasFocus();
-        float step1 = caseW * (focused ? 1.14f : 0.98f);
+        float step1 = caseW * (focused ? layoutStep1Factor : Math.max(0.98f, layoutStep1Factor - 0.18f));
         int perSide = circular ? Math.max(1, (n - 1) / 2) : VISIBLE_RANGE;
         if (w == lastFurnW && h == lastFurnH && perSide == lastFurnPerSide
                 && focused == lastFurnFocused && spatial == lastFurnSpatial
@@ -1345,7 +1391,7 @@ public class PosterShelf extends FrameLayout {
         lastFurnSpatial = spatial;
         lastFurnAsCases = asCases;
         lastFurnView = setBack;
-        float stepN = Math.max(caseW * 0.30f, Math.min(caseW * 0.48f, (w * 0.47f - step1) / Math.max(1, perSide - 1)));
+        float stepN = Math.max(caseW * 0.30f, Math.min(caseW * layoutStepNMaxFactor, (w * layoutSpanRatio - step1) / Math.max(1, perSide - 1)));
 
         int maxSlots = Math.min(7, perSide + 1);
         int count = 0;

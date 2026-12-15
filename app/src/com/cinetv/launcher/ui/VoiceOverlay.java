@@ -143,6 +143,10 @@ public class VoiceOverlay extends FrameLayout {
         cleanup();
 
         boolean tr = "tr".equals(Locale.getDefault().getLanguage());
+        com.cinetv.launcher.service.ThemeManager.Theme activeTheme = com.cinetv.launcher.service.ThemeManager.current(getContext());
+        if (activeTheme != null) {
+            resultText.setTextColor(activeTheme.accent);
+        }
         statusTitle.setText(tr ? "Dinleniyor..." : "Listening...");
         statusTitle.setTextColor(UiKit.INK);
         statusSub.setText(tr ? "Bir film, yönetmen, soru veya TV komutu söyleyin" : "Say a film, director, question or TV command");

@@ -161,39 +161,34 @@ public class GlassKeyboard extends FrameLayout {
     private void applyThemeBackdrop(LinearLayout p) {
         Context ctx = p.getContext();
         ThemeManager.Theme current = ThemeManager.current(ctx);
-        String tid = current != null ? current.id : "cinetv";
+        String tid = current != null ? current.id : ThemeManager.DEFAULT_THEME;
         int accent = current != null ? current.accent : ACCENT;
         GradientDrawable gd = new GradientDrawable();
         gd.setCornerRadius(UiKit.pxf(28));
         switch (tid) {
-            case "closet": // Warm wooden parlor styling
-                gd.setColor(Color.argb(238, 28, 18, 12));
-                gd.setStroke(UiKit.px(1.5f), Color.argb(135, 217, 119, 6));
+            case "closet": // Archival walnut & satin brass
+                gd.setColor(Color.argb(238, 28, 19, 13));
+                gd.setStroke(UiKit.px(1.5f), Color.argb(145, 200, 155, 110));
                 break;
-            case "cinema": // Theater velvet crimson
-            case "redcarpet":
-                gd.setColor(Color.argb(240, 26, 8, 12));
-                gd.setStroke(UiKit.px(1.5f), Color.argb(150, 220, 38, 38));
+            case "cinema": // Espresso mahogany & velvet gold
+                gd.setColor(Color.argb(240, 24, 10, 13));
+                gd.setStroke(UiKit.px(1.5f), Color.argb(150, 242, 186, 73));
                 break;
-            case "retrotv": // Vintage CRT phosphor green
-                gd.setColor(Color.argb(242, 6, 26, 14));
-                gd.setStroke(UiKit.px(1.5f), Color.argb(150, 34, 197, 94));
+            case "redcarpet": // Imperial crimson gala lacquer & champagne gold
+                gd.setColor(Color.argb(242, 32, 8, 14));
+                gd.setStroke(UiKit.px(1.5f), Color.argb(165, 255, 224, 130));
                 break;
-            case "neon": // Synthwave cyber night
-                gd.setColor(Color.argb(236, 16, 10, 34));
-                gd.setStroke(UiKit.px(1.5f), Color.argb(155, 244, 114, 182));
+            case "neon": // Rain-slicked obsidian cyber night
+                gd.setColor(Color.argb(236, 15, 10, 30));
+                gd.setStroke(UiKit.px(1.5f), Color.argb(160, 244, 114, 182));
                 break;
-            case "metal": // Brushed titanium
-                gd.setColor(Color.argb(238, 18, 22, 28));
-                gd.setStroke(UiKit.px(1.5f), Color.argb(130, 148, 163, 184));
+            case "metal": // CNC brushed titanium
+                gd.setColor(Color.argb(240, 19, 23, 30));
+                gd.setStroke(UiKit.px(1.5f), Color.argb(145, 214, 184, 140));
                 break;
-            case "oled": // Pure OLED pitch black with subtle accent rim
-                gd.setColor(Color.argb(248, 4, 4, 6));
-                gd.setStroke(UiKit.px(1.2f), UiKit.withAlpha(accent, 110));
-                break;
-            default: // Frosted crystal liquid glass
-                gd.setColor(Color.argb(228, 12, 18, 32));
-                gd.setStroke(UiKit.px(1.2f), UiKit.withAlpha(accent, 115));
+            default: // Liquid Glass optical sapphire crystal
+                gd.setColor(Color.argb(228, 12, 19, 34));
+                gd.setStroke(UiKit.px(1.2f), UiKit.withAlpha(accent, 130));
                 break;
         }
         p.setBackground(gd);
@@ -597,7 +592,10 @@ public class GlassKeyboard extends FrameLayout {
             g.setStyle(has ? Glass.Style.FOCUSED : Glass.Style.CONTROL);
             t.setTextColor(has ? UiKit.INK_DARK : UiKit.INK);
             UiKit.lift(v, has, 1.14f, PerformanceProfile.animationMs(ctx, 110));
-            if (has && listener != null) listener.onFocusLight(v, ACCENT);
+            if (has && listener != null) {
+                ThemeManager.Theme cur = ThemeManager.current(ctx);
+                listener.onFocusLight(v, cur != null ? cur.accent : ACCENT);
+            }
         });
         t.setOnClickListener(v -> {
             if ("submit".equals(v.getTag())) {
@@ -633,7 +631,10 @@ public class GlassKeyboard extends FrameLayout {
             g.setStyle(has ? Glass.Style.FOCUSED : Glass.Style.CONTROL);
             d.setTint(has ? UiKit.INK_DARK : UiKit.INK);
             UiKit.lift(v, has, 1.14f, PerformanceProfile.animationMs(ctx, 110));
-            if (has && listener != null) listener.onFocusLight(v, ACCENT);
+            if (has && listener != null) {
+                ThemeManager.Theme cur = ThemeManager.current(ctx);
+                listener.onFocusLight(v, cur != null ? cur.accent : ACCENT);
+            }
         });
         f.setOnClickListener(v -> {
             if (listener != null) listener.onVoice();

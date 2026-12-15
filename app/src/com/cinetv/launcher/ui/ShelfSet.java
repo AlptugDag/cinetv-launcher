@@ -125,6 +125,11 @@ final class ShelfSet {
         private Shader neonWideShader, neonMidShader, neonCoreShader;
         private Shader dropShadowGradShader;
         private Shader underSpotShader, centerSpotShader;
+        private int focusBounceColor = 0;
+        private float focusBounceStrength = 0f;
+        private Shader focusBounceShader;
+        private int cachedBounceColor = 0;
+        private float cachedBounceCenter = -1f, cachedBounceW = -1f;
 
         Layer(Context ctx, String scene, int caseW, float caseH) {
             super(ctx);
@@ -145,6 +150,16 @@ final class ShelfSet {
                 shadersDirty = true;
                 invalidate();
             }
+        }
+
+        /** Casts a soft reflected color bounce pool from the focused DVD cover onto the physical shelf deck. */
+        public void setFocusBounce(int accentColor, float strength) {
+            int clean = accentColor & 0x00FFFFFF;
+            float clamped = Math.max(0f, Math.min(1f, strength));
+            if (clean == focusBounceColor && Math.abs(clamped - focusBounceStrength) < 0.02f) return;
+            focusBounceColor = clean;
+            focusBounceStrength = clamped;
+            invalidate();
         }
 
         @Override
@@ -521,14 +536,10 @@ final class ShelfSet {
                 closetShelf(c);
             } else if ("metal".equals(scene)) {
                 metalShelf(c);
-            } else if ("glass".equals(scene)) {
-                glassShelf(c);
             } else if ("neon".equals(scene)) {
                 neonShelf(c);
-            } else if ("oled".equals(scene)) {
-                oledShelf(c);
             } else {
-                cinetvShelf(c);
+                glassShelf(c);
             }
         }
 
@@ -633,15 +644,15 @@ final class ShelfSet {
             // 7. Neon diffuser tube & radiant under-glow (Neon Night theme)
             if (isNeon && neonWideShader != null) {
                 p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(UiKit.pxf(12.0f));
+                p.setStrokeWidth(UiKit.pxf(11.0f));
                 p.setShader(neonWideShader);
                 c.drawPath(neonTubePath, p);
 
-                p.setStrokeWidth(UiKit.pxf(5.5f));
+                p.setStrokeWidth(UiKit.pxf(4.8f));
                 p.setShader(neonMidShader);
                 c.drawPath(neonTubePath, p);
 
-                p.setStrokeWidth(UiKit.pxf(1.8f));
+                p.setStrokeWidth(UiKit.pxf(1.6f));
                 p.setShader(neonCoreShader);
                 c.drawPath(neonTubePath, p);
             }
@@ -664,7 +675,7 @@ final class ShelfSet {
                 c.restore();
             }
 
-            // 9. Center stage ambient pool
+            // 9. Center stage ambient pool + live bounced reflection color from focused DVD cover
             if (centerSpotShader != null) {
                 float cx = w * 0.5f;
                 float flCenter = cachedCenterFloor;
@@ -674,6 +685,27 @@ final class ShelfSet {
                 c.save();
                 c.clipPath(deckPath);
                 c.drawRect(cx - spotR, flCenter - deckDepth * 1.5f, cx + spotR, flCenter + UiKit.pxf(10), p);
+                if (focusBounceColor != 0 && focusBounceStrength > 0.02f) {
+                    float reflGain = "glass".equals(scene) || "neon".equals(scene) ? 1.0f
+                            : ("metal".equals(scene) || "redcarpet".equals(scene) ? 0.85f : 0.62f);
+                    if (focusBounceShader == null || focusBounceColor != cachedBounceColor
+                            || Math.abs(flCenter - cachedBounceCenter) > 1f || Math.abs(w - cachedBounceW) > 1f) {
+                        cachedBounceColor = focusBounceColor;
+                        cachedBounceCenter = flCenter;
+                        cachedBounceW = w;
+                        int rC = Color.red(focusBounceColor), gC = Color.green(focusBounceColor), bC = Color.blue(focusBounceColor);
+                        float bR = Math.max(UiKit.pxf(190), caseW * 1.25f);
+                        focusBounceShader = new android.graphics.RadialGradient(
+                                cx, flCenter - deckDepth * 0.25f, bR,
+                                new int[]{Color.argb(Math.round(74 * reflGain), rC, gC, bC),
+                                        Color.argb(Math.round(30 * reflGain), rC, gC, bC), Color.TRANSPARENT},
+                                new float[]{0f, 0.48f, 1f}, Shader.TileMode.CLAMP);
+                    }
+                    p.setShader(focusBounceShader);
+                    p.setAlpha(Math.round(255f * focusBounceStrength));
+                    c.drawRect(cx - spotR, flCenter - deckDepth * 1.5f, cx + spotR, flCenter + UiKit.pxf(10), p);
+                    p.setAlpha(255);
+                }
                 c.restore();
             }
             p.setShader(null);
@@ -684,135 +716,105 @@ final class ShelfSet {
         }
 
         private void cinemaShelf(Canvas c) {
+            // Grand proscenium dark mahogany & velvet stage ledge with antique-brass bullnose
             renderCurvedShelf(c, shelfDeckDepth() * 1.14f, UiKit.pxf(26),
-                    new int[]{Color.rgb(20, 8, 6), Color.rgb(44, 18, 12), Color.rgb(66, 28, 18)},
+                    new int[]{Color.rgb(20, 7, 6), Color.rgb(44, 15, 11), Color.rgb(66, 24, 16)},
                     new float[]{0f, 0.62f, 1f},
                     Color.rgb(242, 186, 73), UiKit.pxf(3.0f),
-                    Color.rgb(255, 248, 206),
-                    new int[]{Color.rgb(48, 20, 14), Color.rgb(28, 11, 8), Color.rgb(14, 6, 4)},
+                    Color.rgb(255, 246, 202),
+                    new int[]{Color.rgb(46, 17, 12), Color.rgb(26, 9, 7), Color.rgb(12, 4, 3)},
                     new float[]{0f, 0.5f, 1f},
                     Color.rgb(196, 146, 44),
                     Color.argb(235, 10, 4, 3),
-                    Color.argb(72, 255, 208, 104),
-                    Color.argb(150, 10, 4, 3),
-                    Color.argb(36, 255, 210, 155),
+                    Color.argb(68, 255, 206, 102),
+                    Color.argb(155, 10, 3, 3),
+                    Color.argb(34, 255, 210, 155),
                     false, false);
         }
 
         private void redCarpetShelf(Canvas c) {
+            // Royal crimson premiere lacquer & plush velvet shelf with gilded champagne-gold lip
             renderCurvedShelf(c, shelfDeckDepth() * 1.12f, UiKit.pxf(24),
-                    new int[]{Color.rgb(76, 6, 16), Color.rgb(132, 10, 26), Color.rgb(168, 14, 32)},
+                    new int[]{Color.rgb(66, 5, 14), Color.rgb(116, 9, 23), Color.rgb(154, 13, 29)},
                     new float[]{0f, 0.65f, 1f},
                     Color.rgb(255, 224, 130), UiKit.pxf(2.8f),
-                    Color.rgb(255, 252, 220),
-                    new int[]{Color.rgb(42, 5, 12), Color.rgb(24, 3, 8), Color.rgb(12, 2, 5)},
+                    Color.rgb(255, 252, 224),
+                    new int[]{Color.rgb(40, 4, 11), Color.rgb(22, 2, 7), Color.rgb(11, 1, 4)},
                     new float[]{0f, 0.5f, 1f},
-                    Color.rgb(212, 170, 62),
-                    Color.argb(225, 18, 2, 5),
-                    Color.argb(66, 255, 228, 130),
-                    Color.argb(140, 30, 2, 7),
-                    Color.argb(28, 255, 195, 200),
+                    Color.rgb(218, 176, 68),
+                    Color.argb(225, 16, 2, 5),
+                    Color.argb(64, 255, 226, 130),
+                    Color.argb(148, 28, 2, 6),
+                    Color.argb(26, 255, 198, 202),
                     false, false);
         }
 
         private void closetShelf(Canvas c) {
-            // Archival gallery oak-edged warm tungsten shelf
-            renderCurvedShelf(c, shelfDeckDepth() * 1.00f, UiKit.pxf(22),
-                    new int[]{Color.rgb(36, 32, 27), Color.rgb(62, 54, 45), Color.rgb(86, 75, 62)},
+            // Criterion archival hand-rubbed smoked walnut & warm natural white-oak bullnose deck
+            renderCurvedShelf(c, shelfDeckDepth() * 1.04f, UiKit.pxf(23),
+                    new int[]{Color.rgb(28, 22, 17), Color.rgb(52, 40, 30), Color.rgb(78, 60, 44)},
                     new float[]{0f, 0.60f, 1f},
-                    Color.rgb(228, 206, 178), UiKit.pxf(2.4f),
-                    Color.rgb(255, 248, 236),
-                    new int[]{Color.rgb(74, 62, 50), Color.rgb(52, 44, 36), Color.rgb(34, 29, 24)},
+                    Color.rgb(218, 186, 148), UiKit.pxf(2.4f),
+                    Color.rgb(252, 240, 220),
+                    new int[]{Color.rgb(64, 48, 34), Color.rgb(42, 32, 23), Color.rgb(22, 17, 12)},
                     new float[]{0f, 0.5f, 1f},
-                    Color.rgb(184, 146, 102),
-                    Color.argb(210, 18, 15, 12),
-                    Color.argb(52, 255, 236, 205),
-                    Color.argb(135, 14, 12, 10),
-                    Color.argb(34, 235, 214, 186),
+                    Color.rgb(174, 136, 94),
+                    Color.argb(220, 12, 9, 7),
+                    Color.argb(52, 255, 226, 180),
+                    Color.argb(150, 10, 8, 6),
+                    Color.argb(40, 235, 206, 172),
                     false, false);
         }
 
         private void metalShelf(Canvas c) {
-            // Leica / B&O anodized gunmetal titanium with warm champagne-platinum lip
+            // Leica / B&O anodized gunmetal titanium with warm champagne-platinum CNC chamfer
             renderCurvedShelf(c, shelfDeckDepth(), UiKit.pxf(22),
-                    new int[]{Color.rgb(28, 31, 38), Color.rgb(46, 51, 61), Color.rgb(68, 74, 86)},
+                    new int[]{Color.rgb(26, 29, 36), Color.rgb(44, 49, 58), Color.rgb(66, 72, 84)},
                     new float[]{0f, 0.65f, 1f},
-                    Color.rgb(226, 214, 192), UiKit.pxf(2.3f),
+                    Color.rgb(228, 214, 190), UiKit.pxf(2.3f),
                     Color.rgb(255, 252, 246),
-                    new int[]{Color.rgb(34, 38, 46), Color.rgb(22, 25, 31), Color.rgb(13, 15, 19)},
+                    new int[]{Color.rgb(34, 38, 46), Color.rgb(21, 24, 30), Color.rgb(12, 14, 18)},
                     new float[]{0f, 0.5f, 1f},
-                    Color.rgb(168, 150, 122),
-                    Color.argb(220, 8, 10, 14),
+                    Color.rgb(176, 154, 124),
+                    Color.argb(225, 8, 10, 14),
                     Color.argb(48, 236, 224, 204),
-                    Color.argb(128, 10, 12, 16),
-                    Color.argb(32, 226, 232, 240),
+                    Color.argb(136, 9, 11, 15),
+                    Color.argb(34, 226, 232, 240),
                     false, false);
         }
 
         private void glassShelf(Canvas c) {
+            // Optical sapphire-crystal floating architectural glass shelf with aurora caustics
             renderCurvedShelf(c, shelfDeckDepth() * 1.06f, UiKit.pxf(24),
-                    new int[]{Color.rgb(6, 13, 26), Color.rgb(16, 30, 54), Color.rgb(26, 48, 82)},
+                    new int[]{Color.rgb(5, 13, 28), Color.rgb(14, 29, 54), Color.rgb(25, 48, 84)},
                     new float[]{0f, 0.60f, 1f},
                     Color.rgb(125, 211, 252), UiKit.pxf(2.6f),
-                    Color.rgb(245, 251, 255),
-                    new int[]{Color.rgb(16, 30, 54), Color.rgb(10, 18, 34), Color.rgb(5, 10, 20)},
+                    Color.rgb(245, 252, 255),
+                    new int[]{Color.rgb(15, 29, 54), Color.rgb(9, 18, 34), Color.rgb(4, 9, 19)},
                     new float[]{0f, 0.5f, 1f},
-                    Color.rgb(167, 139, 250),
+                    Color.rgb(165, 180, 252),
                     Color.argb(205, 56, 189, 248),
-                    Color.argb(74, 125, 211, 252),
-                    Color.argb(118, 4, 10, 22),
+                    Color.argb(72, 125, 211, 252),
+                    Color.argb(122, 4, 10, 22),
                     0,
                     true, false);
         }
 
         private void neonShelf(Canvas c) {
-            // Tokyo-Noir wet-slate architectural deck with crimson-rose & rain-cyan tube bounce
+            // Tokyo-Noir wet-obsidian architectural deck with crimson-rose & rain-cyan tube bounce
             renderCurvedShelf(c, shelfDeckDepth(), UiKit.pxf(22),
-                    new int[]{Color.rgb(10, 11, 22), Color.rgb(20, 18, 36), Color.rgb(32, 24, 52)},
+                    new int[]{Color.rgb(9, 10, 22), Color.rgb(18, 16, 36), Color.rgb(30, 22, 50)},
                     new float[]{0f, 0.65f, 1f},
                     Color.rgb(244, 63, 94), UiKit.pxf(2.5f),
                     Color.rgb(255, 228, 236),
-                    new int[]{Color.rgb(18, 16, 30), Color.rgb(10, 10, 20), Color.rgb(5, 6, 12)},
+                    new int[]{Color.rgb(16, 14, 28), Color.rgb(9, 9, 19), Color.rgb(4, 5, 11)},
                     new float[]{0f, 0.5f, 1f},
                     Color.rgb(34, 211, 238),
                     Color.argb(225, 5, 4, 12),
-                    Color.argb(58, 244, 63, 94),
-                    Color.argb(135, 6, 4, 14),
+                    Color.argb(56, 244, 63, 94),
+                    Color.argb(140, 5, 4, 14),
                     0,
                     false, true);
-        }
-
-        private void oledShelf(Canvas c) {
-            renderCurvedShelf(c, shelfDeckDepth(), UiKit.pxf(20),
-                    new int[]{Color.rgb(6, 6, 8), Color.rgb(12, 13, 16), Color.rgb(18, 20, 24)},
-                    new float[]{0f, 0.60f, 1f},
-                    Color.rgb(100, 116, 139), UiKit.pxf(1.6f),
-                    Color.rgb(148, 163, 184),
-                    new int[]{Color.rgb(12, 13, 16), Color.rgb(8, 9, 11), Color.rgb(4, 4, 5)},
-                    new float[]{0f, 0.5f, 1f},
-                    0,
-                    Color.argb(240, 2, 2, 2),
-                    0,
-                    Color.argb(160, 0, 0, 0),
-                    0,
-                    false, false);
-        }
-
-        private void cinetvShelf(Canvas c) {
-            // Obsidian cinema studio shelf with sapphire-silver rim & warm ruby under-accent
-            renderCurvedShelf(c, shelfDeckDepth(), UiKit.pxf(22),
-                    new int[]{Color.rgb(14, 16, 24), Color.rgb(26, 30, 42), Color.rgb(40, 46, 62)},
-                    new float[]{0f, 0.65f, 1f},
-                    Color.rgb(218, 230, 244), UiKit.pxf(2.5f),
-                    Color.rgb(255, 255, 255),
-                    new int[]{Color.rgb(22, 25, 34), Color.rgb(14, 16, 22), Color.rgb(8, 9, 13)},
-                    new float[]{0f, 0.5f, 1f},
-                    Color.rgb(225, 29, 72),
-                    Color.argb(225, 6, 8, 12),
-                    Color.argb(50, 56, 189, 248),
-                    Color.argb(132, 5, 7, 11),
-                    Color.argb(22, 218, 230, 244),
-                    false, false);
         }
     }
 }

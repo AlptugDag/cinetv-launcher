@@ -206,14 +206,6 @@ Mikrofon tuşuna basarak sesli de sorabilirsiniz: *“Bu oyuncu kim?”*, *“Bu
 
 ---
 
-## Shazam: Salonda Çalan Müziği Yakalayın
-
-Kumandanın **MAVİ** tuşuna bastığınızda (veya telefon kumandasından dinlettiğinizde), TV ekranının kenarlarında elektrik mavisi akustik dalgalar yayılır ve çalan şarkı albüm kapağıyla birlikte alt kısımdaki **Liquid Glass** bilgi kapsülünde belirir. Gamze parçayı seslendirirken, telefon kumandanızdaki Medya sekmesinde **Spotify** ve **YouTube Music** bağlantıları tek tıkla dinlemeye hazır olur.
-
-<br>
-
----
-
 ## CineParty: TV Sahne, Her Telefon Bir Oyuncu
 
 <img src="docs/media/v20-party.jpg" alt="CineQuiz, CineRoulette, CineSessiz" width="100%">
@@ -238,7 +230,7 @@ QR kodu okutun; uygulama indirmeden, hesap açmadan telefonunuz CineTV'nin parç
 - **Çoklu-TV Değiştirici & Anında Bağlantı Durumu:** Telefonunuz bir televizyona bağlıyken dahi üst bardaki TV değiştiriciyle aynı ağdaki başka bir CineTV'ye tek dokunuşla geçebilirsiniz. Gerçek zamanlı kalp atışı doğrulaması sayesinde bağlı cihazlarda takılı kalan *"Bağlanıyor"* sorunu tamamen giderildi.
 - **Etkileşimli Three.js 3D DVD Kutusu & Kusursuz Gezinme:** Film detay sayfasında filmin kapağını parmağınızla çevirebileceğiniz fotogerçekçi 3D 4K UHD koleksiyon kutusu yer alır; detay kartlarından geri adım atma akışı geçmiş yığınıyla (history stack) güvenceye alındı.
 - **Hava Faresi (AirMouse) & Doğrudan Tıklama:** Telefonunuzu havada hareket ettirerek TV imlecini yönetin. Sistem düzeyindeki erişilebilirlik köprüsü (`canPerformGestures`) sayesinde televizyonun **her yerinde** (Nuvio, YouTube, sistem menüleri, 3D DVD vitrini ve açılan disk menüleri) doğrudan dokunmatik tıklama hassasiyeti sunar.
-- **Medya ve Sanatçı Filmografisi:** Film kartlarında yönetmen ve oyuncu kadrosu fotoğraflarıyla listelenir, kişiye dokunulduğunda tüm filmografisi mobil ekranda açılır. Çalan şarkılar geçmişiyle saklanır.
+- **Medya ve Sanatçı Filmografisi:** Film kartlarında yönetmen ve oyuncu kadrosu fotoğraflarıyla listelenir, kişiye dokunulduğunda tüm filmografisi mobil ekranda açılır.
 - **Tek Tıkla Ekran Görüntüsü:** Kumandanın mavi tuşuna basılı tutarak aldığınız ekran görüntüleri saniyeler içinde telefonunuza aktarılır ve galeriye kaydedilebilir.
 
 <p align="center"><img src="docs/media/phone-strip.jpg" alt="Telefon kumandası" width="88%"></p>

@@ -978,14 +978,43 @@ public final class TvWebRemoteServer {
                 m.type = "series".equals(q.get("type")) ? "series" : ("tv".equals(q.get("type")) ? "tv" : "movie");
                 m.title = clip(q.get("title"), 200);
                 m.posterUrl = safeUrl(q.get("poster"));
-                if (!m.imdbId.startsWith("tt") && !m.imdbId.startsWith("tv:")) m.imdbId = MovieCatalog.imdbFor(app, m.tmdbId, m.type);
-                if (!m.imdbId.startsWith("tt") && !m.imdbId.startsWith("tv:")) return new JSONObject().put("ok", false).put("error", "no_imdb");
+                final boolean direct = "1".equals(q.get("direct")) || "true".equalsIgnoreCase(q.get("direct"));
+                if (!m.imdbId.startsWith("tt") && !m.imdbId.startsWith("tv:") && m.tmdbId > 0) {
+                    m.imdbId = MovieCatalog.imdbFor(app, m.tmdbId, m.type);
+                }
+                if ((m.imdbId == null || (!m.imdbId.startsWith("tt") && !m.imdbId.startsWith("tv:"))) && !m.title.isEmpty()) {
+                    try {
+                        List<MovieCatalog.Movie> found = MovieCatalog.search(app, m.title, 4);
+                        for (MovieCatalog.Movie cand : found) {
+                            if (cand == null) continue;
+                            String cid = cand.imdbId;
+                            if ((cid == null || !cid.startsWith("tt")) && cand.tmdbId > 0) {
+                                cid = MovieCatalog.imdbFor(app, cand.tmdbId, cand.type != null ? cand.type : m.type);
+                            }
+                            if (cid != null && (cid.startsWith("tt") || cid.startsWith("tv:"))) {
+                                m.imdbId = cid;
+                                if (m.tmdbId <= 0) m.tmdbId = cand.tmdbId;
+                                if (m.posterUrl.isEmpty() && cand.posterUrl != null) m.posterUrl = cand.posterUrl;
+                                break;
+                            }
+                        }
+                    } catch (Throwable ignored) {}
+                }
+                if (m.imdbId == null || (!m.imdbId.startsWith("tt") && !m.imdbId.startsWith("tv:"))) {
+                    if (!m.title.isEmpty()) {
+                        CastResolver.updateStatus("playing", m.title + " aranıyor", 1);
+                        post(() -> AppLauncher.openNuvioSearch(app, m.title));
+                        return ok.put("fallback", "nuvio_search");
+                    }
+                    return new JSONObject().put("ok", false).put("error", "no_imdb");
+                }
+                CastResolver.updateStatus(direct ? "playing" : "opening_dvd", m.title.isEmpty() ? m.imdbId : m.title, 1);
                 post(() -> {
                     Controller c = controller;
-                    if (c != null) c.openTitle(m);
+                    if (!direct && c != null) c.openTitle(m);
                     else AppLauncher.openInNuvio(app, m.title, m.imdbId, m.tmdbId, m.type, m.posterUrl);
                 });
-                return ok;
+                return ok.put("imdb", m.imdbId).put("direct", direct);
             }
             case "/api/tv/voice_overlay": {
                 post(() -> {
@@ -1019,8 +1048,85 @@ public final class TvWebRemoteServer {
                 });
                 return ok;
             }
+            case "/api/cast/status": {
+                return CastResolver.statusJson();
+            }
+            case "/api/cast/smart": {
+                String raw = clip(q.get("url"), 2000);
+                if (raw.isEmpty()) raw = clip(q.get("q"), 2000);
+                if (raw.isEmpty()) return new JSONObject().put("ok", false).put("error", "empty");
+                CastResolver.CastIntent ci = CastResolver.classifyCastInput(raw);
+                if (ci.kind == CastResolver.InputKind.IMDB_TITLE || ci.kind == CastResolver.InputKind.TMDB_TITLE) {
+                    final MovieCatalog.Movie m = new MovieCatalog.Movie();
+                    m.imdbId = ci.imdbId;
+                    m.tmdbId = ci.tmdbId;
+                    m.type = ci.mediaType;
+                    if (m.imdbId.isEmpty() && m.tmdbId > 0) {
+                        m.imdbId = MovieCatalog.imdbFor(app, m.tmdbId, m.type);
+                    }
+                    if (m.tmdbId <= 0 && m.imdbId.startsWith("tt")) {
+                        m.tmdbId = MovieCatalog.tmdbIdFromImdb(app, m.imdbId);
+                    }
+                    try {
+                        MovieCatalog.Movie det = MovieCatalog.details(app, m);
+                        if (det != null) {
+                            if (det.title != null && !det.title.isEmpty()) m.title = det.title;
+                            if (det.posterUrl != null && !det.posterUrl.isEmpty()) m.posterUrl = det.posterUrl;
+                            if (det.year > 0) m.year = det.year;
+                        }
+                    } catch (Throwable ignored) {}
+                    if (m.imdbId != null && (m.imdbId.startsWith("tt") || m.imdbId.startsWith("tv:"))) {
+                        CastResolver.updateStatus("opening_dvd", m.title != null && !m.title.isEmpty() ? m.title : m.imdbId, 1);
+                        post(() -> {
+                            Controller c = controller;
+                            if (c != null) c.openTitle(m);
+                            else AppLauncher.openInNuvio(app, m.title, m.imdbId, m.tmdbId, m.type, m.posterUrl);
+                        });
+                        return ok.put("mode", "title").put("title", m.title == null ? "" : m.title).put("imdb", m.imdbId);
+                    }
+                }
+                if (ci.kind == CastResolver.InputKind.YOUTUBE || ci.kind == CastResolver.InputKind.DIRECT_STREAM) {
+                    final String u = ci.url;
+                    if (!isPublicHttpUrl(u)) return new JSONObject().put("ok", false).put("error", "url");
+                    final String title = clip(q.get("title"), 200);
+                    post(() -> CastResolver.play(app, u, null, null, null, title.isEmpty() ? null : title));
+                    return ok.put("mode", "play").put("url", u);
+                }
+                if (ci.kind == CastResolver.InputKind.SEARCH_QUERY && !ci.query.isEmpty()) {
+                    try {
+                        List<MovieCatalog.Movie> res = MovieCatalog.search(app, ci.query, 4);
+                        if (!res.isEmpty()) {
+                            final MovieCatalog.Movie top = res.get(0);
+                            if ((top.imdbId == null || !top.imdbId.startsWith("tt")) && top.tmdbId > 0) {
+                                top.imdbId = MovieCatalog.imdbFor(app, top.tmdbId, top.type != null ? top.type : "movie");
+                            }
+                            if (top.imdbId != null && top.imdbId.startsWith("tt")) {
+                                CastResolver.updateStatus("opening_dvd", top.title, 1);
+                                post(() -> {
+                                    Controller c = controller;
+                                    if (c != null) c.openTitle(top);
+                                    else AppLauncher.openInNuvio(app, top.title, top.imdbId, top.tmdbId, top.type, top.posterUrl);
+                                });
+                                return ok.put("mode", "title").put("title", top.title).put("imdb", top.imdbId);
+                            }
+                        }
+                    } catch (Throwable ignored) {}
+                    final String queryText = ci.query;
+                    post(() -> {
+                        Controller c = controller;
+                        if (c != null) c.searchOnTv(queryText);
+                        else AppLauncher.openNuvioSearch(app, queryText);
+                    });
+                    return ok.put("mode", "search").put("query", queryText);
+                }
+                // Web page: return normalized URL so phone can launch embedded ad-skipping browser cleanly
+                if (!ci.url.isEmpty() && isPublicHttpUrl(ci.url)) {
+                    return ok.put("mode", "browse").put("url", ci.url);
+                }
+                return new JSONObject().put("ok", false).put("error", "url");
+            }
             case "/api/cast/find": {
-                String u = clip(q.get("url"), 2000);
+                String u = CastResolver.extractUrl(clip(q.get("url"), 2000));
                 JSONArray videos = new JSONArray();
                 if (isPublicHttpUrl(u)) {
                     for (CastResolver.Video v : CastResolver.find(app, u)) {
@@ -1030,8 +1136,11 @@ public final class TvWebRemoteServer {
                 return ok.put("videos", videos);
             }
             case "/api/browse/open": {
-                String u = clip(q.get("url"), 2000);
-                if (!u.startsWith("http")) u = "https://" + u;
+                String u = CastResolver.extractUrl(clip(q.get("url"), 2000));
+                if (u.isEmpty()) {
+                    u = clip(q.get("url"), 2000);
+                    if (!u.startsWith("http")) u = "https://" + u;
+                }
                 if (!isPublicHttpUrl(u)) return new JSONObject().put("ok", false).put("error", "url");
                 String ref = clip(q.get("ref"), 2000);
                 try {
@@ -1062,12 +1171,16 @@ public final class TvWebRemoteServer {
             case "/api/browse/status":
                 return CastBrowser.status();
             case "/api/cast/play": {
-                final String u = clip(q.get("url"), 2000);
+                final String rawUrl = clip(q.get("url"), 2000);
+                final String extracted = CastResolver.extractUrl(rawUrl);
+                final String u = extracted.isEmpty() ? rawUrl : extracted;
                 final String ref = clip(q.get("ref"), 2000);
                 final String origin = clip(q.get("origin"), 500);
                 final String cookie = clip(q.get("cookie"), 2000);
+                final String title = clip(q.get("title"), 200);
                 if (!u.startsWith("http://") && !u.startsWith("https://")) return new JSONObject().put("ok", false);
-                post(() -> CastResolver.play(app, u, ref.isEmpty() ? null : ref, origin.isEmpty() ? null : origin, cookie.isEmpty() ? null : cookie));
+                post(() -> CastResolver.play(app, u, ref.isEmpty() ? null : ref, origin.isEmpty() ? null : origin,
+                        cookie.isEmpty() ? null : cookie, title.isEmpty() ? null : title));
                 return ok;
             }
             case "/api/tv/voice": {

@@ -54,6 +54,8 @@ public class CinemaScreensaverView extends View {
         String tagline;
         StaticLayout quote;
         int quoteWidth;
+        float panDirX;
+        float panDirY;
         /** When it became the frame on screen (its own slow push-in keeps going while it rolls out). */
         long since;
     }
@@ -81,6 +83,7 @@ public class CinemaScreensaverView extends View {
     private final float[] sx = new float[STARS], sy = new float[STARS], sv = new float[STARS], sr = new float[STARS], sa = new float[STARS];
     private final List<CinemaMoments.Moment> moments = new ArrayList<>();
     private final List<CinemaMoments.Moment> unplayedQueue = new ArrayList<>();
+    private final java.util.Set<String> poolKeys = new java.util.HashSet<>();
     private final java.util.Set<String> seenFilmKeys = new java.util.HashSet<>();
     private boolean momentsLoaded = false;
     private int momentIndex;
@@ -132,16 +135,20 @@ public class CinemaScreensaverView extends View {
     private synchronized void ensureMomentsLoaded() {
         if (momentsLoaded) return;
         momentsLoaded = true;
-        moments.addAll(CinemaMoments.load(getContext()));
-        unplayedQueue.addAll(moments);
-        Collections.shuffle(unplayedQueue);
+        List<CinemaMoments.Moment> fresh = CinemaMoments.load(getContext());
+        for (CinemaMoments.Moment m : fresh) {
+            if (m != null && poolKeys.add(m.canonicalKey())) {
+                moments.add(m);
+                unplayedQueue.add(m);
+            }
+        }
     }
 
     /** A frame loaded ahead of time so the screensaver opens with its picture already there. */
     private static volatile Frame warm;
     private static volatile boolean warming;
 
-    /** Loads the first frame of the next screensaver in the background (skipped on low-RAM TVs to preserve shelf cache). */
+    /** Loads the freshest unseen frame ahead of time (skipped on low-RAM TVs to preserve shelf cache). */
     public static void warmUp(final Context context) {
         if (warm != null || warming || context == null) return;
         if (PerformanceProfile.lowMemory(context)) return;
@@ -152,9 +159,8 @@ public class CinemaScreensaverView extends View {
                 List<CinemaMoments.Moment> list = CinemaMoments.load(ctx);
                 if (!list.isEmpty()) {
                     Random r = new Random();
-                    Frame f = build(ctx, list.get(r.nextInt(list.size())), r);
-                    // right after power-on the network may not be up yet: a frame without its picture is not kept,
-                    // so the next warm-up tries again (the first screensaver used to open on an empty frame)
+                    // Pick the freshest unseen moment from the top of the anti-repeat deck
+                    Frame f = build(ctx, list.get(0), r);
                     warm = f.still != null ? f : null;
                 }
             } catch (Throwable ignored) {
@@ -167,6 +173,8 @@ public class CinemaScreensaverView extends View {
     private static Frame build(Context ctx, CinemaMoments.Moment m, Random random) {
         Frame f = new Frame();
         f.moment = m;
+        f.panDirX = (random.nextBoolean() ? 1f : -1f) * (0.4f + random.nextFloat() * 0.6f);
+        f.panDirY = (random.nextBoolean() ? 1f : -1f) * (0.25f + random.nextFloat() * 0.45f);
         try {
             int tmdb = MovieCatalog.tmdbIdFromImdb(ctx, m.imdbId);
             String tag = MovieCatalog.taglineFor(ctx, tmdb);
@@ -174,20 +182,35 @@ public class CinemaScreensaverView extends View {
             f.tagline = tag;
             String logoUrl = MovieCatalog.logoFor(ctx, tmdb);
             if (logoUrl != null) f.logo = PosterCache.load(ctx, logoUrl, 900, 360);
-            f.still = PosterCache.load(ctx, MovieCatalog.backdropFor(ctx, m.imdbId, tmdb, random.nextInt(5)), 1280, 720);
+            f.still = PosterCache.load(ctx, MovieCatalog.backdropFor(ctx, m.imdbId, tmdb, random.nextInt(6)), 1280, 720);
         } catch (Throwable ignored) {
         }
         return f;
+    }
+
+    private synchronized void appendDynamicMoments(List<CinemaMoments.Moment> dyn) {
+        if (dyn == null || dyn.isEmpty()) return;
+        int inserted = 0;
+        for (CinemaMoments.Moment m : dyn) {
+            if (m == null) continue;
+            String k = m.canonicalKey();
+            if (!seenFilmKeys.contains(k) && poolKeys.add(k)) {
+                moments.add(m);
+                // Weave fresh dynamic discoveries near the front of the upcoming queue (after the next 2 items)
+                int pos = Math.min(unplayedQueue.size(), 2 + inserted * 2);
+                unplayedQueue.add(pos, m);
+                inserted++;
+            }
+        }
     }
 
     private synchronized CinemaMoments.Moment nextMoment() {
         ensureMomentsLoaded();
         if (moments.isEmpty()) return null;
         if (unplayedQueue.isEmpty()) {
-            List<CinemaMoments.Moment> pool = new ArrayList<>(moments);
-            Collections.shuffle(pool);
+            List<CinemaMoments.Moment> pool = com.cinetv.launcher.service.ShowcaseHistory.orderFreshMoments(getContext(), new ArrayList<>(moments));
             for (CinemaMoments.Moment m : pool) {
-                if (!seenFilmKeys.contains(m.imdbId)) {
+                if (!seenFilmKeys.contains(m.canonicalKey())) {
                     unplayedQueue.add(m);
                 }
             }
@@ -197,18 +220,11 @@ public class CinemaScreensaverView extends View {
             }
         }
         CinemaMoments.Moment chosen = unplayedQueue.remove(0);
-        seenFilmKeys.add(chosen.imdbId);
-        if (unplayedQueue.size() < 6) {
+        seenFilmKeys.add(chosen.canonicalKey());
+        if (unplayedQueue.size() < 12) {
             CinemaMoments.fetchDynamicMoments(getContext(), dyn -> {
                 if (dyn != null && !dyn.isEmpty()) {
-                    post(() -> {
-                        for (CinemaMoments.Moment m : dyn) {
-                            if (!seenFilmKeys.contains(m.imdbId) && !moments.contains(m)) {
-                                moments.add(m);
-                                unplayedQueue.add(m);
-                            }
-                        }
-                    });
+                    post(() -> appendDynamicMoments(dyn));
                 }
             });
         }
@@ -220,22 +236,30 @@ public class CinemaScreensaverView extends View {
         current = previous = null;
         incoming = null;
         rollStart = -1;
+        cachedThemeAccent = com.cinetv.launcher.service.ThemeManager.current(getContext()).accent;
+        cachedAuraShader = null;
         Frame w = warm;
         if (w != null && w.still != null) {
             warm = null;
+            if (w.moment != null) {
+                seenFilmKeys.add(w.moment.canonicalKey());
+                unplayedQueue.remove(w.moment);
+            }
             incoming = w;
         } else {
             warm = null;
             if (moments.isEmpty()) {
-                // the film list was empty when this view was made (start-up): load it again, then prepare
                 final Context app = getContext().getApplicationContext();
                 new Thread(() -> {
                     List<CinemaMoments.Moment> list = CinemaMoments.load(app);
                     post(() -> {
-                        for (CinemaMoments.Moment m : list) {
-                            if (!moments.contains(m)) {
-                                moments.add(m);
-                                unplayedQueue.add(m);
+                        synchronized (CinemaScreensaverView.this) {
+                            momentsLoaded = true;
+                            for (CinemaMoments.Moment m : list) {
+                                if (m != null && poolKeys.add(m.canonicalKey())) {
+                                    moments.add(m);
+                                    unplayedQueue.add(m);
+                                }
                             }
                         }
                         prepare(nextMoment());
@@ -247,14 +271,7 @@ public class CinemaScreensaverView extends View {
         }
         CinemaMoments.fetchDynamicMoments(getContext(), dyn -> {
             if (dyn != null && !dyn.isEmpty()) {
-                post(() -> {
-                    for (CinemaMoments.Moment m : dyn) {
-                        if (!moments.contains(m)) {
-                            moments.add(m);
-                            unplayedQueue.add(m);
-                        }
-                    }
-                });
+                post(() -> appendDynamicMoments(dyn));
             }
         });
         warmUp(getContext());
@@ -271,22 +288,10 @@ public class CinemaScreensaverView extends View {
         loading = true;
         final Context ctx = getContext();
         new Thread(() -> {
-            Frame f = new Frame();
-            f.moment = m;
-            try {
-                int tmdb = MovieCatalog.tmdbIdFromImdb(ctx, m.imdbId);
-                String tag = MovieCatalog.taglineFor(ctx, tmdb);
-                if (tag == null && "en".equals(Locale.getDefault().getLanguage()) && !m.fallbackTagline.isEmpty()) tag = m.fallbackTagline;
-                f.tagline = tag;
-                String logoUrl = MovieCatalog.logoFor(ctx, tmdb);
-                if (logoUrl != null) f.logo = PosterCache.load(ctx, logoUrl, 900, 360);
-                f.still = PosterCache.load(ctx, MovieCatalog.backdropFor(ctx, m.imdbId, tmdb, random.nextInt(5)), 1280, 720);
-            } catch (Throwable ignored) {
-            }
+            Frame f = build(ctx, m, random);
             loading = false;
             if (f.still == null) {
-                // no picture (the network not up yet after power-on): another film shortly, never an empty frame
-                if (running) postDelayed(() -> prepare(nextMoment()), 5_000);
+                if (running) postDelayed(() -> prepare(nextMoment()), 4_000);
                 return;
             }
             incoming = f;
@@ -315,6 +320,9 @@ public class CinemaScreensaverView extends View {
             current.since = now;
             shownAt = now;
             rollStart = previous == null ? -1 : now;
+            if (current.moment != null) {
+                com.cinetv.launcher.service.ShowcaseHistory.recordMomentShown(getContext(), current.moment.canonicalKey());
+            }
         }
         if (current != null && incoming == null && !loading && now - shownAt >= MOMENT_MS - 5_000L) {
             prepare(nextMoment());
@@ -371,13 +379,18 @@ public class CinemaScreensaverView extends View {
         Bitmap b = f.still;
         long age = SystemClock.uptimeMillis() - f.since;
         if (b != null) {
-            // Slow Ken Burns push-in over the moment.
-            float zoom = 1.04f + 0.04f * Math.min(1f, age / (float) MOMENT_MS);
+            // Serene Apple TV Aerial Ken Burns slow drift + gentle zoom (zero allocations)
+            float prog = Math.min(1f, age / (float) MOMENT_MS);
+            float zoom = 1.05f + 0.045f * prog;
             float s = Math.max(w / (float) b.getWidth(), h / (float) b.getHeight()) * zoom;
             float bw = b.getWidth() * s, bh = b.getHeight() * s;
+            float maxPanX = Math.max(0f, (bw - w) * 0.35f);
+            float maxPanY = Math.max(0f, (bh - h) * 0.30f);
+            float panX = (prog - 0.5f) * maxPanX * f.panDirX;
+            float panY = (prog - 0.5f) * maxPanY * f.panDirY;
             src.set(0, 0, b.getWidth(), b.getHeight());
-            dst.set((w - bw) / 2f, (h - bh) / 2f, (w + bw) / 2f, (h + bh) / 2f);
-            scene.setAlpha((int) (alpha * 150));
+            dst.set((w - bw) / 2f + panX, (h - bh) / 2f + panY, (w + bw) / 2f + panX, (h + bh) / 2f + panY);
+            scene.setAlpha((int) (alpha * 168));
             c.drawBitmap(b, src, dst, scene);
         }
         if (veilShader == null || veilFor != h) {
@@ -469,24 +482,23 @@ public class CinemaScreensaverView extends View {
     }
 
     private void drawClock(Canvas c, int w, int h, long now) {
-        float cx = w / 2f, cy = h * 0.30f;
-        float logoSize = Math.min(w, h) * 0.15f;
-        int hueBucket = (int) ((now % 48_000L) / 250L);
-        if (hueBucket != cachedHueBucket || cachedAuraShader == null || cachedAuraW != w || cachedAuraH != h) {
-            cachedHueBucket = hueBucket;
+        float cx = w / 2f, cy = h * 0.29f;
+        float logoSize = Math.min(w, h) * 0.14f;
+        // Serene Apple TV Aerial moonlit glow harmonized with active room accent (never rainbow RGB cycling)
+        if (cachedAuraShader == null || cachedAuraW != w || cachedAuraH != h) {
             cachedAuraW = w;
             cachedAuraH = h;
-            clockHsv[0] = (now % 48_000L) / 48_000f * 360f;
-            clockHsv[1] = 0.6f;
-            clockHsv[2] = 0.9f;
-            cachedHue = Color.HSVToColor(clockHsv);
-            cachedAuraShader = new RadialGradient(cx, cy, logoSize * 1.4f,
-                    new int[]{UiKit.withAlpha(cachedHue, 0x30), UiKit.withAlpha(cachedHue, 0x10), Color.TRANSPARENT},
-                    new float[]{0f, 0.6f, 1f}, Shader.TileMode.CLAMP);
+            int moonGlow = Color.rgb(
+                    Math.round(255 * 0.64f + Color.red(cachedThemeAccent) * 0.36f),
+                    Math.round(255 * 0.64f + Color.green(cachedThemeAccent) * 0.36f),
+                    Math.round(255 * 0.64f + Color.blue(cachedThemeAccent) * 0.36f));
+            cachedAuraShader = new RadialGradient(cx, cy, logoSize * 1.55f,
+                    new int[]{UiKit.withAlpha(moonGlow, 0x26), UiKit.withAlpha(moonGlow, 0x0C), Color.TRANSPARENT},
+                    new float[]{0f, 0.58f, 1f}, Shader.TileMode.CLAMP);
             aura.setShader(cachedAuraShader);
         }
-        c.drawCircle(cx, cy, logoSize * 1.4f, aura);
-        mark.setAlpha((int) ((Math.sin(now * 0.001) * 0.08 + 0.52) * 255));
+        c.drawCircle(cx, cy, logoSize * 1.55f, aura);
+        mark.setAlpha((int) ((Math.sin(now * 0.0008) * 0.05 + 0.58) * 255));
         dst.set(cx - logoSize / 2f, cy - logoSize / 2f, cx + logoSize / 2f, cy + logoSize / 2f);
         c.drawBitmap(signature, null, dst, mark);
 
@@ -497,12 +509,12 @@ public class CinemaScreensaverView extends View {
             cachedTimeStr = timeFmt.format(clockDate);
             cachedDateStr = dateFmt.format(clockDate).toUpperCase(Locale.getDefault());
         }
-        clock.setTextSize(h * 0.075f);
-        clock.setShadowLayer(26f, 0, 4f, UiKit.withAlpha(cachedHue, 0x77));
-        float clockY = cy + logoSize / 2f + h * 0.085f;
+        clock.setTextSize(h * 0.078f);
+        clock.setShadowLayer(28f, 0, 5f, Color.argb(175, 0, 0, 0));
+        float clockY = cy + logoSize / 2f + h * 0.088f;
         c.drawText(cachedTimeStr, cx, clockY, clock);
-        date.setTextSize(h * 0.019f);
-        c.drawText(cachedDateStr, cx, clockY + h * 0.04f, date);
+        date.setTextSize(h * 0.0185f);
+        c.drawText(cachedDateStr, cx, clockY + h * 0.042f, date);
 
         if (now - specialAt > 10_000L) {
             specialAt = now;
@@ -523,9 +535,8 @@ public class CinemaScreensaverView extends View {
         }
     }
 
-    private final float[] clockHsv = new float[3];
     private final Date clockDate = new Date();
-    private int cachedHueBucket = -1, cachedAuraW = -1, cachedAuraH = -1, cachedHue = Color.WHITE;
+    private int cachedAuraW = -1, cachedAuraH = -1, cachedThemeAccent = 0xFF7DD3FC;
     private RadialGradient cachedAuraShader;
     private long cachedWallSec = -1L;
     private String cachedTimeStr, cachedDateStr;

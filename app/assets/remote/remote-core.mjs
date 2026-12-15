@@ -199,6 +199,7 @@ const LIVE_BYPASS_PATHS = [
   "/api/power",
   "/api/sleep",
   "/api/open",
+  "/api/cast/",
   "/api/tv/",
   "/api/browse/",
   "/api/shot",
@@ -554,4 +555,64 @@ export class ReconnectionController {
     }
   }
 }
+
+// ============================================================================
+// Smart Phone-to-TV Film & Link Casting Pure Helpers
+// ============================================================================
+
+/**
+ * Extracts a clean HTTP(S) URL from shared phone text (e.g., "Watch this! https://imdb.com/title/tt0816692/.").
+ * Automatically prepends https:// for bare domains; returns "" for plain movie titles.
+ */
+export function extractCastUrl(rawInput) {
+  const s = String(rawInput || "").trim();
+  if (!s) return "";
+  const m = s.match(/https?:\/\/[^\s<>"'\])]+/i);
+  if (m) {
+    return m[0].replace(/[.,;!\])]+$/, "");
+  }
+  if (!/\s/.test(s) && /^(?:www\.)?[a-z0-9-]+\.[a-z]{2,}(?:\/[^\s]*)?$/i.test(s)) {
+    return "https://" + s;
+  }
+  return "";
+}
+
+/**
+ * Classifies pasted phone input into a structured cast action:
+ * imdb_title | tmdb_title | youtube | direct_stream | web_page | search_query
+ */
+export function classifyCastInput(rawInput) {
+  const trimmed = String(rawInput || "").trim();
+  if (!trimmed) return { kind: "empty", url: "", imdbId: "", tmdbId: 0, mediaType: "movie", query: "" };
+  if (/^tt\d{6,10}$/i.test(trimmed)) {
+    return { kind: "imdb_title", url: "", imdbId: trimmed.toLowerCase(), tmdbId: 0, mediaType: "movie", query: trimmed };
+  }
+  const url = extractCastUrl(trimmed);
+  if (!url) {
+    return { kind: "search_query", url: "", imdbId: "", tmdbId: 0, mediaType: "movie", query: trimmed };
+  }
+  const imdb = url.match(/imdb\.com\/(?:[a-z]{2}\/)?title\/(tt\d{6,10})/i);
+  if (imdb) {
+    return { kind: "imdb_title", url, imdbId: imdb[1].toLowerCase(), tmdbId: 0, mediaType: "movie", query: "" };
+  }
+  const tmdb = url.match(/themoviedb\.org\/(movie|tv)\/(\d{1,10})/i);
+  if (tmdb) {
+    return {
+      kind: "tmdb_title",
+      url,
+      imdbId: "",
+      tmdbId: Number(tmdb[2]) || 0,
+      mediaType: tmdb[1].toLowerCase() === "tv" ? "series" : "movie",
+      query: ""
+    };
+  }
+  if (/youtube\.com\/|youtu\.be\//i.test(url)) {
+    return { kind: "youtube", url, imdbId: "", tmdbId: 0, mediaType: "movie", query: "" };
+  }
+  if (/\.(m3u8|mp4|m4v|mov|webm|mkv|mpd|ts)(\?|#|$)/i.test(url)) {
+    return { kind: "direct_stream", url, imdbId: "", tmdbId: 0, mediaType: "movie", query: "" };
+  }
+  return { kind: "web_page", url, imdbId: "", tmdbId: 0, mediaType: "movie", query: "" };
+}
+
 

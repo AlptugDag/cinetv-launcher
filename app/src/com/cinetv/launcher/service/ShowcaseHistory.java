@@ -261,51 +261,113 @@ public final class ShowcaseHistory {
         }
     }
 
-    /** Rotates screensaver moments so recently displayed stills are placed at the back of the deck. */
+    private static final int MAX_MOMENTS = 160;
+
+    /**
+     * Pure deterministic anti-repeat key ordering: unseen keys come first, followed by
+     * oldest-seen keys at the back so no film repeats until the full pool has cycled.
+     */
+    public static List<String> orderFreshKeys(List<String> allKeys, List<String> recentKeysOldestToNewest) {
+        List<String> out = new ArrayList<>();
+        if (allKeys == null || allKeys.isEmpty()) return out;
+        Map<String, Integer> recentOrder = new HashMap<>();
+        if (recentKeysOldestToNewest != null) {
+            for (int i = 0; i < recentKeysOldestToNewest.size(); i++) {
+                String k = recentKeysOldestToNewest.get(i);
+                if (k != null && !k.trim().isEmpty()) {
+                    recentOrder.put(k.trim().toLowerCase(Locale.ROOT), i);
+                }
+            }
+        }
+        Set<String> dedup = new HashSet<>();
+        List<String> unseen = new ArrayList<>();
+        List<String> seen = new ArrayList<>();
+        for (String raw : allKeys) {
+            if (raw == null || raw.trim().isEmpty()) continue;
+            String norm = raw.trim().toLowerCase(Locale.ROOT);
+            if (!dedup.add(norm)) continue;
+            if (recentOrder.containsKey(norm)) seen.add(norm);
+            else unseen.add(norm);
+        }
+        Collections.sort(seen, (a, b) -> {
+            Integer ia = recentOrder.get(a);
+            Integer ib = recentOrder.get(b);
+            return Integer.compare(ia != null ? ia : 0, ib != null ? ib : 0);
+        });
+        out.addAll(unseen);
+        out.addAll(seen);
+        return out;
+    }
+
+    /**
+     * Orders screensaver moments so unseen films always come first (shuffled) and recently shown films
+     * sit at the back ordered oldest-first. Pure read — never mutates history until a film actually appears.
+     */
     public static List<CinemaMoments.Moment> orderFreshMoments(Context ctx, List<CinemaMoments.Moment> moments) {
-        if (ctx == null || moments == null || moments.size() <= 1) return moments;
-        Set<String> recent = new HashSet<>();
+        if (moments == null || moments.size() <= 1) return moments;
+        List<String> recentOrdered = readRecentMoments(ctx);
+        Map<String, Integer> recentIdx = new HashMap<>();
+        for (int i = 0; i < recentOrdered.size(); i++) {
+            recentIdx.put(recentOrdered.get(i), i);
+        }
+
+        Set<String> seenKeys = new HashSet<>();
+        List<CinemaMoments.Moment> fresh = new ArrayList<>();
+        List<CinemaMoments.Moment> seen = new ArrayList<>();
+        for (CinemaMoments.Moment m : moments) {
+            if (m == null) continue;
+            String key = m.canonicalKey();
+            if (!seenKeys.add(key)) continue;
+            if (recentIdx.containsKey(key)) seen.add(m);
+            else fresh.add(m);
+        }
+        Collections.shuffle(fresh);
+        // Oldest-seen first so the most recently displayed films stay at the very end of the deck
+        Collections.sort(seen, (a, b) -> {
+            Integer ia = recentIdx.get(a.canonicalKey());
+            Integer ib = recentIdx.get(b.canonicalKey());
+            return Integer.compare(ia != null ? ia : 0, ib != null ? ib : 0);
+        });
+        List<CinemaMoments.Moment> ordered = new ArrayList<>(fresh.size() + seen.size());
+        ordered.addAll(fresh);
+        ordered.addAll(seen);
+        return ordered;
+    }
+
+    /** Records a single screensaver moment ONLY when it is actually displayed on screen (160-film rolling memory). */
+    public static void recordMomentShown(Context ctx, String canonicalKey) {
+        if (ctx == null || canonicalKey == null || canonicalKey.trim().isEmpty()) return;
+        final String key = canonicalKey.trim().toLowerCase(Locale.ROOT);
+        synchronized (LOCK) {
+            try {
+                List<String> list = readRecentMoments(ctx);
+                list.remove(key);
+                list.add(key); // newest at end
+                while (list.size() > MAX_MOMENTS) {
+                    list.remove(0);
+                }
+                StringBuilder sb = new StringBuilder();
+                for (int i = 0; i < list.size(); i++) {
+                    if (i > 0) sb.append(',');
+                    sb.append(list.get(i));
+                }
+                Prefs.get(ctx).edit().putString(PREF_MOMENTS_KEY, sb.toString()).apply();
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    private static List<String> readRecentMoments(Context ctx) {
+        List<String> recent = new ArrayList<>();
+        if (ctx == null) return recent;
         try {
             String raw = Prefs.get(ctx).getString(PREF_MOMENTS_KEY, "");
             if (!raw.isEmpty()) {
                 for (String id : raw.split(",")) {
-                    if (!id.trim().isEmpty()) recent.add(id.trim());
+                    String t = id.trim().toLowerCase(Locale.ROOT);
+                    if (!t.isEmpty() && !recent.contains(t)) recent.add(t);
                 }
             }
         } catch (Throwable ignored) {}
-
-        List<CinemaMoments.Moment> fresh = new ArrayList<>();
-        List<CinemaMoments.Moment> seen = new ArrayList<>();
-        for (CinemaMoments.Moment m : moments) {
-            if (m != null && m.imdbId != null && recent.contains(m.imdbId)) seen.add(m);
-            else if (m != null) fresh.add(m);
-        }
-        Collections.shuffle(fresh);
-        Collections.shuffle(seen);
-        List<CinemaMoments.Moment> ordered = new ArrayList<>(moments.size());
-        ordered.addAll(fresh);
-        ordered.addAll(seen);
-
-        // Remember the next batch we're about to show so the following screensaver wakes up fresh
-        try {
-            List<String> updated = new ArrayList<>();
-            int recordN = Math.min(18, ordered.size());
-            for (int i = 0; i < recordN; i++) {
-                String id = ordered.get(i).imdbId;
-                if (id != null && !id.isEmpty()) updated.add(id);
-            }
-            for (String old : recent) {
-                if (updated.size() >= 36) break;
-                if (!updated.contains(old)) updated.add(old);
-            }
-            StringBuilder sb = new StringBuilder();
-            for (int i = 0; i < updated.size(); i++) {
-                if (i > 0) sb.append(',');
-                sb.append(updated.get(i));
-            }
-            Prefs.get(ctx).edit().putString(PREF_MOMENTS_KEY, sb.toString()).apply();
-        } catch (Throwable ignored) {}
-
-        return ordered;
+        return recent;
     }
 }

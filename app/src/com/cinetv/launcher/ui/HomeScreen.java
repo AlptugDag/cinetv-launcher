@@ -56,6 +56,8 @@ public class HomeScreen {
         void onSettings();
         /** Long press on the gear: the TV's own settings. */
         void onSystemSettings();
+        /** Apple TV Control Center: opens from the top-left clock capsule or Menu key. */
+        void onControlCenter();
         void onFocusLight(View v, int color);
     }
 
@@ -78,6 +80,7 @@ public class HomeScreen {
     public final TourView tour;
     public final AppGrid apps;
     public final ModalHost modal;
+    public final TvControlCenter controlCenter;
     public final DvdOpeningView opening;
     public final CalibrationPatternView pattern;
     public final FrameLayout screensaver;
@@ -97,9 +100,20 @@ public class HomeScreen {
     private final Context ctx;
     private final Listener listener;
     private final LinearLayout content;
+    private final LinearLayout headerBar;
     private final LinearLayout leftGroup, rightGroup;
+    private final LinearLayout shelfHeaderRow;
+    private final View shelfAccentRule;
+    private final LinearLayout.LayoutParams shelfHeaderLp;
+    private final LinearLayout.LayoutParams shelfLp;
+    private final LinearLayout.LayoutParams railLp;
+    private final LinearLayout.LayoutParams dockLp;
     private final FrameLayout searchBox;
     private final FrameLayout logoButton;
+    private final LinearLayout timeCol;
+    private final TimepieceObservatory.PlateDrawable timePlate;
+    private final TimepieceObservatory.WeatherArtView weatherArt;
+    private final View weatherSep;
     private final FrameLayout aiCard;
     private final FrameLayout micButton;
     private final View[] headerButtons;
@@ -109,6 +123,7 @@ public class HomeScreen {
     private final ImageView searchIcon;
     private final ImageView micIcon;
     private ThemeManager.Theme currentTheme;
+    private ThemeManager.HomeLayout currentLayout;
     private boolean spatialOn;
     private LinearLayout updateBanner;
     private TextView updateBannerTitle;
@@ -169,12 +184,13 @@ public class HomeScreen {
         root.addView(cinemaCurtains, match());
 
         // ---- header
-        LinearLayout header = new LinearLayout(ctx);
+        headerBar = new LinearLayout(ctx);
+        LinearLayout header = headerBar;
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setClipChildren(false);
         header.setClipToPadding(false);
         // Room inside the header's GPU layer for the visor tilt, which would otherwise clip text.
-        header.setPadding(UiKit.px(12), UiKit.px(18), UiKit.px(12), UiKit.px(18));
+        header.setPadding(UiKit.px(12), UiKit.px(16), UiKit.px(12), UiKit.px(16));
 
         leftGroup = new LinearLayout(ctx);
         leftGroup.setGravity(Gravity.CENTER_VERTICAL);
@@ -196,18 +212,69 @@ public class HomeScreen {
         LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(Math.max(1, UiKit.px(2)), UiKit.px(52));
         dlp.setMargins(UiKit.px(22), 0, UiKit.px(22), 0);
         leftGroup.addView(divider, dlp);
-        LinearLayout timeCol = new LinearLayout(ctx);
+        timeCol = new LinearLayout(ctx);
         timeCol.setOrientation(LinearLayout.VERTICAL);
+        timeCol.setFocusable(true);
+        timeCol.setClickable(true);
+        timeCol.setPadding(UiKit.px(20), UiKit.px(11), UiKit.px(22), UiKit.px(11));
+        timePlate = new TimepieceObservatory.PlateDrawable();
+        timeCol.setBackground(timePlate);
+        timeCol.setElevation(UiKit.pxf(8));
+        timeCol.setOnFocusChangeListener((v, has) -> {
+            timePlate.setFocused(has);
+            UiKit.lift(v, has, 1.045f, 150);
+            if (has) {
+                com.cinetv.launcher.device.SystemAudio.tick(ctx);
+                listener.onFocusLight(v, currentTheme != null ? currentTheme.accent : Color.parseColor("#7DD3FC"));
+                showButtonHint(v, "tr".equals(Locale.getDefault().getLanguage()) ? "Kontrol Merkezi" : "Control Center");
+            } else {
+                hideButtonHint();
+            }
+        });
+        timeCol.setOnClickListener(v -> {
+            hideButtonHint();
+            com.cinetv.launcher.device.SystemAudio.click(ctx);
+            listener.onControlCenter();
+        });
         clock = UiKit.text(ctx, 56, UiKit.INK, FontManager.getBlack(ctx));
+        clock.setLetterSpacing(-0.02f);
+        clock.setIncludeFontPadding(false);
         timeCol.addView(clock);
         LinearLayout sub = new LinearLayout(ctx);
+        sub.setOrientation(LinearLayout.HORIZONTAL);
+        sub.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        subLp.topMargin = UiKit.px(2);
         date = UiKit.label(ctx, 20, UiKit.INK_DIM);
         date.setShadowLayer(UiKit.pxf(8), 0, UiKit.pxf(1), Color.argb(190, 0, 0, 0));
-        weather = UiKit.label(ctx, 20, Color.parseColor("#7DD3FC"));
-        weather.setPadding(UiKit.px(16), 0, 0, 0);
         sub.addView(date);
+
+        weatherSep = new View(ctx);
+        weatherSep.setBackgroundColor(Color.argb(72, 255, 255, 255));
+        weatherSep.setVisibility(View.GONE);
+        LinearLayout.LayoutParams sepLp = new LinearLayout.LayoutParams(Math.max(1, UiKit.px(1.5f)), UiKit.px(18));
+        sepLp.setMargins(UiKit.px(14), 0, UiKit.px(12), 0);
+        sub.addView(weatherSep, sepLp);
+
+        weatherArt = new TimepieceObservatory.WeatherArtView(ctx);
+        LinearLayout.LayoutParams waLp = new LinearLayout.LayoutParams(UiKit.px(28), UiKit.px(28));
+        waLp.rightMargin = UiKit.px(7);
+        sub.addView(weatherArt, waLp);
+
+        weather = UiKit.label(ctx, 20, Color.parseColor("#7DD3FC"));
+        weather.setShadowLayer(UiKit.pxf(8), 0, UiKit.pxf(1), Color.argb(190, 0, 0, 0));
+        weather.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(android.text.Editable s) {
+                boolean hasWeather = s != null && s.toString().trim().length() > 0;
+                weatherSep.setVisibility(hasWeather ? View.VISIBLE : View.GONE);
+                weatherArt.updateFromText(s);
+            }
+        });
         sub.addView(weather);
-        timeCol.addView(sub);
+        timeCol.addView(sub, subLp);
 
         // A small, non-focusable badge under the date on special days (drawn icon + one line); it never takes the D-pad.
         specialBadge = new LinearLayout(ctx);
@@ -357,13 +424,14 @@ public class HomeScreen {
         rightGroup = new LinearLayout(ctx);
         rightGroup.setGravity(Gravity.CENTER_VERTICAL);
         rightGroup.setClipChildren(false);
+        int baseAccent = Color.parseColor("#7DD3FC");
         headerButtons = new View[]{
-                headerButton(R.drawable.ic_refresh, R.string.refresh_shelf, 0, Color.parseColor("#10B981"), v -> listener.onRefreshShelf()),
-                headerButton(R.drawable.ic_phone, R.string.connect_phone, R.string.connect_phone, Color.parseColor("#38BDF8"), v -> listener.onPhone()),
-                headerButton(R.drawable.ic_network, R.string.network, R.string.network, Color.parseColor("#F59E0B"), v -> listener.onNetwork()),
-                headerButton(R.drawable.ic_inputs, R.string.inputs, R.string.inputs, Color.parseColor("#8B5CF6"), v -> listener.onInputs()),
-                headerButton(R.drawable.ic_all_apps, R.string.all_apps, R.string.all_apps, Color.parseColor("#FB923C"), v -> listener.onAllApps()),
-                headerButton(R.drawable.ic_settings_gear, R.string.settings_title, R.string.settings_hold_hint, Color.parseColor("#6366F1"), v -> listener.onSettings()),
+                headerButton(R.drawable.ic_refresh, R.string.refresh_shelf, 0, baseAccent, v -> listener.onRefreshShelf()),
+                headerButton(R.drawable.ic_phone, R.string.connect_phone, R.string.connect_phone, baseAccent, v -> listener.onPhone()),
+                headerButton(R.drawable.ic_network, R.string.network, R.string.network, baseAccent, v -> listener.onNetwork()),
+                headerButton(R.drawable.ic_inputs, R.string.inputs, R.string.inputs, baseAccent, v -> listener.onInputs()),
+                headerButton(R.drawable.ic_all_apps, R.string.all_apps, R.string.all_apps, baseAccent, v -> listener.onAllApps()),
+                headerButton(R.drawable.ic_settings_gear, R.string.settings_title, R.string.settings_hold_hint, baseAccent, v -> listener.onSettings()),
         };
         headerButtons[headerButtons.length - 1].setOnLongClickListener(v -> {
             listener.onSystemSettings();
@@ -399,38 +467,33 @@ public class HomeScreen {
         header.setTranslationZ(200f);
         content.addView(header);
 
-        // ---- shelf
-        shelfLabel = UiKit.bold(ctx, 20, UiKit.INK_DIM);
-        shelfLabel.setShadowLayer(UiKit.pxf(10), 0, UiKit.pxf(2), Color.argb(200, 0, 0, 0));
-        // A frosted capsule under the shelf title: readable on bookshelves, press walls and theatres alike.
-        android.graphics.drawable.GradientDrawable pill = new android.graphics.drawable.GradientDrawable();
-        pill.setCornerRadius(UiKit.pxf(22));
-        pill.setColor(Color.argb(120, 8, 8, 12));
-        pill.setStroke(Math.max(1, UiKit.px(1.5f)), Color.argb(46, 255, 255, 255));
-        shelfLabel.setBackground(pill);
-        shelfLabel.setPadding(UiKit.px(18), UiKit.px(7), UiKit.px(18), UiKit.px(7));
-        shelfLabel.setLetterSpacing(0.14f);
+        // ---- shelf (unboxed editorial typography with subtle theme-accent hairline rule)
+        shelfLabel = UiKit.bold(ctx, 19, UiKit.INK);
+        shelfLabel.setShadowLayer(UiKit.pxf(12), 0, UiKit.pxf(2), Color.argb(215, 0, 0, 0));
+        shelfLabel.setPadding(0, UiKit.px(4), 0, UiKit.px(4));
+        shelfLabel.setLetterSpacing(0.18f);
         shelfLabel.setTranslationZ(200f);
 
+        shelfAccentRule = new View(ctx);
+        shelfAccentRule.setBackgroundColor(Color.argb(180, 125, 211, 252));
+        shelfAccentRule.setFocusable(false);
+
         // Quick handoff action shown beside the shelf title during searches to jump directly into Nuvio search
-        nuvioSearchBtn = UiKit.bold(ctx, 16, Color.parseColor("#E0F2FE"));
+        nuvioSearchBtn = UiKit.bold(ctx, 15, Color.parseColor("#F8FAFC"));
         nuvioSearchBtn.setFocusable(true);
         nuvioSearchBtn.setClickable(true);
         nuvioSearchBtn.setVisibility(View.GONE);
         nuvioSearchBtn.setTranslationZ(200f);
-        nuvioSearchBtn.setPadding(UiKit.px(16), UiKit.px(7), UiKit.px(16), UiKit.px(7));
-        final android.graphics.drawable.GradientDrawable nuvioBtnBg = new android.graphics.drawable.GradientDrawable();
-        nuvioBtnBg.setCornerRadius(UiKit.pxf(20));
-        nuvioBtnBg.setColor(Color.argb(135, 14, 116, 144));
-        nuvioBtnBg.setStroke(Math.max(1, UiKit.px(1.5f)), Color.argb(120, 125, 211, 252));
-        nuvioSearchBtn.setBackground(nuvioBtnBg);
+        nuvioSearchBtn.setPadding(UiKit.px(18), UiKit.px(7), UiKit.px(18), UiKit.px(7));
+        final Glass nuvioBtnGlass = new Glass(nuvioSearchBtn, UiKit.pxf(18), Glass.Style.CONTROL);
+        nuvioSearchBtn.setBackground(nuvioBtnGlass);
         nuvioSearchBtn.setOnFocusChangeListener((v, has) -> {
-            nuvioBtnBg.setColor(has ? Color.argb(235, 2, 132, 199) : Color.argb(135, 14, 116, 144));
-            nuvioBtnBg.setStroke(Math.max(1, UiKit.px(has ? 2f : 1.5f)), has ? Color.WHITE : Color.argb(120, 125, 211, 252));
-            UiKit.lift(v, has, 1.06f, 140);
+            nuvioBtnGlass.setStyle(has ? Glass.Style.FOCUSED : Glass.Style.CONTROL);
+            nuvioSearchBtn.setTextColor(has ? UiKit.INK_DARK : UiKit.INK);
+            UiKit.lift(v, has, 1.055f, 140);
             if (has) {
                 com.cinetv.launcher.device.SystemAudio.tick(ctx);
-                listener.onFocusLight(v, Color.parseColor("#38BDF8"));
+                listener.onFocusLight(v, currentTheme != null ? currentTheme.accent : Color.parseColor("#7DD3FC"));
             }
         });
         nuvioSearchBtn.setOnClickListener(v -> {
@@ -440,19 +503,22 @@ public class HomeScreen {
             }
         });
 
-        LinearLayout shelfHeaderRow = new LinearLayout(ctx);
+        shelfHeaderRow = new LinearLayout(ctx);
         shelfHeaderRow.setOrientation(LinearLayout.HORIZONTAL);
         shelfHeaderRow.setGravity(Gravity.CENTER_VERTICAL);
         shelfHeaderRow.setClipChildren(false);
         shelfHeaderRow.setClipToPadding(false);
         shelfHeaderRow.setTranslationZ(200f);
+        LinearLayout.LayoutParams ruleLp = new LinearLayout.LayoutParams(UiKit.px(28), Math.max(2, UiKit.px(2.5f)));
+        ruleLp.rightMargin = UiKit.px(14);
+        shelfHeaderRow.addView(shelfAccentRule, ruleLp);
         shelfHeaderRow.addView(shelfLabel, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         LinearLayout.LayoutParams nblp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        nblp.leftMargin = UiKit.px(14);
+        nblp.leftMargin = UiKit.px(18);
         shelfHeaderRow.addView(nuvioSearchBtn, nblp);
 
-        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        llp.setMargins(UiKit.px(62), UiKit.px(24), 0, 0);
+        shelfHeaderLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        shelfHeaderLp.setMargins(UiKit.px(12), UiKit.px(22), 0, 0);
         // The shelf's name and the shelf, in one stage: the film card and the continue card float over the
         // free space above the side cases, left and right of the focused one.
         stage = new FrameLayout(ctx);
@@ -462,14 +528,14 @@ public class HomeScreen {
         stageColumn.setOrientation(LinearLayout.VERTICAL);
         stageColumn.setClipChildren(false);
         stageColumn.setClipToPadding(false);
-        stageColumn.addView(shelfHeaderRow, llp);
+        stageColumn.addView(shelfHeaderRow, shelfHeaderLp);
 
         shelf = new PosterShelf(ctx);
         shelf.setMotionListener(cinemaCurtains::setMotion);
         // Extend shelf furniture edge-to-edge across the full screen width, counteracting content horizontal padding
-        LinearLayout.LayoutParams shelfLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, shelf.shelfHeight());
-        shelfLp.leftMargin = -UiKit.px(64);
-        shelfLp.rightMargin = -UiKit.px(64);
+        shelfLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, shelf.shelfHeight());
+        shelfLp.leftMargin = -UiKit.px(82);
+        shelfLp.rightMargin = -UiKit.px(82);
         stageColumn.addView(shelf, shelfLp);
         stage.addView(stageColumn, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -496,16 +562,15 @@ public class HomeScreen {
         content.addView(stage, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         rail = new ShelfRail(ctx);
-        LinearLayout.LayoutParams railLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        railLp.rightMargin = -UiKit.px(64);
-        railLp.topMargin = -UiKit.px(34); // tucked under the shelf deck, part of the shelf
+        railLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        railLp.rightMargin = -UiKit.px(82);
+        railLp.topMargin = -UiKit.px(28); // tucked cleanly under the physical shelf deck
         content.addView(rail, railLp);
 
         // ---- apps
         apps = new AppGrid(ctx, appHost);
-        LinearLayout.LayoutParams dockLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        // one list of apps: the first row sits as close to the next as any two rows
-        dockLp.setMargins(0, UiKit.px(6), 0, 0);
+        dockLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        dockLp.setMargins(0, UiKit.px(18), 0, 0);
         content.addView(apps.dockView(), dockLp);
         content.addView(apps.gridView(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -542,8 +607,14 @@ public class HomeScreen {
         root.addView(moveHint, mlp);
 
         modal = new ModalHost(ctx);
+        modal.setBackgroundStage(scroll);
         modal.setTranslationZ(800f);
         root.addView(modal, match());
+
+        controlCenter = new TvControlCenter(ctx);
+        controlCenter.setBackgroundStage(scroll);
+        controlCenter.setTranslationZ(860f);
+        root.addView(controlCenter, match());
 
         keyboard = new GlassKeyboard(ctx);
         keyboard.setTranslationZ(1200f);
@@ -650,7 +721,7 @@ public class HomeScreen {
         b.setOnFocusChangeListener((v, has) -> {
             if (inner != null) inner.onFocusChange(v, has);
             if (has) {
-                listener.onFocusLight(v, glowColor);
+                listener.onFocusLight(v, currentTheme != null ? currentTheme.accent : glowColor);
                 if (hint != 0) showButtonHint(v, ctx.getString(hint));
             } else {
                 hideButtonHint();
@@ -1036,6 +1107,18 @@ public class HomeScreen {
         };
         logoButton.setOnKeyListener((v, keyCode, e) -> {
             if (e.getAction() == KeyEvent.ACTION_DOWN && keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                timeCol.requestFocus();
+                return true;
+            }
+            return toShelf.onKey(v, keyCode, e);
+        });
+        timeCol.setOnKeyListener((v, keyCode, e) -> {
+            if (e.getAction() != KeyEvent.ACTION_DOWN) return false;
+            if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
+                logoButton.requestFocus();
+                return true;
+            }
+            if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
                 search.requestFocus();
                 return true;
             }
@@ -1052,6 +1135,8 @@ public class HomeScreen {
                 if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
                     if (idx < headerButtons.length - 1) {
                         headerButtons[idx + 1].requestFocus();
+                    } else {
+                        listener.onControlCenter();
                     }
                     return true;
                 }
@@ -1065,7 +1150,7 @@ public class HomeScreen {
             }
             if (e.getAction() != KeyEvent.ACTION_DOWN) return false;
             if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
-                logoButton.requestFocus();
+                timeCol.requestFocus();
                 return true;
             }
             if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
@@ -1781,7 +1866,7 @@ public class HomeScreen {
         }
     }
 
-    /** Updates all UI elements (vitrin title, clock, signature, search bar, icons) to perfectly match each room's aesthetic. */
+    /** Updates all UI elements AND applies the active theme's spacious Home layout architecture. */
     public void applyTheme(ThemeManager.Theme t) {
         if (t == null) return;
         this.currentTheme = t;
@@ -1790,74 +1875,87 @@ public class HomeScreen {
         if (cinemaCurtains != null) {
             cinemaCurtains.setVisibility(isCinema ? View.VISIBLE : View.GONE);
         }
-        int sidePad = isCinema ? UiKit.px(148) : UiKit.px(64);
-        content.setPadding(sidePad, UiKit.px(22), sidePad, UiKit.px(80));
 
-        // 1. Vitrin Başlığı (shelfLabel) - specifically red with dark drop shadow in redcarpet theme
+        // Apply the active spacious Home spatial layout for this room
+        applyHomeLayout(t, ThemeManager.layoutForTheme(ctx, t.id));
+
+        // 1. Editorial shelf title + hairline accent rule
         boolean isRedCarpet = "redcarpet".equals(t.id);
+        int ruleColor = t.accent;
         if (isRedCarpet) {
-            shelfLabel.setTextColor(Color.parseColor("#FF2638")); // Vivid Premiere Ruby Scarlet
-            shelfLabel.setShadowLayer(UiKit.pxf(10), 0, UiKit.pxf(2), Color.argb(240, 0, 0, 0));
-        } else if ("cinema".equals(t.id)) {
-            shelfLabel.setTextColor(Color.parseColor("#F5C26B")); // Marquee warm gold
-            shelfLabel.setShadowLayer(UiKit.pxf(6), 0, UiKit.pxf(1), Color.argb(160, 0, 0, 0));
+            shelfLabel.setTextColor(Color.parseColor("#FFE8A3"));
+            shelfLabel.setShadowLayer(UiKit.pxf(10), 0, UiKit.pxf(2), Color.argb(235, 0, 0, 0));
+            ruleColor = Color.parseColor("#FFE082");
+        } else if (isCinema) {
+            shelfLabel.setTextColor(Color.parseColor("#F5C26B"));
+            shelfLabel.setShadowLayer(UiKit.pxf(8), 0, UiKit.pxf(2), Color.argb(210, 0, 0, 0));
+            ruleColor = Color.parseColor("#F2BA49");
         } else if ("neon".equals(t.id)) {
-            shelfLabel.setTextColor(Color.parseColor("#F472B6")); // Hot synthwave pink
-            shelfLabel.setShadowLayer(UiKit.pxf(8), 0, 0, Color.argb(200, 244, 114, 182));
+            shelfLabel.setTextColor(Color.parseColor("#FDE7F3"));
+            shelfLabel.setShadowLayer(UiKit.pxf(10), 0, 0, Color.argb(190, 244, 63, 94));
+            ruleColor = Color.parseColor("#F43F5E");
         } else if ("metal".equals(t.id)) {
-            shelfLabel.setTextColor(Color.parseColor("#CBD5E1")); // Laser-etched platinum
-            shelfLabel.setShadowLayer(UiKit.pxf(4), 0, UiKit.pxf(1), Color.argb(160, 0, 0, 0));
-        } else if ("glass".equals(t.id)) {
-            shelfLabel.setTextColor(Color.parseColor("#BAE6FD")); // Icy sapphire
-            shelfLabel.setShadowLayer(UiKit.pxf(5), 0, UiKit.pxf(1), Color.argb(140, 0, 0, 0));
+            shelfLabel.setTextColor(Color.parseColor("#E2E8F0"));
+            shelfLabel.setShadowLayer(UiKit.pxf(6), 0, UiKit.pxf(1), Color.argb(180, 0, 0, 0));
+            ruleColor = Color.parseColor("#D6B88C");
+        } else if ("closet".equals(t.id)) {
+            shelfLabel.setTextColor(Color.parseColor("#F3E7D3"));
+            shelfLabel.setShadowLayer(UiKit.pxf(6), 0, UiKit.pxf(2), Color.argb(190, 0, 0, 0));
+            ruleColor = Color.parseColor("#C89B6E");
         } else {
-            shelfLabel.setTextColor(UiKit.INK_DIM);
-            shelfLabel.setShadowLayer(UiKit.pxf(4), 0, UiKit.pxf(1), Color.argb(120, 0, 0, 0));
+            shelfLabel.setTextColor(Color.parseColor("#E0F2FE"));
+            shelfLabel.setShadowLayer(UiKit.pxf(8), 0, UiKit.pxf(1), Color.argb(175, 0, 0, 0));
+            ruleColor = Color.parseColor("#7DD3FC");
+        }
+        if (shelfAccentRule != null) {
+            shelfAccentRule.setBackgroundColor(ruleColor);
         }
 
-        // 2. Saat, Tarih & Hava Durumu
+        // 2. Clock, date & weather harmonized with each room's lighting temperature
         if (isRedCarpet) {
             clock.setTextColor(Color.WHITE);
-            clock.setShadowLayer(UiKit.pxf(8), 0, UiKit.pxf(2), Color.argb(180, 0, 0, 0));
-            date.setTextColor(Color.parseColor("#FFE57F")); // Starlight champagne gold
+            clock.setShadowLayer(UiKit.pxf(8), 0, UiKit.pxf(2), Color.argb(190, 0, 0, 0));
+            date.setTextColor(Color.parseColor("#FFE57F"));
             weather.setTextColor(Color.parseColor("#F5C26B"));
-        } else if ("cinema".equals(t.id)) {
-            clock.setTextColor(Color.parseColor("#FFFDF5")); // Marquee warm ivory
-            clock.setShadowLayer(UiKit.pxf(8), 0, UiKit.pxf(2), Color.argb(180, 0, 0, 0));
-            date.setTextColor(Color.parseColor("#F5C26B")); // Marquee gold
+        } else if (isCinema) {
+            clock.setTextColor(Color.parseColor("#FFFDF5"));
+            clock.setShadowLayer(UiKit.pxf(8), 0, UiKit.pxf(2), Color.argb(190, 0, 0, 0));
+            date.setTextColor(Color.parseColor("#F5C26B"));
             weather.setTextColor(Color.parseColor("#E5A93C"));
         } else if ("neon".equals(t.id)) {
             clock.setTextColor(Color.parseColor("#FFF0F6"));
-            clock.setShadowLayer(UiKit.pxf(10), 0, 0, Color.argb(180, 244, 114, 182));
+            clock.setShadowLayer(UiKit.pxf(10), 0, 0, Color.argb(170, 244, 63, 94));
             date.setTextColor(Color.parseColor("#F472B6"));
-            weather.setTextColor(Color.parseColor("#38BDF8"));
+            weather.setTextColor(Color.parseColor("#22D3EE"));
         } else if ("metal".equals(t.id)) {
             clock.setTextColor(Color.parseColor("#F8FAFC"));
-            clock.setShadowLayer(UiKit.pxf(4), 0, UiKit.pxf(1), Color.argb(160, 0, 0, 0));
-            date.setTextColor(Color.parseColor("#CBD5E1"));
+            clock.setShadowLayer(UiKit.pxf(4), 0, UiKit.pxf(1), Color.argb(170, 0, 0, 0));
+            date.setTextColor(Color.parseColor("#D6B88C"));
             weather.setTextColor(Color.parseColor("#94A3B8"));
-        } else if ("glass".equals(t.id)) {
-            clock.setTextColor(Color.WHITE);
-            clock.setShadowLayer(UiKit.pxf(6), 0, UiKit.pxf(1), Color.argb(140, 0, 0, 0));
-            date.setTextColor(Color.parseColor("#BAE6FD"));
-            weather.setTextColor(Color.parseColor("#7DD3FC"));
         } else if ("closet".equals(t.id)) {
-            clock.setTextColor(Color.parseColor("#FAFAF9"));
-            clock.setShadowLayer(UiKit.pxf(4), 0, UiKit.pxf(1), Color.argb(140, 0, 0, 0));
-            date.setTextColor(Color.parseColor("#D6D3D1"));
-            weather.setTextColor(Color.parseColor("#A8A29E"));
+            clock.setTextColor(Color.parseColor("#FAF6EE"));
+            clock.setShadowLayer(UiKit.pxf(6), 0, UiKit.pxf(2), Color.argb(170, 0, 0, 0));
+            date.setTextColor(Color.parseColor("#E7D6BE"));
+            weather.setTextColor(Color.parseColor("#C89B6E"));
         } else {
-            clock.setTextColor(UiKit.INK);
-            clock.setShadowLayer(UiKit.pxf(6), 0, UiKit.pxf(1), Color.argb(140, 0, 0, 0));
-            date.setTextColor(UiKit.INK_DIM);
+            clock.setTextColor(Color.WHITE);
+            clock.setShadowLayer(UiKit.pxf(6), 0, UiKit.pxf(1), Color.argb(150, 0, 0, 0));
+            date.setTextColor(Color.parseColor("#BAE6FD"));
             weather.setTextColor(Color.parseColor("#7DD3FC"));
         }
 
-        // 3. Alptuğ Dağ İmzası ve Wordmark
+        if (timePlate != null) {
+            timePlate.setTheme(t.id, ruleColor);
+        }
+        if (weatherSep != null) {
+            weatherSep.setBackgroundColor(UiKit.withAlpha(ruleColor, 115));
+        }
+
+        // 3. Alptuğ Dağ signature and wordmark
         mark.setImageBitmap(Brand.signatureForTheme(ctx, t.id, UiKit.px(160)));
         signed.setText(Brand.signedWordmarkForTheme(t.id));
 
-        // 4. Arama Çubuğu (Search Bar)
+        // 4. Harmonize search bar, header buttons, category rail & continue card with the room
         int searchAccent = t.accent;
         if (searchIcon != null) {
             android.graphics.drawable.Drawable sd = ctx.getDrawable(R.drawable.ic_search).mutate();
@@ -1869,8 +1967,70 @@ public class HomeScreen {
             md.setTint(isRedCarpet ? Color.parseColor("#FFE57F") : searchAccent);
             micIcon.setImageDrawable(md);
         }
-        search.setHintTextColor(isRedCarpet ? Color.parseColor("#D4A373") : UiKit.withAlpha(searchAccent, 140));
+        search.setHintTextColor(isRedCarpet ? Color.parseColor("#D4A373") : UiKit.withAlpha(searchAccent, 145));
+
+        if (headerButtons != null) {
+            for (View btn : headerButtons) {
+                View glow = btn.findViewWithTag("hdr_glow");
+                if (glow != null && glow.getBackground() instanceof android.graphics.drawable.GradientDrawable) {
+                    ((android.graphics.drawable.GradientDrawable) glow.getBackground()).setColor(ruleColor);
+                }
+            }
+        }
+        if (rail != null) rail.setThemeAccent(ruleColor);
+        if (continueCard != null) continueCard.setThemeAccent(ruleColor);
         updateSpecialDay(true);
+    }
+
+    /**
+     * Applies one of the 4 spacious modern Home spatial layouts (Gallery, Cinema Stage, Wide Panorama,
+     * Atelier Studio) with zero view recreation or bitmap allocation: adjusts room breathing margins,
+     * header air, shelf title alignment, physical DVD shelf spacing, category rail alignment, and
+     * executive app dock geometry.
+     */
+    public void applyHomeLayout(ThemeManager.Theme t, ThemeManager.HomeLayout layout) {
+        if (layout == null) return;
+        this.currentLayout = layout;
+        boolean isCinema = t != null && "cinema".equals(t.id);
+        // Respect proscenium curtains in Cinema Hall while preserving each layout's breathing feel
+        int sideDesign = isCinema ? Math.max(142, layout.sidePadPx + 24) : layout.sidePadPx;
+        int sidePx = UiKit.px(sideDesign);
+
+        content.setPadding(sidePx, UiKit.px(layout.topPadPx), sidePx, UiKit.px(88));
+        if (headerBar != null) {
+            headerBar.setPadding(UiKit.px(10), UiKit.px(layout.headerPadVPx), UiKit.px(10), UiKit.px(layout.headerPadVPx));
+        }
+
+        // Editorial shelf title alignment & vertical rhythm
+        if (shelfHeaderLp != null && shelfHeaderRow != null) {
+            shelfHeaderLp.gravity = layout.centeredStage ? Gravity.CENTER_HORIZONTAL : Gravity.START;
+            shelfHeaderLp.setMargins(layout.centeredStage ? 0 : UiKit.px(12), UiKit.px(layout.shelfLabelTopPx), 0, 0);
+            shelfHeaderRow.setLayoutParams(shelfHeaderLp);
+        }
+
+        // Physical DVD shelf spans full edge-to-edge viewport while adopting this layout's spacious spacing
+        if (shelfLp != null && shelf != null) {
+            shelfLp.leftMargin = -sidePx;
+            shelfLp.rightMargin = -sidePx;
+            shelf.setLayoutParams(shelfLp);
+            shelf.applyLayout(layout);
+        }
+
+        // Category rail aligns with the stage
+        if (railLp != null && rail != null) {
+            railLp.leftMargin = layout.centeredStage ? -sidePx : 0;
+            railLp.rightMargin = -sidePx;
+            railLp.topMargin = -UiKit.px(26);
+            rail.setLayoutParams(railLp);
+            rail.setCentered(layout.centeredStage);
+        }
+
+        // Spacious executive app dock & grid geometry
+        if (dockLp != null) {
+            dockLp.topMargin = UiKit.px(layout.dockTopGapPx);
+            apps.dockView().setLayoutParams(dockLp);
+        }
+        apps.setLayoutGeometry(layout.columns, sideDesign, layout.tileGutterHPx, layout.tileGutterVPx);
     }
 
     // ---- AI answer card ---------------------------------------------------------------------------
@@ -1893,18 +2053,17 @@ public class HomeScreen {
         if (!force && id.equals(specialDayId)) return;
         specialDayId = id;
         if (day == null) {
+            if (timePlate != null) timePlate.setMourning(false);
             specialBadge.setVisibility(View.GONE);
             return;
         }
+        if (timePlate != null) timePlate.setMourning(day.mourning);
         specialBadgeIcon.setImageDrawable(SpecialDayArt.drawable(day.icon, day.accent));
         specialBadgeText.setText(day.mourning && day.subtitle != null && !day.subtitle.isEmpty()
                 ? (day.title + "  ·  " + day.subtitle)
                 : day.title);
-        android.graphics.drawable.GradientDrawable gd = new android.graphics.drawable.GradientDrawable();
-        gd.setCornerRadius(UiKit.pxf(14));
+        specialBadgeText.setShadowLayer(UiKit.pxf(6), 0, UiKit.pxf(1), Color.argb(190, 0, 0, 0));
         if (day.mourning) {
-            gd.setColor(Color.argb(225, 18, 19, 24));
-            gd.setStroke(UiKit.px(1), Color.argb(185, 156, 163, 175));
             specialBadgeText.setTextColor(Color.parseColor("#E5E7EB"));
             // a solemn tone for the whole header on 10 Kasım
             clock.setTextColor(Color.parseColor("#E5E7EB"));
@@ -1913,11 +2072,10 @@ public class HomeScreen {
             weather.setTextColor(Color.parseColor("#9CA3AF"));
             shelfLabel.setTextColor(Color.parseColor("#D1D5DB"));
         } else {
-            gd.setColor(Color.argb(200, 160, 18, 28));
-            gd.setStroke(UiKit.px(1), Color.argb(200, 255, 255, 255));
-            specialBadgeText.setTextColor(Color.WHITE);
+            specialBadgeText.setTextColor(Color.parseColor("#FFFDF7"));
         }
-        specialBadge.setBackground(gd);
+        specialBadge.setBackground(new TimepieceObservatory.SpecialBadgeDrawable(day.mourning));
+        specialBadge.setElevation(UiKit.pxf(4));
         specialBadge.setClickable(true);
         specialBadge.setOnClickListener(v -> {
             if (ctx instanceof com.cinetv.launcher.MainActivity) {

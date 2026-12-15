@@ -129,112 +129,235 @@ public final class DvdCase {
      * per size: a film's cover is then just these two and its poster (identical pixels, a fraction of the work).
      */
     private static final java.util.HashMap<String, Bitmap[]> SHELLS = new java.util.HashMap<>();
+    private static Bitmap PAPER_GRAIN;
 
-    private static synchronized Bitmap[] shell(int w, int h) {
-        boolean light = UiKit.isLight();
-        String key = w + "x" + h + (light ? "L" : "D");
+    /**
+     * 64x64 seamless satin offset-print paper micro-grain tile (170gsm art stock).
+     * Baked once (~16 KB) and tiled over covers & spines so printed artwork feels like real paper
+     * under clear polypropylene rather than a flat digital bitmap.
+     */
+    private static synchronized Bitmap paperGrainTile() {
+        if (PAPER_GRAIN != null && !PAPER_GRAIN.isRecycled()) return PAPER_GRAIN;
+        int s = 64;
+        Bitmap tile = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
+        int[] px = new int[s * s];
+        java.util.Random rng = new java.util.Random(42199L);
+        for (int i = 0; i < px.length; i++) {
+            int n = rng.nextInt(100);
+            if (n < 16) {
+                // Fine microscopic cotton/wood fiber fleck (subtle light tooth)
+                px[i] = Color.argb(11 + rng.nextInt(10), 255, 252, 244);
+            } else if (n < 32) {
+                // Micro-valley ink absorption tooth
+                px[i] = Color.argb(12 + rng.nextInt(11), 12, 10, 14);
+            } else {
+                px[i] = Color.TRANSPARENT;
+            }
+        }
+        tile.setPixels(px, 0, s, 0, 0, s, s);
+        PAPER_GRAIN = tile;
+        return tile;
+    }
+
+    private static String themeKey(Context ctx) {
+        try {
+            if (ctx != null) return com.cinetv.launcher.service.ThemeManager.current(ctx).id;
+        } catch (Throwable ignored) {}
+        return com.cinetv.launcher.service.ThemeManager.DEFAULT_THEME;
+    }
+
+    private static synchronized Bitmap[] shell(String themeId, int w, int h) {
+        String tid = themeId == null ? com.cinetv.launcher.service.ThemeManager.DEFAULT_THEME : themeId;
+        String key = tid + "_" + w + "x" + h;
         Bitmap[] cached = SHELLS.get(key);
         if (cached != null && !cached[0].isRecycled() && !cached[1].isRecycled()) return cached;
         float corner = w * 0.03f, lip = w * 0.016f;
         RectF insert = insert(w, h);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
 
-        // Plastic shell (obsidian 4K UHD polycarbonate, or porcelain matte white in light room); paper insert sits recessed inside.
+        // Bespoke physical collector's case shell material per room:
+        int[] shellGrad;
+        int[] bevelGrad;
+        int shoulderTint;
+        int foilTint = 0xFFF1F5F9;
+        int insertFoilStroke = 0;
+        switch (tid) {
+            case "metal":
+                // Anodized brushed-titanium SteelBook shell with warm champagne chamfer
+                shellGrad = new int[]{0xFF3E4450, 0xFF232831, 0xFF12151B};
+                bevelGrad = new int[]{0xD8F8FAFC, 0x8CD6B88C, 0xA0000000};
+                shoulderTint = Color.argb(56, 226, 214, 194);
+                foilTint = 0xFFE8DCC8;
+                insertFoilStroke = Color.argb(108, 214, 184, 140);
+                break;
+            case "cinema":
+                // Grand theater mahogany-burgundy collector slipcase with antique brass hairline
+                shellGrad = new int[]{0xFF3A0B12, 0xFF210509, 0xFF0E0204};
+                bevelGrad = new int[]{0xD2F2BA49, 0x6EB5862A, 0xB0000000};
+                shoulderTint = Color.argb(46, 242, 186, 73);
+                foilTint = 0xFFF7D783;
+                insertFoilStroke = Color.argb(125, 242, 186, 73);
+                break;
+            case "closet":
+                // Criterion archival smoked-walnut / charcoal matte Scanavo collector shell
+                shellGrad = new int[]{0xFF2E261F, 0xFF1D1814, 0xFF100D0B};
+                bevelGrad = new int[]{0xC8F3E7D3, 0x6CC89B6E, 0xA8000000};
+                shoulderTint = Color.argb(38, 243, 231, 211);
+                foilTint = 0xFFF3E7D3;
+                insertFoilStroke = Color.argb(95, 218, 188, 152);
+                break;
+            case "neon":
+                // Rain-slicked Tokyo-Noir cyber-polycarbonate shell with dual rose/cyan edge catch
+                shellGrad = new int[]{0xFF150E26, 0xFF0B0A1B, 0xFF05050F};
+                bevelGrad = new int[]{0xD8F43F5E, 0x8C8B5CF6, 0xD422D3EE};
+                shoulderTint = Color.argb(52, 34, 211, 238);
+                foilTint = 0xFFE2F5FF;
+                insertFoilStroke = Color.argb(98, 244, 63, 94);
+                break;
+            case "redcarpet":
+                // Cannes gala crimson satin-lacquer collector box with gilded champagne bevel
+                shellGrad = new int[]{0xFF520813, 0xFF31040B, 0xFF160205};
+                bevelGrad = new int[]{0xE6FFF4C2, 0xA8FFE082, 0xB8000000};
+                shoulderTint = Color.argb(58, 255, 224, 130);
+                foilTint = 0xFFFFE598;
+                insertFoilStroke = Color.argb(148, 255, 224, 130);
+                break;
+            default:
+                // Liquid Glass: translucent sapphire-crystal acrylic keep case with glacial ice bevel
+                shellGrad = new int[]{0xFF172D4B, 0xFF0D1D34, 0xFF060E1D};
+                bevelGrad = new int[]{0xE0FFFFFF, 0x8C7DD3FC, 0x98050D1A};
+                shoulderTint = Color.argb(66, 186, 230, 253);
+                foilTint = 0xFFE0F2FE;
+                insertFoilStroke = Color.argb(115, 125, 211, 252);
+                break;
+        }
+
         Bitmap under = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(under);
-        p.setShader(new LinearGradient(0, 0, w, h,
-                new int[]{Color.parseColor(light ? "#F4F6FA" : "#222630"),
-                        Color.parseColor(light ? "#E2E6EE" : "#11131A"),
-                        Color.parseColor(light ? "#CCD1DC" : "#06070A")},
-                new float[]{0f, 0.42f, 1f}, Shader.TileMode.CLAMP));
+        p.setShader(new LinearGradient(0, 0, w, h, shellGrad, new float[]{0f, 0.44f, 1f}, Shader.TileMode.CLAMP));
         c.drawRoundRect(new RectF(0, 0, w, h), corner, corner, p);
         p.setShader(null);
 
-        // Outer Fresnel chamfer highlight along top and left rim of the molded case
+        // Brushed horizontal grain on metallic SteelBook lip
+        if ("metal".equals(tid)) {
+            Paint grain = new Paint();
+            grain.setStrokeWidth(1f);
+            for (int y = 2; y < h; y += 3) {
+                grain.setColor((y % 6 == 0) ? Color.argb(16, 255, 255, 255) : Color.argb(14, 0, 0, 0));
+                c.drawLine(0, y, w, y, grain);
+            }
+        }
+
+        // Outer Fresnel chamfer highlight along the molded case perimeter
         Paint outerBevel = new Paint(Paint.ANTI_ALIAS_FLAG);
         outerBevel.setStyle(Paint.Style.STROKE);
-        outerBevel.setStrokeWidth(Math.max(1.2f, w * 0.0045f));
-        outerBevel.setShader(new LinearGradient(0, 0, w, h,
-                new int[]{Color.argb(light ? 170 : 125, 255, 255, 255), Color.argb(24, 186, 230, 253), Color.argb(85, 0, 0, 0)},
-                new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
+        outerBevel.setStrokeWidth(Math.max(1.3f, w * 0.0052f));
+        outerBevel.setShader(new LinearGradient(0, 0, w, h, bevelGrad, new float[]{0f, 0.48f, 1f}, Shader.TileMode.CLAMP));
         c.drawRoundRect(new RectF(0.8f, 0.8f, w - 0.8f, h - 0.8f), corner, corner, outerBevel);
 
-        // Amaray moulded latch tabs & opening thumb-catch notch on right edge:
+        // Moulded latch tabs & opening thumb-catch notch on right edge
         Paint latchP = new Paint(Paint.ANTI_ALIAS_FLAG);
         float notchY0 = h * 0.44f, notchY1 = h * 0.56f;
-        latchP.setColor(Color.argb(light ? 55 : 155, 0, 0, 0));
+        latchP.setColor(Color.argb(155, 0, 0, 0));
         c.drawRoundRect(new RectF(w - lip * 1.65f, notchY0, w - lip * 0.2f, notchY1), lip * 0.4f, lip * 0.4f, latchP);
-        latchP.setColor(Color.argb(light ? 95 : 58, 255, 255, 255));
+        latchP.setColor(Color.argb(72, Color.red(foilTint), Color.green(foilTint), Color.blue(foilTint)));
         c.drawLine(w - lip * 1.65f, notchY0, w - lip * 0.2f, notchY0, latchP);
-        latchP.setColor(Color.argb(light ? 45 : 115, 0, 0, 0));
+        latchP.setColor(Color.argb(115, 0, 0, 0));
         c.drawRect(w - lip * 1.15f, h * 0.20f, w - lip * 0.35f, h * 0.23f, latchP);
         c.drawRect(w - lip * 1.15f, h * 0.77f, w - lip * 0.35f, h * 0.80f, latchP);
 
         Bitmap over = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         c = new Canvas(over);
-        // Hinge: the moulded strip next to the spine, seen through the clearcoat sleeve with deep AO ridges.
+        // Hinge ridges along the spine side
         float hinge = w * 0.060f;
         p.setShader(new LinearGradient(0, 0, hinge, 0,
-                new int[]{Color.argb(148, 0, 0, 0), Color.argb(56, 0, 0, 0), Color.argb(88, 0, 0, 0), Color.TRANSPARENT},
+                new int[]{Color.argb(148, 0, 0, 0), Color.argb(54, 0, 0, 0), Color.argb(84, 0, 0, 0), Color.TRANSPARENT},
                 new float[]{0f, 0.55f, 0.88f, 1f}, Shader.TileMode.CLAMP));
         c.drawRect(insert.left, insert.top, insert.left + hinge, insert.bottom, p);
         p.setShader(null);
         float[] ridges = {0.34f, 0.68f, 0.96f};
         for (float r : ridges) {
             float x = insert.left + hinge * r;
-            p.setColor(Color.argb(82, 255, 255, 255));
+            p.setColor(Color.argb(80, Color.red(foilTint), Color.green(foilTint), Color.blue(foilTint)));
             c.drawRect(x, insert.top, x + Math.max(1f, w * 0.0042f), insert.bottom, p);
             p.setColor(Color.argb(105, 0, 0, 0));
             c.drawRect(x + Math.max(1f, w * 0.0042f), insert.top, x + Math.max(2.2f, w * 0.0095f), insert.bottom, p);
         }
 
-        // The rounded shoulder where the cover curves into the spine catches a crisp Fresnel specular strip.
-        p.setShader(new LinearGradient(0, 0, w * 0.040f, 0,
-                new int[]{Color.argb(105, 255, 255, 255), Color.argb(34, 210, 236, 255), Color.TRANSPARENT},
-                new float[]{0f, 0.34f, 1f}, Shader.TileMode.CLAMP));
-        c.drawRect(0, 0, w * 0.040f, h, p);
+        // Rounded shoulder Fresnel specular strip tinted to the room's key light
+        p.setShader(new LinearGradient(0, 0, w * 0.042f, 0,
+                new int[]{Color.argb(112, 255, 255, 255), shoulderTint, Color.TRANSPARENT},
+                new float[]{0f, 0.36f, 1f}, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, w * 0.042f, h, p);
         p.setShader(null);
 
-        // Clear polypropylene sleeve: dual-angle studio softbox Fresnel glare + subtle top sky bounce.
+        // Clear polypropylene sleeve studio softbox glare (matte-calibrated for Film Closet)
+        int glossPeak = "closet".equals(tid) ? 14 : ("glass".equals(tid) ? 34 : 24);
         p.setShader(new LinearGradient(0, 0, w * 0.92f, h * 0.68f,
-                new int[]{Color.argb(0, 255, 255, 255), Color.argb(26, 255, 255, 255), Color.argb(8, 224, 242, 254), Color.argb(0, 255, 255, 255)},
+                new int[]{Color.TRANSPARENT, Color.argb(glossPeak, 255, 255, 255),
+                        Color.argb(glossPeak / 2, Color.red(foilTint), Color.green(foilTint), Color.blue(foilTint)),
+                        Color.TRANSPARENT},
                 new float[]{0.20f, 0.38f, 0.50f, 0.64f}, Shader.TileMode.CLAMP));
         c.drawRoundRect(insert, corner * 0.4f, corner * 0.4f, p);
-        p.setShader(new LinearGradient(0, 0, 0, h * 0.32f, Color.argb(20, 255, 255, 255), Color.TRANSPARENT, Shader.TileMode.CLAMP));
+        p.setShader(new LinearGradient(0, 0, 0, h * 0.30f, Color.argb(glossPeak - 4, 255, 255, 255), Color.TRANSPARENT, Shader.TileMode.CLAMP));
         c.drawRoundRect(insert, corner * 0.4f, corner * 0.4f, p);
-        // Subtle bottom bounce & ambient vignette for 3D depth grounding
-        p.setShader(new LinearGradient(0, h * 0.78f, 0, h, Color.TRANSPARENT, Color.argb(46, 0, 0, 0), Shader.TileMode.CLAMP));
+        p.setShader(new LinearGradient(0, h * 0.78f, 0, h, Color.TRANSPARENT, Color.argb(52, 0, 0, 0), Shader.TileMode.CLAMP));
         c.drawRoundRect(insert, corner * 0.4f, corner * 0.4f, p);
+
+        // Subtle polypropylene heat-pull tension ripples beside the hinge crease
+        float waveX0 = insert.left + hinge * 1.05f;
+        float waveX1 = insert.left + hinge * 2.55f;
+        p.setShader(new LinearGradient(waveX0, 0, waveX1, 0,
+                new int[]{Color.TRANSPARENT, Color.argb(Math.max(8, glossPeak / 2), 255, 255, 255),
+                        Color.argb(12, 0, 0, 0), Color.argb(Math.max(6, glossPeak / 3), 255, 255, 255), Color.TRANSPARENT},
+                new float[]{0f, 0.28f, 0.52f, 0.74f, 1f}, Shader.TileMode.CLAMP));
+        c.drawRect(waveX0, insert.top, waveX1, insert.bottom, p);
+
+        // Recessed sleeve-to-paper edge ambient occlusion along right & top/bottom margins
+        p.setShader(new LinearGradient(insert.right - w * 0.032f, 0, insert.right, 0,
+                Color.TRANSPARENT, Color.argb(54, 0, 0, 0), Shader.TileMode.CLAMP));
+        c.drawRect(insert.right - w * 0.032f, insert.top, insert.right, insert.bottom, p);
+        p.setShader(new LinearGradient(0, insert.top, 0, insert.top + h * 0.022f,
+                Color.argb(46, 0, 0, 0), Color.TRANSPARENT, Shader.TileMode.CLAMP));
+        c.drawRect(insert.left, insert.top, insert.right, insert.top + h * 0.022f, p);
+
+        // Micro specular pin-highlights on the molded upper-left & upper-right plastic corners
+        p.setShader(new android.graphics.RadialGradient(corner * 1.1f, corner * 1.1f, corner * 2.2f,
+                new int[]{Color.argb(125, 255, 255, 255), Color.TRANSPARENT}, null, Shader.TileMode.CLAMP));
+        c.drawCircle(corner * 1.1f, corner * 1.1f, corner * 2.2f, p);
+        p.setShader(new android.graphics.RadialGradient(w - corner * 1.1f, corner * 1.1f, corner * 1.8f,
+                new int[]{Color.argb(85, Color.red(foilTint), Color.green(foilTint), Color.blue(foilTint)), Color.TRANSPARENT}, null, Shader.TileMode.CLAMP));
+        c.drawCircle(w - corner * 1.1f, corner * 1.1f, corner * 1.8f, p);
         p.setShader(null);
 
-        // Ultrasonic heat-welded Mylar seams along top and bottom edges of clear sleeve:
+        // Ultrasonic heat-welded Mylar seams along top and bottom edges of clear sleeve
         float seamTop = insert.top - lip * 0.28f;
         float seamBot = insert.bottom + lip * 0.28f;
         Paint seamP = new Paint(Paint.ANTI_ALIAS_FLAG);
         seamP.setStrokeWidth(Math.max(1f, w * 0.003f));
-        seamP.setColor(Color.argb(72, 255, 255, 255));
+        seamP.setColor(Color.argb(76, Color.red(foilTint), Color.green(foilTint), Color.blue(foilTint)));
         c.drawLine(insert.left, seamTop, insert.right, seamTop, seamP);
         c.drawLine(insert.left, seamBot, insert.right, seamBot, seamP);
         seamP.setColor(Color.argb(88, 0, 0, 0));
         c.drawLine(insert.left, seamTop + 1.2f, insert.right, seamTop + 1.2f, seamP);
         c.drawLine(insert.left, seamBot + 1.2f, insert.right, seamBot + 1.2f, seamP);
 
-        // Embossed metallic silver "DVD VIDEO" emblem in the plastic header:
+        // Embossed metallic "DVD VIDEO" emblem in the plastic header
         float logoScale = w / 260f;
-        drawDvdVideoLogo(c, w - insert.right * 0.14f - 24f * logoScale, insert.top * 0.52f, logoScale * 0.65f, 210);
+        drawDvdVideoLogo(c, w - insert.right * 0.14f - 24f * logoScale, insert.top * 0.52f, logoScale * 0.65f, 215, foilTint);
 
-        // Paper sits under the lip: a hairline of shadow where they meet (reads as physical depth, not a flat border).
+        // Recessed insert depth hairline
         Paint inner = new Paint(Paint.ANTI_ALIAS_FLAG);
         inner.setStyle(Paint.Style.STROKE);
         inner.setStrokeWidth(Math.max(1.2f, w * 0.0065f));
-        inner.setColor(Color.argb(92, 0, 0, 0));
+        inner.setColor(Color.argb(96, 0, 0, 0));
         c.drawRoundRect(insert, corner * 0.4f, corner * 0.4f, inner);
 
-        // Micro paper-cut edge highlight on top and right of the insert:
+        // Room-matched collector's hairline rim around the insert edge
         Paint paperCut = new Paint(Paint.ANTI_ALIAS_FLAG);
         paperCut.setStyle(Paint.Style.STROKE);
-        paperCut.setStrokeWidth(Math.max(0.85f, w * 0.0025f));
-        paperCut.setColor(Color.argb(62, 255, 255, 255));
+        paperCut.setStrokeWidth(Math.max(0.95f, w * 0.0032f));
+        paperCut.setColor(insertFoilStroke != 0 ? insertFoilStroke : Color.argb(68, 255, 255, 255));
         c.drawRoundRect(insert, corner * 0.4f, corner * 0.4f, paperCut);
 
         cached = new Bitmap[]{under, over};
@@ -248,7 +371,7 @@ public final class DvdCase {
     }
 
     static Bitmap bakeCover(Context ctx, Bitmap poster, String title, int year, int accent, int w, int h) {
-        Bitmap[] shell = shell(w, h);
+        Bitmap[] shell = shell(themeKey(ctx), w, h);
         boolean rgb565 = ctx != null && com.cinetv.launcher.device.PerformanceProfile.lowMemory(ctx);
         Bitmap out;
         Canvas c;
@@ -285,6 +408,20 @@ public final class DvdCase {
         } else if (title != null && !title.isEmpty()) {
             drawFallbackInsert(ctx, c, insert, corner * 0.4f, title, year, accent);
         }
+        // Offset-printed satin 170gsm paper micro-fiber grain & soft trimmed paper-edge thickness
+        Bitmap grain = paperGrainTile();
+        if (grain != null && !grain.isRecycled()) {
+            Paint gp = new Paint(Paint.FILTER_BITMAP_FLAG);
+            gp.setShader(new BitmapShader(grain, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT));
+            c.drawRoundRect(insert, corner * 0.4f, corner * 0.4f, gp);
+        }
+        // Crisp 1px trimmed white paper stock cut-edge catching ambient room light along right & bottom of insert
+        Paint cutEdge = new Paint(Paint.ANTI_ALIAS_FLAG);
+        cutEdge.setStrokeWidth(Math.max(0.8f, w * 0.0022f));
+        cutEdge.setColor(Color.argb(64, 248, 244, 236));
+        c.drawLine(insert.right - 0.6f, insert.top + corner, insert.right - 0.6f, insert.bottom - corner, cutEdge);
+        c.drawLine(insert.left + corner, insert.bottom - 0.6f, insert.right - corner, insert.bottom - 0.6f, cutEdge);
+
         c.drawBitmap(shell[1], 0, 0, null);
         return out;
     }
@@ -341,10 +478,10 @@ public final class DvdCase {
     private static final java.util.HashMap<String, DvdCase> BLANKS = new java.util.HashMap<>();
 
     public static synchronized DvdCase blank(Context ctx, int w, int h) {
-        String key = w + "x" + h + (UiKit.isLight() ? "L" : "D");
+        String key = themeKey(ctx) + "_" + w + "x" + h;
         DvdCase d = BLANKS.get(key);
         if (d == null || d.cover == null || d.cover.isRecycled()) {
-            int grey = UiKit.isLight() ? Color.parseColor("#C9CCD3") : Color.parseColor("#2A2A30");
+            int grey = Color.parseColor("#2A2A30");
             d = new DvdCase(bakeCover(ctx, null, "", 0, grey, w, h),
                     bakeSpine(ctx, "", null, 0, grey, Math.max(6, Math.round(w * DEPTH)), h), grey, null, true, false, false);
             d.placeholder = true;
@@ -376,49 +513,48 @@ public final class DvdCase {
     public static synchronized void trimCaches() {
         HALO_CACHE.evictAll();
         SHELLS.clear();
+        BLANKS.clear();
+        THEME_EDGES.clear();
     }
 
     static Bitmap bakeSpine(Context ctx, String title, Bitmap logo, int year, int accent, int w, int h) {
         boolean lowMem = ctx != null && com.cinetv.launcher.device.PerformanceProfile.lowMemory(ctx);
         Bitmap out = Bitmap.createBitmap(w, h, lowMem ? Bitmap.Config.RGB_565 : Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(out);
+        String currentTheme = themeKey(ctx);
         float[] hsv = new float[3];
         Color.colorToHSV(accent, hsv);
-        hsv[1] = Math.min(hsv[1], 0.7f);
-        boolean lightRoom = UiKit.isLight();
-        hsv[2] = lightRoom ? 0.58f : 0.30f;
+        hsv[1] = Math.min(hsv[1], "closet".equals(currentTheme) ? 0.45f : ("metal".equals(currentTheme) ? 0.35f : 0.7f));
+        hsv[2] = 0.30f;
         int base = Color.HSVToColor(hsv);
-        hsv[2] = lightRoom ? 0.40f : 0.14f;
+        hsv[2] = 0.14f;
         int deep = Color.HSVToColor(hsv);
 
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        // Rounded spine: darker towards both edges, a highlight running down the middle-left.
-        p.setShader(new LinearGradient(0, 0, w, 0,
-                new int[]{deep, base, Color.argb(255, Math.min(255, Color.red(base) + 40), Math.min(255, Color.green(base) + 40),
-                        Math.min(255, Color.blue(base) + 40)), base, deep},
-                new float[]{0f, 0.25f, 0.42f, 0.7f, 1f}, Shader.TileMode.CLAMP));
+        // 1. Flat printed spine art stock base (cylindrical wrap shading applied AFTER lettering so ink bends with the paper!)
+        p.setColor(base);
         c.drawRect(0, 0, w, h, p);
-        p.setShader(null);
-        // Both long edges curve away: a thin light rim and a darker roll-off, so it reads as a rounded plastic spine.
-        p.setColor(Color.argb(70, 255, 255, 255));
-        c.drawRect(0, 0, Math.max(1, w * 0.06f), h, p);
-        c.drawRect(w - Math.max(1, w * 0.06f), 0, w, h, p);
-        float lip = h * 0.012f;
-        p.setColor(Color.parseColor(lightRoom ? "#C9CCD3" : "#0C0C0F"));
-        c.drawRect(0, 0, w, lip, p);
-        c.drawRect(0, h - lip, w, h, p);
 
-        // Top: Embossed silver "DVD VIDEO" emblem
+        // Theme-matched collector spine rim & top/bottom end-caps
+        int capColor;
+        int foilColor;
+        switch (currentTheme) {
+            case "metal": capColor = 0xFF252A34; foilColor = 0xFFE8DCC8; break;
+            case "cinema": capColor = 0xFF2A060B; foilColor = 0xFFF7D783; break;
+            case "closet": capColor = 0xFF201A15; foilColor = 0xFFF3E7D3; break;
+            case "neon": capColor = 0xFF0E0B1E; foilColor = 0xFF67E8F9; break;
+            case "redcarpet": capColor = 0xFF3A050D; foilColor = 0xFFFFE598; break;
+            default: capColor = 0xFF0E1F38; foilColor = 0xFFE0F2FE; break;
+        }
+        float lip = h * 0.014f;
+
+        // 2. Top: Embossed metallic "DVD VIDEO" emblem tinted to room hardware
         float spineLogoScale = w / 48f;
-        drawDvdVideoLogo(c, w / 2f, lip + w * 0.52f, spineLogoScale * 0.65f, 235);
+        drawDvdVideoLogo(c, w / 2f, lip + w * 0.52f, spineLogoScale * 0.65f, 235, foilColor);
 
+        // 3. Spine title printed into the paper stock with subtle foil/letterpress micro-deboss depth
         TextPaint tp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-        String currentTheme = "";
-        try {
-            if (ctx != null) currentTheme = com.cinetv.launcher.service.ThemeManager.current(ctx).id;
-        } catch (Throwable ignored) {}
         tp.setTypeface(FontManager.getThemeSpineTypeface(currentTheme, ctx));
-        tp.setColor(Color.argb(242, 255, 255, 255));
         tp.setTextSize(w * 0.44f);
         float spacing = "glass".equals(currentTheme) ? 0.12f : ("cinema".equals(currentTheme) || "closet".equals(currentTheme) ? 0.08f : 0.05f);
         tp.setLetterSpacing(spacing);
@@ -429,22 +565,67 @@ public final class DvdCase {
         c.translate(w / 2f, titleStartY);
         c.rotate(90);
         Paint.FontMetrics fm = tp.getFontMetrics();
-        c.drawText(text, 0, -(fm.ascent + fm.descent) / 2f, tp);
+        float baseline = -(fm.ascent + fm.descent) / 2f;
+        // Subtle debossed shadow under ink so text sits physically into the coated spine stock
+        tp.setColor(Color.argb(150, 0, 0, 0));
+        c.drawText(text, 0.6f, baseline + 0.8f, tp);
+        // Printed matte/foil ink pass (alpha 236 so paper tooth breathes faintly through the ink)
+        tp.setColor(Color.argb(236, Color.red(foilColor), Color.green(foilColor), Color.blue(foilColor)));
+        c.drawText(text, 0, baseline, tp);
         c.restore();
 
-        // Bottom: Authentic studio technical specs (DVD-9, Dolby Audio, Region ALL, Barcode)
+        // 4. Bottom: Authentic studio technical specs (DVD-9, Dolby Audio, Region ALL, Barcode)
         drawSpineSpecs(c, w, h, year);
+
+        // 5. Paper micro-fiber grain over the printed spine
+        Bitmap grain = paperGrainTile();
+        if (grain != null && !grain.isRecycled()) {
+            Paint gp = new Paint(Paint.FILTER_BITMAP_FLAG);
+            gp.setShader(new BitmapShader(grain, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT));
+            c.drawRect(0, lip, w, h - lip, gp);
+        }
+
+        // 6. Cylindrical spine curvature lighting & clear polypropylene sleeve specular wrap OVER ink
+        p.setShader(new LinearGradient(0, 0, w, 0,
+                new int[]{Color.argb(158, 0, 0, 0), Color.argb(28, 0, 0, 0),
+                        Color.argb(58, 255, 255, 255), Color.argb(18, 0, 0, 0), Color.argb(168, 0, 0, 0)},
+                new float[]{0f, 0.22f, 0.40f, 0.72f, 1f}, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, w, h, p);
+        p.setShader(null);
+
+        // Dual physical fold creases along the left & right spine edges
+        p.setColor(Color.argb(82, Color.red(foilColor), Color.green(foilColor), Color.blue(foilColor)));
+        c.drawRect(0, 0, Math.max(1f, w * 0.06f), h, p);
+        c.drawRect(w - Math.max(1f, w * 0.06f), 0, w, h, p);
+        p.setColor(Color.argb(115, 0, 0, 0));
+        c.drawRect(Math.max(1f, w * 0.06f), 0, Math.max(2f, w * 0.11f), h, p);
+        c.drawRect(w - Math.max(2f, w * 0.11f), 0, w - Math.max(1f, w * 0.06f), h, p);
+
+        // Molded top & bottom polypropylene spine end-caps with subtle light bevel
+        p.setColor(capColor);
+        c.drawRect(0, 0, w, lip, p);
+        c.drawRect(0, h - lip, w, h, p);
+        p.setColor(Color.argb(68, 255, 255, 255));
+        c.drawRect(0, lip, w, lip + Math.max(1f, h * 0.002f), p);
+        c.drawRect(0, h - lip - Math.max(1f, h * 0.002f), w, h - lip, p);
         return out;
     }
 
     /**
-     * Draws the iconic embossed silver metallic "DVD VIDEO" emblem with its optical disc oval.
+     * Draws the iconic embossed metallic "DVD VIDEO" emblem with its optical disc oval.
      */
     static void drawDvdVideoLogo(Canvas c, float cx, float cy, float scale, int alpha) {
+        drawDvdVideoLogo(c, cx, cy, scale, alpha, 0xFFF1F5F9);
+    }
+
+    static void drawDvdVideoLogo(Canvas c, float cx, float cy, float scale, int alpha, int foilTint) {
         if (alpha <= 0) return;
+        int r = Color.red(foilTint), g = Color.green(foilTint), b = Color.blue(foilTint);
+        int mid = Color.rgb(Math.round(r * 0.68f), Math.round(g * 0.68f), Math.round(b * 0.68f));
+        int dark = Color.rgb(Math.round(r * 0.44f), Math.round(g * 0.44f), Math.round(b * 0.44f));
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setShader(new LinearGradient(cx - 30 * scale, cy - 20 * scale, cx + 30 * scale, cy + 20 * scale,
-                new int[]{0xFFF1F5F9, 0xFF94A3B8, 0xFFFFFFFF, 0xFF64748B}, null, Shader.TileMode.CLAMP));
+                new int[]{foilTint, mid, 0xFFFFFFFF, dark}, null, Shader.TileMode.CLAMP));
         p.setAlpha(alpha);
 
         TextPaint tp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
@@ -544,23 +725,51 @@ public final class DvdCase {
         }
     }
 
-    private static Bitmap edge, edgeLight, wrap;
+    private static final java.util.HashMap<String, Bitmap> THEME_EDGES = new java.util.HashMap<>();
+    private static Bitmap wrap;
 
-    /** Polystyrene for the top, bottom and opening edges: black, or white keep-case plastic in the light room. */
+    /** Backward-compatible overload delegating to the default crystal case edge. */
     public static synchronized Bitmap edge(boolean light) {
-        if (light ? edgeLight == null : edge == null) {
-            Bitmap b = Bitmap.createBitmap(16, 64, Bitmap.Config.ARGB_8888);
-            Canvas c = new Canvas(b);
-            Paint p = new Paint();
-            p.setShader(new LinearGradient(0, 0, 16, 0, light
-                    ? new int[]{Color.parseColor("#D9DBE1"), Color.parseColor("#F4F5F8"), Color.parseColor("#CDD0D7")}
-                    : new int[]{Color.parseColor("#1C1C21"), Color.parseColor("#2E2E35"), Color.parseColor("#141418")},
-                    new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
-            c.drawRect(0, 0, 16, 64, p);
-            if (light) edgeLight = b;
-            else edge = b;
+        return edge(com.cinetv.launcher.service.ThemeManager.DEFAULT_THEME);
+    }
+
+    /** Physical top, bottom, and opening edge material matched 1:1 to each room's collector's case. */
+    public static synchronized Bitmap edge(String themeId) {
+        String tid = themeId == null ? com.cinetv.launcher.service.ThemeManager.DEFAULT_THEME : themeId;
+        Bitmap cached = THEME_EDGES.get(tid);
+        if (cached != null && !cached.isRecycled()) return cached;
+        int[] cols;
+        switch (tid) {
+            case "metal":
+                cols = new int[]{0xFF282D36, 0xFF6B7382, 0xFF1D2129};
+                break;
+            case "cinema":
+                cols = new int[]{0xFF2A060B, 0xFF6E261E, 0xFF1A0306};
+                break;
+            case "closet":
+                cols = new int[]{0xFF231C16, 0xFF4A3B2D, 0xFF18130F};
+                break;
+            case "neon":
+                cols = new int[]{0xFF100C22, 0xFF3E1F4E, 0xFF0A1B2E};
+                break;
+            case "redcarpet":
+                cols = new int[]{0xFF3D060E, 0xFF8C2426, 0xFF240308};
+                break;
+            default:
+                cols = new int[]{0xFF10223B, 0xFF366294, 0xFF0A1629};
+                break;
         }
-        return light ? edgeLight : edge;
+        Bitmap b = Bitmap.createBitmap(16, 64, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        Paint p = new Paint();
+        p.setShader(new LinearGradient(0, 0, 16, 0, cols, new float[]{0f, 0.46f, 1f}, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, 16, 64, p);
+        // Subtle seam groove down the center of the opening edge where front & back shells meet
+        p.setShader(null);
+        p.setColor(Color.argb(120, 0, 0, 0));
+        c.drawRect(7f, 0, 9f, 64, p);
+        THEME_EDGES.put(tid, b);
+        return b;
     }
 
     /**

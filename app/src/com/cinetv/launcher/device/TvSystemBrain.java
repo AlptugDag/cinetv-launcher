@@ -486,6 +486,10 @@ public final class TvSystemBrain {
                         .put("standby", hi.standby));
             }
             o.put("inputs", inArr);
+            OptimizationRuleEngine.OptimizationPlan opt = OptimizationRuleEngine.lastPlan();
+            if (opt != null) {
+                o.put("optimization", opt.toJson());
+            }
         } catch (Throwable ignored) {}
         return o;
     }

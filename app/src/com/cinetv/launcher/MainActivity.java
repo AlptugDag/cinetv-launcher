@@ -219,6 +219,24 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         }
         applyTheme(ThemeManager.current(this).id, false);
         home.applySpatial(Prefs.spatial3d(this));
+        home.controlCenter.setActions(new com.cinetv.launcher.ui.TvControlCenter.Actions() {
+            @Override public void onStartScreensaver() { showScreensaver(); }
+            @Override public void onToggleNightMode() {
+                boolean next = !com.cinetv.launcher.device.NightCare.isVisualPrefEnabled(MainActivity.this);
+                com.cinetv.launcher.device.NightCare.setVisualActive(MainActivity.this, next);
+                applyAppearance();
+            }
+            @Override public void onSelectTheme(String themeId) { applyTheme(themeId); }
+            @Override public void onSelectLayout(String layoutId) { applyHomeLayout(layoutId); }
+            @Override public void onQuickOptimize() { Panels.setup(MainActivity.this, home.modal, true); }
+            @Override public void onOpenSettings() { onSettings(); }
+        });
+        background(() -> {
+            try {
+                com.cinetv.launcher.device.OptimizationRuleEngine.evaluate(
+                        com.cinetv.launcher.device.OptimizationRuleEngine.capture(app, null, null));
+            } catch (Throwable ignored) {}
+        });
         home.modal.setOnClosed(() -> {
             if (!home.shelf.hasFocus() && !home.opening.isPlaying()) home.shelf.requestFocus();
         });
@@ -1259,6 +1277,10 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
             onVoice();
             return true;
         }
+        if (home.controlCenter.isShowing()) {
+            if (home.controlCenter.handleKey(e, getCurrentFocus())) return true;
+            return super.dispatchKeyEvent(e);
+        }
         if (home.modal.isShowing()) {
             if (home.modal.handleKey(e, getCurrentFocus())) return true;
             return super.dispatchKeyEvent(e);
@@ -1272,6 +1294,14 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         }
         if (down && e.getRepeatCount() == 0) {
             int code = e.getKeyCode();
+            if (code == KeyEvent.KEYCODE_MENU) {
+                View curFocus = getCurrentFocus();
+                boolean onAppTile = curFocus != null && home.apps.dockView() != null && isDescendant(curFocus, home.apps.dockView());
+                if (!onAppTile) {
+                    onControlCenter();
+                    return true;
+                }
+            }
             if (code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || code == KeyEvent.KEYCODE_HEADSETHOOK) {
                 if (home.shelf != null) {
                     home.shelf.onKeyDown(KeyEvent.KEYCODE_DPAD_CENTER, e);
@@ -1306,6 +1336,10 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         if (home == null) return;
         com.cinetv.launcher.device.SystemAudio.back(this);
         com.cinetv.launcher.ai.EmaLightningTts.stop();
+        if (home.controlCenter.isShowing()) {
+            home.controlCenter.close();
+            return;
+        }
         if (home.modal.isShowing()) {
             home.modal.back();
             return;
@@ -1313,6 +1347,14 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         if (home.isAiCardShowing()) {
             home.hideAiCard();
         }
+    }
+
+    private static boolean isDescendant(View child, View ancestor) {
+        if (child == null || ancestor == null) return false;
+        for (android.view.ViewParent p = child.getParent(); p != null; p = p.getParent()) {
+            if (p == ancestor) return true;
+        }
+        return false;
     }
 
     // ---- screensaver ------------------------------------------------------------------------------
@@ -1348,7 +1390,22 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
 
     @Override
     public void refreshWeather() {
-        WeatherService.fetch(this, false, text -> home.weather.setText((text != null && !text.isEmpty()) ? "· " + text : ""));
+        WeatherService.fetch(this, false, text -> {
+            String clean = text != null ? text.trim() : "";
+            home.weather.setText(clean);
+            home.controlCenter.setWeatherSummary(clean);
+        });
+    }
+
+    @Override
+    public void onControlCenter() {
+        if (home == null) return;
+        home.hideButtonHint();
+        if (home.controlCenter.isShowing()) {
+            home.controlCenter.close();
+        } else {
+            home.controlCenter.open();
+        }
     }
 
     @Override
@@ -2638,8 +2695,9 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
             AppCatalog.Snapshot snap = AppCatalog.load(app);
             ui(() -> {
                 knownPackages = now;
-                // one layout in every theme: five apps a row (more only when there are many apps)
-                home.apps.setColumns(5);
+                ThemeManager.Theme activeTheme = ThemeManager.current(MainActivity.this);
+                ThemeManager.HomeLayout layout = ThemeManager.layoutForTheme(MainActivity.this, activeTheme.id);
+                home.apps.setColumns(layout.columns);
                 home.apps.setApps(snap.dock, snap.grid);
             });
         });
@@ -2790,12 +2848,27 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         applyTheme(id, true);
     }
 
+    @Override
+    public void applyHomeLayout(String layoutId) {
+        ThemeManager.Theme t = ThemeManager.current(this);
+        ThemeManager.setLayoutForTheme(this, t.id, layoutId);
+        ThemeManager.HomeLayout layout = ThemeManager.layoutForTheme(this, t.id);
+        home.applyHomeLayout(t, layout);
+        loadApps(true);
+    }
+
     private void applyTheme(String id, boolean persist) {
-        if (persist) ThemeManager.setTheme(this, id);
+        if (persist) {
+            ThemeManager.setTheme(this, id);
+            DvdCase.trimCaches();
+            AppArtwork.clearCache();
+        }
         ThemeManager.Theme t = ThemeManager.byId(id);
         home.environment.apply(t, ThemeManager.isLight(this));
         home.shelf.setTheme(t.id, ThemeManager.usesCustomWallpaper(this) ? null : t.furniture);
+        if (persist) home.shelf.rebakeForTheme();
         home.applyTheme(t);
+        com.cinetv.launcher.ui.GlassBevelView.refreshAllBorders();
         // every glass panel and button takes the new room's material at once
         redraw(getWindow().getDecorView());
         String wp = ThemeManager.wallpaperNow(t);

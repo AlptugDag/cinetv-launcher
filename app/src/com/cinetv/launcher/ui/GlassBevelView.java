@@ -48,8 +48,10 @@ public class GlassBevelView extends View {
 
     private int cachedW = -1, cachedH = -1;
     private int cachedFocusBucket = -1;
+    private String cachedMaterial = null;
     private Shader cachedBevelShader;
     private Shader cachedPrismShader;
+    private int cachedAuraRgb = 0xFFFFFF;
 
     public GlassBevelView(Context ctx, float cornerRadius, boolean isCircle) {
         super(ctx);
@@ -146,12 +148,38 @@ public class GlassBevelView extends View {
         final float pad = 1.6f;
         strokeRect.set(pad, pad, w - pad, h - pad);
 
-        // 1. Volumetric focus halo for unmistakable 10-foot TV focus visibility
+        // Quantize focus into 6 buckets & key on room material so shaders aren't reallocated per frame
+        final int bucket = Math.round(focusProgress * 5f);
+        final String mat = Glass.material != null ? Glass.material : com.cinetv.launcher.service.ThemeManager.MAT_CLEAR;
+        if (w != cachedW || h != cachedH || bucket != cachedFocusBucket || !mat.equals(cachedMaterial) || cachedBevelShader == null) {
+            cachedW = w;
+            cachedH = h;
+            cachedFocusBucket = bucket;
+            cachedMaterial = mat;
+            float f = bucket / 5f;
+            int aTop = (int) (198 + f * 57);
+            int aMid = (int) (118 + f * 108);
+            int aBot = (int) (132 + f * 104);
+            int[] stops = roomBevelColors(mat, aTop, aMid, aBot);
+            cachedAuraRgb = roomAuraRgb(mat);
+            cachedBevelShader = new LinearGradient(
+                    strokeRect.left, strokeRect.top,
+                    strokeRect.right, strokeRect.bottom,
+                    stops,
+                    new float[]{0f, 0.32f, 0.68f, 1f},
+                    Shader.TileMode.CLAMP
+            );
+            cachedPrismShader = LiquidGlassEngine.chromaticDispersionGradient(
+                    strokeRect.left, strokeRect.top, strokeRect.right, strokeRect.bottom,
+                    (int) (58 + f * 68));
+        }
+
+        // 1. Restrained volumetric focus halo tinted to the room's natural specular
         if (focusProgress > 0.02f) {
-            final float auraWidth = 4.5f + focusProgress * 2.5f;
-            final int auraAlpha = (int) (78 * focusProgress);
+            final float auraWidth = 4.0f + focusProgress * 2.2f;
+            final int auraAlpha = (int) (68 * focusProgress);
             auraPaint.setStrokeWidth(auraWidth);
-            auraPaint.setColor(Color.argb(auraAlpha, 255, 255, 255));
+            auraPaint.setColor(Color.argb(auraAlpha, Color.red(cachedAuraRgb), Color.green(cachedAuraRgb), Color.blue(cachedAuraRgb)));
             if (isCircle) {
                 canvas.drawOval(strokeRect, auraPaint);
             } else {
@@ -159,38 +187,15 @@ public class GlassBevelView extends View {
             }
         }
 
-        // Quantize focus into 6 buckets so gradient shaders aren't reallocated every animation frame
-        final int bucket = Math.round(focusProgress * 5f);
-        if (w != cachedW || h != cachedH || bucket != cachedFocusBucket || cachedBevelShader == null) {
-            cachedW = w;
-            cachedH = h;
-            cachedFocusBucket = bucket;
-            float f = bucket / 5f;
-            int alphaTop = (int) (212 + f * 43);
-            int alphaMid = (int) (136 + f * 96);
-            int alphaBot = (int) (145 + f * 95);
-            cachedBevelShader = new LinearGradient(
-                    strokeRect.left, strokeRect.top,
-                    strokeRect.right, strokeRect.bottom,
-                    new int[]{
-                            Color.argb(alphaTop, 255, 255, 255),
-                            Color.argb(alphaMid, 218, 240, 255),
-                            Color.argb(alphaMid - 28, 176, 206, 240),
-                            Color.argb(alphaBot, 210, 236, 255)
-                    },
-                    new float[]{0f, 0.30f, 0.68f, 1f},
-                    Shader.TileMode.CLAMP
-            );
-            cachedPrismShader = LiquidGlassEngine.chromaticDispersionGradient(
-                    strokeRect.left, strokeRect.top, strokeRect.right, strokeRect.bottom,
-                    (int) (68 + f * 72));
-        }
-
-        // 2. Optical inner chromatic dispersion prism contour (Kyant0 refraction edge split)
-        if (!lowTier && w > 12 && h > 12) {
+        // 2. Optical inner chromatic dispersion prism contour on crystal & neon surfaces
+        boolean showPrism = !lowTier && w > 12 && h > 12
+                && (com.cinetv.launcher.service.ThemeManager.MAT_CLEAR.equals(mat)
+                || com.cinetv.launcher.service.ThemeManager.MAT_GLASS.equals(mat)
+                || com.cinetv.launcher.service.ThemeManager.MAT_NEON.equals(mat));
+        if (showPrism) {
             float innerPad = pad + 1.8f;
             innerPrismRect.set(innerPad, innerPad, w - innerPad, h - innerPad);
-            prismPaint.setStrokeWidth(1.25f + focusProgress * 0.55f);
+            prismPaint.setStrokeWidth(1.15f + focusProgress * 0.50f);
             prismPaint.setShader(cachedPrismShader);
             if (isCircle) {
                 canvas.drawOval(innerPrismRect, prismPaint);
@@ -200,14 +205,48 @@ public class GlassBevelView extends View {
             }
         }
 
-        // 3. Solid, continuous Fresnel specular crystal bevel rim
-        final float bevelWidth = 2.2f + focusProgress * 1.25f;
+        // 3. Precision room-harmonized Fresnel specular bevel rim
+        final float bevelWidth = 1.9f + focusProgress * 1.15f;
         bevelPaint.setStrokeWidth(bevelWidth);
         bevelPaint.setShader(cachedBevelShader);
         if (isCircle) {
             canvas.drawOval(strokeRect, bevelPaint);
         } else {
             canvas.drawRoundRect(strokeRect, cornerRadius, cornerRadius, bevelPaint);
+        }
+    }
+
+    private static int[] roomBevelColors(String mat, int aTop, int aMid, int aBot) {
+        switch (mat) {
+            case com.cinetv.launcher.service.ThemeManager.MAT_METAL:
+                return new int[]{Color.argb(aTop, 248, 250, 252), Color.argb(aMid, 214, 184, 140),
+                        Color.argb(aMid - 24, 148, 163, 184), Color.argb(aBot, 226, 232, 240)};
+            case com.cinetv.launcher.service.ThemeManager.MAT_VELVET:
+                return new int[]{Color.argb(aTop, 255, 226, 152), Color.argb(aMid, 242, 186, 73),
+                        Color.argb(aMid - 24, 168, 114, 34), Color.argb(aBot, 242, 186, 73)};
+            case com.cinetv.launcher.service.ThemeManager.MAT_WOOD:
+                return new int[]{Color.argb(aTop, 248, 240, 226), Color.argb(aMid, 208, 174, 134),
+                        Color.argb(aMid - 28, 138, 108, 76), Color.argb(aBot, 232, 210, 180)};
+            case com.cinetv.launcher.service.ThemeManager.MAT_NEON:
+                return new int[]{Color.argb(aTop, 255, 118, 154), Color.argb(aMid, 244, 63, 94),
+                        Color.argb(aMid - 18, 139, 92, 246), Color.argb(aBot, 34, 211, 238)};
+            case com.cinetv.launcher.service.ThemeManager.MAT_REDCARPET:
+                return new int[]{Color.argb(aTop, 255, 248, 214), Color.argb(aMid, 255, 224, 130),
+                        Color.argb(aMid - 20, 220, 56, 70), Color.argb(aBot, 255, 224, 130)};
+            default:
+                return new int[]{Color.argb(aTop, 255, 255, 255), Color.argb(aMid, 186, 230, 253),
+                        Color.argb(aMid - 26, 165, 180, 252), Color.argb(aBot, 210, 236, 255)};
+        }
+    }
+
+    private static int roomAuraRgb(String mat) {
+        switch (mat) {
+            case com.cinetv.launcher.service.ThemeManager.MAT_METAL: return Color.rgb(226, 214, 194);
+            case com.cinetv.launcher.service.ThemeManager.MAT_VELVET: return Color.rgb(245, 200, 108);
+            case com.cinetv.launcher.service.ThemeManager.MAT_WOOD: return Color.rgb(240, 222, 196);
+            case com.cinetv.launcher.service.ThemeManager.MAT_NEON: return Color.rgb(160, 220, 255);
+            case com.cinetv.launcher.service.ThemeManager.MAT_REDCARPET: return Color.rgb(255, 228, 148);
+            default: return Color.rgb(224, 244, 255);
         }
     }
 }
