@@ -35,7 +35,6 @@ public class TvKeyInterceptorService extends AccessibilityService {
     private static volatile TvKeyInterceptorService instance;
     public static volatile boolean launchedYouTubeFromCineTv;
     public static volatile boolean launchedNuvioFromCineTv;
-    public static volatile boolean lastNuvioLaunchPreferResume;
     public static volatile long lastNuvioActiveAt = 0L;
     public static volatile long lastYouTubeActiveAt = 0L;
 
@@ -624,8 +623,8 @@ public class TvKeyInterceptorService extends AccessibilityService {
                 return performClickOnNode(root, resumeNode, screen, "Resume/Devam");
             }
 
-            // If user explicitly launched via Continue Watching, wait up to 2.2s for async progress before falling back to Play
-            if (preferResume && elapsedMs < 2200L) {
+            // Give Nuvio time to attach its saved progress before falling back to a fresh playback.
+            if (shouldWaitForResume(preferResume, elapsedMs)) {
                 return false;
             }
 
@@ -642,9 +641,6 @@ public class TvKeyInterceptorService extends AccessibilityService {
                     String s = t.toString().trim();
                     if (!s.equalsIgnoreCase(label) && !isResumeLabel(s)) continue;
                     if (insideTrailer(n)) continue;
-                    if (preferResume && resumeNode == null && ("Oynat".equalsIgnoreCase(label) || "Play".equalsIgnoreCase(label))) {
-                        com.cinetv.launcher.service.WatchHistory.onNuvioResumeMissing(this);
-                    }
                     return performClickOnNode(root, n, screen, label);
                 }
             }
@@ -731,6 +727,10 @@ public class TvKeyInterceptorService extends AccessibilityService {
                 : new String[]{"Oynat", "Play", "İzlemeye Devam Et", "Devam Et", "Kaldığın Yerden Devam Et", "Resume", "Continue"};
     }
 
+    static boolean shouldWaitForResume(boolean preferResume, long elapsedMs) {
+        return preferResume && elapsedMs < 6_000L;
+    }
+
     /** The first text node starting with one of the prefixes (case-insensitive). */
     private static android.view.accessibility.AccessibilityNodeInfo findPrefix(android.view.accessibility.AccessibilityNodeInfo n, String[] prefixes, int depth) {
         if (n == null || depth > 22) return null;
@@ -758,11 +758,8 @@ public class TvKeyInterceptorService extends AccessibilityService {
         boolean isResume = isResumeLabel(t);
         boolean first = t.matches(".*\\b(s1 ?b1|s1 ?e1|s01 ?e01|1\\. sezon 1\\. bölüm)\\b.*") && !isResume;
         if (first) {
-            if (preferResume && elapsedMs < 2200L) {
+            if (shouldWaitForResume(preferResume, elapsedMs)) {
                 return false;
-            }
-            if (lastNuvioLaunchPreferResume) {
-                com.cinetv.launcher.service.WatchHistory.onNuvioResumeMissing(this);
             }
             boolean ok = dispatchAccessibilityKey(KeyEvent.KEYCODE_DPAD_DOWN, false);
             android.util.Log.d("CineTvPlay", "series never watched: episode list " + ok);
@@ -1806,87 +1803,6 @@ public class TvKeyInterceptorService extends AccessibilityService {
             }
         }
     };
-
-    /**
-     * Checks whether a button label in Nuvio removes an item from Continue Watching / Watchlist / Library.
-     */
-    public static boolean isNuvioRemoveLabel(String text) {
-        if (text == null) return false;
-        String s = text.trim().toLowerCase(new java.util.Locale("tr"));
-        if (s.isEmpty()) return false;
-        return s.equals("kaldır") || s.equals("sil") || s.equals("remove") || s.equals("delete")
-                || s.contains("listeden kaldır") || s.contains("listeden çıkar")
-                || s.contains("kütüphaneden kaldır") || s.contains("kütüphaneden çıkar")
-                || s.contains("izleme listesinden") || s.contains("devam et'ten kaldır")
-                || s.contains("devam etten kaldır") || s.contains("izlemeye devam") && s.contains("kaldır")
-                || s.contains("ilerlemeyi temizle") || s.contains("ilerlemeyi sıfırla")
-                || s.contains("geçmişten kaldır") || s.contains("geçmişi temizle")
-                || s.contains("remove from") || s.contains("clear progress")
-                || s.contains("delete from") || s.contains("remove from watchlist")
-                || s.contains("remove from library") || s.contains("remove from continue");
-    }
-
-    private static void collectWindowText(android.view.accessibility.AccessibilityNodeInfo n, StringBuilder sb, int depth) {
-        if (n == null || depth > 28 || sb.length() > 6000) return;
-        CharSequence t = n.getText();
-        if (t != null && t.length() > 0) sb.append(t).append(' ');
-        CharSequence cd = n.getContentDescription();
-        if (cd != null && cd.length() > 0) sb.append(cd).append(' ');
-        int count = n.getChildCount();
-        for (int i = 0; i < count; i++) {
-            collectWindowText(n.getChild(i), sb, depth + 1);
-        }
-    }
-
-    private String lastNuvioMatchedTitle;
-
-    /**
-     * Tracks which WatchHistory title is currently focused or open in Nuvio, and detects if its resume/watchlist
-     * state has been cleared on Nuvio's detail page.
-     */
-    private void inspectNuvioForWatchHistorySync() {
-        try {
-            if (!isNuvioApp(lastPackage) || DeviceTweaks.isMediaPlaying(this)) return;
-            java.util.List<com.cinetv.launcher.service.WatchHistory.Entry> entries = com.cinetv.launcher.service.WatchHistory.all(this);
-            if (entries.isEmpty()) return;
-            android.view.accessibility.AccessibilityNodeInfo root = getRootInActiveWindow();
-            if (root == null || root.getPackageName() == null || !isNuvioApp(root.getPackageName().toString())) return;
-            StringBuilder sb = new StringBuilder();
-            collectWindowText(root, sb, 0);
-            String screen = sb.toString();
-            String lower = screen.toLowerCase(new java.util.Locale("tr"));
-            for (com.cinetv.launcher.service.WatchHistory.Entry e : entries) {
-                if (e.movie == null) continue;
-                String t = e.movie.title == null ? "" : e.movie.title.trim().toLowerCase(new java.util.Locale("tr"));
-                String orig = e.movie.originalTitle == null ? "" : e.movie.originalTitle.trim().toLowerCase(new java.util.Locale("tr"));
-                if ((!t.isEmpty() && lower.contains(t)) || (!orig.isEmpty() && lower.contains(orig))) {
-                    lastNuvioMatchedTitle = e.movie.title != null && !e.movie.title.isEmpty() ? e.movie.title : e.movie.originalTitle;
-                    break;
-                }
-            }
-        } catch (Throwable ignored) {
-        }
-    }
-
-    private void checkNuvioKeyForWatchlistRemoval(int code) {
-        try {
-            // Never walk AccessibilityNodeInfo trees on D-pad navigation keys inside Nuvio!
-            // Rapidly traversing getRootInActiveWindow() during D-pad scrolling races with Nuvio's UI renderer
-            // and causes Nuvio to crash while browsing catalogs.
-            if (code != KeyEvent.KEYCODE_DPAD_CENTER && code != KeyEvent.KEYCODE_ENTER) return;
-            if (!isNuvioApp(lastPackage) || DeviceTweaks.isMediaPlaying(this)) return;
-            android.view.accessibility.AccessibilityNodeInfo focused = findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_INPUT);
-            if (focused == null) focused = findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_ACCESSIBILITY);
-            if (focused == null) return;
-            CharSequence t = focused.getText() != null ? focused.getText() : focused.getContentDescription();
-            String ft = t != null ? t.toString().trim() : "";
-            try { focused.recycle(); } catch (Throwable ignored) {}
-            if (isNuvioRemoveLabel(ft)) {
-                handler.postDelayed(() -> com.cinetv.launcher.service.WatchHistory.syncWithNuvio(this), 900L);
-            }
-        } catch (Throwable ignored) {
-        }
-    }
 
     private boolean isNuvioApp(String pkg) {
         if (pkg == null) return false;

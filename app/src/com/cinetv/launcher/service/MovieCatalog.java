@@ -115,11 +115,25 @@ public final class MovieCatalog {
         public final int nameRes;
         public final String tmdbPath;
         public final String cinemetaUrl;
+        public final String displayName;
 
         Category(int nameRes, String tmdbPath, String cinemetaUrl) {
+            this(nameRes, tmdbPath, cinemetaUrl, null);
+        }
+
+        private Category(String displayName, String tmdbPath, String cinemetaUrl) {
+            this(0, tmdbPath, cinemetaUrl, displayName);
+        }
+
+        private Category(int nameRes, String tmdbPath, String cinemetaUrl, String displayName) {
             this.nameRes = nameRes;
             this.tmdbPath = tmdbPath;
             this.cinemetaUrl = cinemetaUrl;
+            this.displayName = displayName;
+        }
+
+        public String label(Context ctx) {
+            return nameRes != 0 ? ctx.getString(nameRes) : displayName;
         }
     }
 
@@ -146,6 +160,26 @@ public final class MovieCatalog {
             new Category(R.string.cat_ghibli, "discover/movie?with_companies=10342&sort_by=vote_count.desc&", "curated:ghibli"),
             new Category(R.string.cat_classics, "discover/movie?primary_release_date.lte=1979-12-31&sort_by=vote_count.desc&vote_average.gte=7.7&", CINEMETA_TOP + "/genre=Adventure.json"),
     };
+
+    /** TMDB's complete current movie-genre set, in its canonical order. */
+    public static Category[] movieGenres() {
+        boolean tr = "tr".equals(Locale.getDefault().getLanguage());
+        int[] ids = {28, 12, 16, 35, 80, 99, 18, 10751, 14, 36, 27, 10402, 9648, 10749, 878, 10770, 53, 10752, 37};
+        String[] english = {"Action", "Adventure", "Animation", "Comedy", "Crime", "Documentary", "Drama",
+                "Family", "Fantasy", "History", "Horror", "Music", "Mystery", "Romance", "Science Fiction",
+                "TV Movie", "Thriller", "War", "Western"};
+        String[] turkish = {"Aksiyon", "Macera", "Animasyon", "Komedi", "Suç", "Belgesel", "Dram",
+                "Aile", "Fantastik", "Tarih", "Korku", "Müzik", "Gizem", "Romantik", "Bilim Kurgu",
+                "TV Filmi", "Gerilim", "Savaş", "Vahşi Batı"};
+        Category[] genres = new Category[ids.length];
+        for (int i = 0; i < ids.length; i++) {
+            String name = tr ? turkish[i] : english[i];
+            genres[i] = new Category(name,
+                    "discover/movie?with_genres=" + ids[i] + "&sort_by=popularity.desc&include_adult=false&",
+                    CINEMETA_TOP + "/genre=" + english[i] + ".json");
+        }
+        return genres;
+    }
 
     private static final ExecutorService resolver = Executors.newFixedThreadPool(6);
     private static final Map<String, String> taglineCache = Collections.synchronizedMap(new HashMap<>());

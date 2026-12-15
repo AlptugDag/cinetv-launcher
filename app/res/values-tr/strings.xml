@@ -85,6 +85,7 @@
     <string name="nothing_found">Bir şey bulunamadı. Yazımı ya da bağlantıyı kontrol edin.</string>
     <string name="opening_title">%s açılıyor…</string>
     <string name="shelf_building">%s derleniyor…</string>
+    <string name="shelf_load_failed">Bu tür yüklenemedi. Bağlantıyı kontrol edip tekrar deneyin.</string>
     <string name="shelf_curating">%s rafınızı hazırlıyor…</string>
     <string name="phone_connected">Telefon bağlandı</string>
     <string name="rebooting">TV yeniden başlatılıyor…</string>

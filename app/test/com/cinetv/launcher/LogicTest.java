@@ -134,6 +134,9 @@ public class LogicTest {
         assertEquals("Play", TvKeyInterceptorService.filmPlayLabels(false)[1]);
         assertEquals("İzlemeye Devam Et", TvKeyInterceptorService.filmPlayLabels(true)[0]);
         assertTrue(java.util.Arrays.asList(TvKeyInterceptorService.filmPlayLabels(true)).contains("Oynat"));
+        assertTrue(TvKeyInterceptorService.shouldWaitForResume(true, 5_999L));
+        assertFalse(TvKeyInterceptorService.shouldWaitForResume(true, 6_000L));
+        assertFalse(TvKeyInterceptorService.shouldWaitForResume(false, 0L));
     }
 
     @Test

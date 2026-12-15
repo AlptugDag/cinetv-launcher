@@ -31,7 +31,8 @@ import java.util.Locale;
  * Apple TV (tvOS 18) right-hand frosted glass Control Center.
  * Slides smoothly from the right edge while the Home stage gently recedes behind it.
  * Provides instant access to Aerial Cinema screensaver, Sleep TV, Night Mode, Volume & Mute,
- * Audio Output / AirPods routing, live 6-Room & 4-Layout switching, and the 104-rule TV Optimizer.
+ * Audio Output / AirPods routing, live 6-Room switching, fixed premium Home composition,
+ * and the 104-rule TV Optimizer.
  */
 public class TvControlCenter extends FrameLayout {
 
@@ -39,7 +40,6 @@ public class TvControlCenter extends FrameLayout {
         void onStartScreensaver();
         void onToggleNightMode();
         void onSelectTheme(String themeId);
-        void onSelectLayout(String layoutId);
         void onQuickOptimize();
         void onOpenSettings();
     }
@@ -202,7 +202,6 @@ public class TvControlCenter extends FrameLayout {
         removeAllViews();
         final boolean tr = "tr".equals(Locale.getDefault().getLanguage());
         final ThemeManager.Theme theme = ThemeManager.current(ctx);
-        final ThemeManager.HomeLayout layout = ThemeManager.layoutForTheme(ctx, theme.id);
         final TvSystemBrain.Snapshot snap = TvSystemBrain.inspectCached(ctx);
         final OptimizationRuleEngine.OptimizationPlan plan = OptimizationRuleEngine.lastPlan();
 
@@ -329,32 +328,13 @@ public class TvControlCenter extends FrameLayout {
         }
         body.addView(swatchRow, sectionLp(8));
 
-        // ---- 5. Instant 4-Layout Switcher (for active room) ----
-        TextView layHdr = sectionLabel(tr ? "ANA SAYFA YERLEŞİMİ" : "HOME LAYOUT");
+        // ---- 5. Fixed premium Home composition ----
+        TextView layHdr = sectionLabel(tr ? "ANA SAYFA KOMPOZİSYONU" : "HOME COMPOSITION");
         body.addView(layHdr, sectionLp(14));
-
-        LinearLayout layGrid = new LinearLayout(ctx);
-        layGrid.setOrientation(LinearLayout.VERTICAL);
-        layGrid.setClipChildren(false);
-        for (int rowIdx = 0; rowIdx < 2; rowIdx++) {
-            LinearLayout lr = new LinearLayout(ctx);
-            lr.setOrientation(LinearLayout.HORIZONTAL);
-            lr.setClipChildren(false);
-            for (int c = 0; c < 2; c++) {
-                int idx = rowIdx * 2 + c;
-                if (idx >= ThemeManager.HOME_LAYOUTS.length) break;
-                final ThemeManager.HomeLayout hl = ThemeManager.HOME_LAYOUTS[idx];
-                boolean active = hl.id.equals(layout.id);
-                View chip = layoutChip(hl, active, theme.accent);
-                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, UiKit.px(44), 1f);
-                if (c > 0) clp.leftMargin = UiKit.px(8);
-                lr.addView(chip, clp);
-            }
-            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            if (rowIdx > 0) rlp.topMargin = UiKit.px(8);
-            layGrid.addView(lr, rlp);
-        }
-        body.addView(layGrid, sectionLp(8));
+        body.addView(actionTile(
+                tr ? "Sinema Tasarımı" : "Cinema Design",
+                tr ? "Tek sabit 16:9 vitrinin bütün ayrıntıları" : "Every detail of the single fixed 16:9 showcase",
+                true, theme.accent, () -> {}), sectionLp(8));
 
         // ---- 6. 104-Rule Optimizer & Settings Studio Bar ----
         int score = plan != null ? plan.healthScore : 94;
@@ -574,33 +554,6 @@ public class TvControlCenter extends FrameLayout {
             });
         });
         return cell;
-    }
-
-    private View layoutChip(final ThemeManager.HomeLayout hl, final boolean active, final int accent) {
-        final TextView tv = UiKit.bold(ctx, 13, active ? Color.WHITE : UiKit.INK_DIM);
-        tv.setGravity(Gravity.CENTER);
-        tv.setSingleLine(true);
-        tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        boolean tr = "tr".equalsIgnoreCase(Locale.getDefault().getLanguage());
-        tv.setText(tr ? hl.nameTr : hl.nameEn);
-        tv.setFocusable(true);
-        tv.setClickable(true);
-        tv.setPadding(UiKit.px(10), UiKit.px(6), UiKit.px(10), UiKit.px(6));
-        final Glass glass = new Glass(tv, UiKit.pxf(14), active ? Glass.Style.PANEL : Glass.Style.CONTROL);
-        tv.setBackground(glass);
-
-        tv.setOnFocusChangeListener((v, has) -> {
-            glass.setStyle(has ? Glass.Style.FOCUSED : (active ? Glass.Style.PANEL : Glass.Style.CONTROL));
-            tv.setTextColor(has ? UiKit.INK_DARK : (active ? Color.WHITE : UiKit.INK_DIM));
-            UiKit.lift(v, has, 1.05f, 130);
-            if (has) SystemAudio.tick(ctx);
-        });
-        tv.setOnClickListener(v -> {
-            SystemAudio.toggle(ctx);
-            if (actions != null) actions.onSelectLayout(hl.id);
-            rebuildContent();
-        });
-        return tv;
     }
 
     public boolean handleKey(KeyEvent e, View focused) {

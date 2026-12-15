@@ -10,16 +10,25 @@ import android.widget.ScrollView;
 import com.cinetv.launcher.device.PerformanceProfile;
 
 /**
- * Home's page scroll: when focus moves to a row below or above the screen, the page glides just far
- * enough to show it (with a margin), decelerating like a camera move, instead of the stock jump.
+ * Optional focus-following page scroll. Home keeps it disabled so the shelf, genre rail, and app dock
+ * remain in a single landscape viewport.
  */
 public class GlideScrollView extends ScrollView {
 
     private final Rect rect = new Rect();
     private ValueAnimator anim;
+    private boolean pageScrollingEnabled = true;
 
     public GlideScrollView(Context ctx) {
         super(ctx);
+    }
+
+    public void setPageScrollingEnabled(boolean enabled) {
+        pageScrollingEnabled = enabled;
+        if (!enabled) {
+            if (anim != null) anim.cancel();
+            scrollTo(0, 0);
+        }
     }
 
     /** The stock scroll-to-focus is replaced by {@link #glideTo}. */
@@ -34,11 +43,11 @@ public class GlideScrollView extends ScrollView {
     @Override
     public void requestChildFocus(View child, View focused) {
         super.requestChildFocus(child, focused);
-        if (focused != null && !frozen) post(() -> glideTo(focused));
+        if (pageScrollingEnabled && focused != null && !frozen) post(() -> glideTo(focused));
     }
 
     private void glideTo(View focused) {
-        if (getChildCount() == 0 || !isAttachedToWindow() || focused.getParent() == null) return;
+        if (!pageScrollingEnabled || getChildCount() == 0 || !isAttachedToWindow() || focused.getParent() == null) return;
         focused.getDrawingRect(rect);
         try {
             offsetDescendantRectToMyCoords(focused, rect);

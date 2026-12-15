@@ -102,7 +102,7 @@ public class HomeScreen {
     private final LinearLayout content;
     private final LinearLayout headerBar;
     private final LinearLayout leftGroup, rightGroup;
-    private final LinearLayout shelfHeaderRow;
+    private final FrameLayout shelfHeaderRow;
     private final View shelfAccentRule;
     private final LinearLayout.LayoutParams shelfHeaderLp;
     private final LinearLayout.LayoutParams shelfLp;
@@ -150,33 +150,14 @@ public class HomeScreen {
         scroll.setClipChildren(false);
         scroll.setClipToPadding(false);
         scroll.setFillViewport(true);
+        scroll.setPageScrollingEnabled(false);
         content = new LinearLayout(ctx);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setClipChildren(false);
         content.setClipToPadding(false);
-        content.setPadding(UiKit.px(64), UiKit.px(22), UiKit.px(64), UiKit.px(80));
-        scroll.addView(content, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        content.setPadding(UiKit.px(64), UiKit.px(22), UiKit.px(64), UiKit.px(36));
+        scroll.addView(content, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         root.addView(scroll, match());
-        // The next row of apps shows a little below the dock as a hint; fade it out at the edge so it reads
-        // as "more below" rather than a cut-off tile.
-        View bottomFade = new View(ctx) {
-            private final android.graphics.Paint fade = new android.graphics.Paint();
-            private int lastH = -1;
-
-            @Override
-            protected void onDraw(android.graphics.Canvas c) {
-                int curH = getHeight();
-                float h = UiKit.pxf(120);
-                if (curH != lastH) {
-                    lastH = curH;
-                    fade.setShader(new android.graphics.LinearGradient(0, curH - h, 0, curH,
-                            Color.TRANSPARENT, Color.argb(235, 0, 0, 0), android.graphics.Shader.TileMode.CLAMP));
-                }
-                c.drawRect(0, curH - h, getWidth(), curH, fade);
-            }
-        };
-        bottomFade.setFocusable(false);
-        root.addView(bottomFade, match());
 
         // Full-height proscenium velvet curtains framing the TV screen
         cinemaCurtains = new CinemaCurtainsView(ctx);
@@ -200,6 +181,8 @@ public class HomeScreen {
         logoButton.setClickable(true);
         mark = new ImageView(ctx);
         mark.setImageBitmap(UiKit.isLight() ? Brand.tinted(ctx, Color.BLACK, UiKit.px(160)) : Brand.mark(ctx));
+        mark.setElevation(UiKit.pxf(14));
+        mark.setTranslationZ(UiKit.pxf(18));
         logoButton.addView(mark, match());
         logoButton.setOnFocusChangeListener((v, has) -> {
             UiKit.lift(v, has, 1.15f, 160);
@@ -352,6 +335,7 @@ public class HomeScreen {
         micGlow.setShape(android.graphics.drawable.GradientDrawable.OVAL);
         micGlow.setColor(Color.parseColor("#F43F5E")); // Neon Rose
         micGlowView.setBackground(micGlow);
+        micGlowView.setTag("mic_glow");
         micGlowView.setAlpha(0f);
         micButton.addView(micGlowView, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
@@ -366,12 +350,13 @@ public class HomeScreen {
         micButton.addView(micIcon, new FrameLayout.LayoutParams(UiKit.px(26), UiKit.px(26), Gravity.CENTER));
         micButton.setOnFocusChangeListener((v, has) -> {
             micGlowView.animate().alpha(has ? 0.40f : 0f).setDuration(180).start();
-            micDisc.setColor(has ? Color.argb(45, 244, 63, 94) : Color.TRANSPARENT);
+            int accent = currentTheme != null ? currentTheme.accent : Color.parseColor("#F43F5E");
+            micDisc.setColor(has ? UiKit.withAlpha(accent, 45) : Color.TRANSPARENT);
             md.setTint(has ? Color.WHITE : UiKit.INK_DIM);
             v.animate().scaleX(has ? 1.07f : 1f).scaleY(has ? 1.07f : 1f).setDuration(180).start();
             if (has) {
                 com.cinetv.launcher.device.SystemAudio.tick(ctx);
-                listener.onFocusLight(v, Color.parseColor("#F43F5E"));
+                listener.onFocusLight(v, accent);
                 showButtonHint(v, ctx.getString(R.string.voice_search));
             } else if (buttonHint != null) {
                 buttonHint.animate().cancel();
@@ -503,21 +488,26 @@ public class HomeScreen {
             }
         });
 
-        shelfHeaderRow = new LinearLayout(ctx);
-        shelfHeaderRow.setOrientation(LinearLayout.HORIZONTAL);
-        shelfHeaderRow.setGravity(Gravity.CENTER_VERTICAL);
+        shelfHeaderRow = new FrameLayout(ctx);
         shelfHeaderRow.setClipChildren(false);
         shelfHeaderRow.setClipToPadding(false);
         shelfHeaderRow.setTranslationZ(200f);
+        LinearLayout titleGroup = new LinearLayout(ctx);
+        titleGroup.setOrientation(LinearLayout.VERTICAL);
+        titleGroup.setGravity(Gravity.CENTER_HORIZONTAL);
+        titleGroup.addView(shelfLabel, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         LinearLayout.LayoutParams ruleLp = new LinearLayout.LayoutParams(UiKit.px(28), Math.max(2, UiKit.px(2.5f)));
-        ruleLp.rightMargin = UiKit.px(14);
-        shelfHeaderRow.addView(shelfAccentRule, ruleLp);
-        shelfHeaderRow.addView(shelfLabel, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        LinearLayout.LayoutParams nblp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        nblp.leftMargin = UiKit.px(18);
+        ruleLp.gravity = Gravity.CENTER_HORIZONTAL;
+        ruleLp.topMargin = UiKit.px(5);
+        titleGroup.addView(shelfAccentRule, ruleLp);
+        shelfHeaderRow.addView(titleGroup, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        FrameLayout.LayoutParams nblp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END | Gravity.CENTER_VERTICAL);
+        nblp.rightMargin = UiKit.px(12);
         shelfHeaderRow.addView(nuvioSearchBtn, nblp);
 
-        shelfHeaderLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        shelfHeaderLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         shelfHeaderLp.setMargins(UiKit.px(12), UiKit.px(22), 0, 0);
         // The shelf's name and the shelf, in one stage: the film card and the continue card float over the
         // free space above the side cases, left and right of the focused one.
@@ -572,7 +562,8 @@ public class HomeScreen {
         dockLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         dockLp.setMargins(0, UiKit.px(18), 0, 0);
         content.addView(apps.dockView(), dockLp);
-        content.addView(apps.gridView(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        // The home composition is a single 16:9 viewport; the complete app library opens from the
+        // themed Apps control instead of extending Home into a scrollable page.
 
         // ---- overlays
         caption = UiKit.label(ctx, 15, UiKit.INK_FAINT);
@@ -1967,6 +1958,10 @@ public class HomeScreen {
             md.setTint(isRedCarpet ? Color.parseColor("#FFE57F") : searchAccent);
             micIcon.setImageDrawable(md);
         }
+        View micGlow = micButton != null ? micButton.findViewWithTag("mic_glow") : null;
+        if (micGlow != null && micGlow.getBackground() instanceof android.graphics.drawable.GradientDrawable) {
+            ((android.graphics.drawable.GradientDrawable) micGlow.getBackground()).setColor(ruleColor);
+        }
         search.setHintTextColor(isRedCarpet ? Color.parseColor("#D4A373") : UiKit.withAlpha(searchAccent, 145));
 
         if (headerButtons != null) {
@@ -1974,6 +1969,11 @@ public class HomeScreen {
                 View glow = btn.findViewWithTag("hdr_glow");
                 if (glow != null && glow.getBackground() instanceof android.graphics.drawable.GradientDrawable) {
                     ((android.graphics.drawable.GradientDrawable) glow.getBackground()).setColor(ruleColor);
+                }
+                View icon = btn.findViewWithTag("hdr_icon");
+                if (icon instanceof ImageView) {
+                    android.graphics.drawable.Drawable drawable = ((ImageView) icon).getDrawable();
+                    if (drawable != null) drawable.setTint(ruleColor);
                 }
             }
         }
@@ -1983,28 +1983,26 @@ public class HomeScreen {
     }
 
     /**
-     * Applies one of the 4 spacious modern Home spatial layouts (Gallery, Cinema Stage, Wide Panorama,
-     * Atelier Studio) with zero view recreation or bitmap allocation: adjusts room breathing margins,
-     * header air, shelf title alignment, physical DVD shelf spacing, category rail alignment, and
-     * executive app dock geometry.
+     * Restored fixed premium Home composition. Architectural rooms change only scenery, materials,
+     * lighting, reflections, shadows and parallax; the viewport and element hierarchy stay stable.
      */
     public void applyHomeLayout(ThemeManager.Theme t, ThemeManager.HomeLayout layout) {
-        if (layout == null) return;
-        this.currentLayout = layout;
-        boolean isCinema = t != null && "cinema".equals(t.id);
-        // Respect proscenium curtains in Cinema Hall while preserving each layout's breathing feel
-        int sideDesign = isCinema ? Math.max(142, layout.sidePadPx + 24) : layout.sidePadPx;
+        // Home uses one restored fixed composition for every room. Themes change material, lighting,
+        // and parallax; they do not rearrange the 16:9 architecture or alter screen proportions.
+        this.currentLayout = ThemeManager.layoutById(ThemeManager.LAYOUT_GALLERY);
+        int sideDesign = 64;
         int sidePx = UiKit.px(sideDesign);
+        int topPx = 22;
 
-        content.setPadding(sidePx, UiKit.px(layout.topPadPx), sidePx, UiKit.px(88));
+        content.setPadding(sidePx, UiKit.px(topPx), sidePx, UiKit.px(36));
         if (headerBar != null) {
-            headerBar.setPadding(UiKit.px(10), UiKit.px(layout.headerPadVPx), UiKit.px(10), UiKit.px(layout.headerPadVPx));
+            headerBar.setPadding(UiKit.px(10), UiKit.px(16), UiKit.px(10), UiKit.px(16));
         }
 
-        // Editorial shelf title alignment & vertical rhythm
+        // Keep the showcase title optically centered in every room and layout.
         if (shelfHeaderLp != null && shelfHeaderRow != null) {
-            shelfHeaderLp.gravity = layout.centeredStage ? Gravity.CENTER_HORIZONTAL : Gravity.START;
-            shelfHeaderLp.setMargins(layout.centeredStage ? 0 : UiKit.px(12), UiKit.px(layout.shelfLabelTopPx), 0, 0);
+            shelfHeaderLp.gravity = Gravity.CENTER_HORIZONTAL;
+            shelfHeaderLp.setMargins(0, UiKit.px(12), 0, 0);
             shelfHeaderRow.setLayoutParams(shelfHeaderLp);
         }
 
@@ -2013,24 +2011,24 @@ public class HomeScreen {
             shelfLp.leftMargin = -sidePx;
             shelfLp.rightMargin = -sidePx;
             shelf.setLayoutParams(shelfLp);
-            shelf.applyLayout(layout);
+            shelf.applyLayout(this.currentLayout);
         }
 
         // Category rail aligns with the stage
         if (railLp != null && rail != null) {
-            railLp.leftMargin = layout.centeredStage ? -sidePx : 0;
+            railLp.leftMargin = 0;
             railLp.rightMargin = -sidePx;
             railLp.topMargin = -UiKit.px(26);
             rail.setLayoutParams(railLp);
-            rail.setCentered(layout.centeredStage);
+            rail.setCentered(false);
         }
 
-        // Spacious executive app dock & grid geometry
+        // The visible app dock follows the room geometry; the full grid lives in the Apps drawer.
         if (dockLp != null) {
-            dockLp.topMargin = UiKit.px(layout.dockTopGapPx);
+            dockLp.topMargin = UiKit.px(18);
             apps.dockView().setLayoutParams(dockLp);
         }
-        apps.setLayoutGeometry(layout.columns, sideDesign, layout.tileGutterHPx, layout.tileGutterVPx);
+        apps.setLayoutGeometry(5, sideDesign, 14, 10);
     }
 
     // ---- AI answer card ---------------------------------------------------------------------------

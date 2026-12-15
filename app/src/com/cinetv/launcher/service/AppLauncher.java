@@ -305,21 +305,30 @@ public final class AppLauncher {
     }
 
     /**
-     * Once Nuvio's title page is up, clicks its "Oynat" button once (found by its label), then stops immediately
-     * so Nuvio's source search / stream scraper is never interrupted by repeated Accessibility tree scans.
+     * Nuvio loads title details and saved progress asynchronously. Retry briefly, but stop as soon as
+     * playback/source selection starts or the viewer touches the remote.
      */
-    private static void pressPlayWhenReady(final Context app, final long startedAt, final boolean series, final boolean preferResume) {
-        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
-            com.cinetv.launcher.TvKeyInterceptorService svc = com.cinetv.launcher.TvKeyInterceptorService.getInstance();
-            long elapsed = System.currentTimeMillis() - startedAt;
-            if (com.cinetv.launcher.MainActivity.foreground || svc == null || svc.hasUserInteractedSince(startedAt)) {
-                return;
+    private static void pressPlayWhenReady(final long startedAt, final boolean series, final boolean preferResume) {
+        final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+        final Runnable attempt = new Runnable() {
+            @Override
+            public void run() {
+                long elapsed = System.currentTimeMillis() - startedAt;
+                com.cinetv.launcher.TvKeyInterceptorService svc =
+                        com.cinetv.launcher.TvKeyInterceptorService.getInstance();
+                if (com.cinetv.launcher.MainActivity.foreground || elapsed >= 8_000L
+                        || (svc != null && svc.hasUserInteractedSince(startedAt))) {
+                    return;
+                }
+                if (svc != null && svc.clickNuvioPlay(series, preferResume, elapsed)) {
+                    android.util.Log.i("CineTvPlay",
+                            (series ? "Series: resumed or episode list" : "Play/resume") + " on Nuvio's title page");
+                    return;
+                }
+                handler.postDelayed(this, 500L);
             }
-            boolean done = svc.clickNuvioPlay(series, preferResume, elapsed);
-            if (done) {
-                android.util.Log.i("CineTvPlay", (series ? "Series: resumed or episode list" : "Oynat") + " on Nuvio's title page");
-            }
-        }, 1350);
+        };
+        handler.postDelayed(attempt, 1_350L);
     }
 
     public static boolean openInNuvio(Context ctx, String title, String imdbId, String type, String posterUrl) {
@@ -363,7 +372,6 @@ public final class AppLauncher {
             imdbId = "tmdb:" + tmdbId;
         }
         com.cinetv.launcher.TvKeyInterceptorService.launchedNuvioFromCineTv = true;
-        com.cinetv.launcher.TvKeyInterceptorService.lastNuvioLaunchPreferResume = preferResume;
         String targetPkg = resolveNuvioPackage(ctx);
         String activePkg = targetPkg != null ? targetPkg : NUVIO;
         com.cinetv.launcher.TvKeyInterceptorService.markNuvioActive(activePkg);
@@ -385,7 +393,7 @@ public final class AppLauncher {
             if (targetPkg != null) open.setPackage(targetPkg);
             open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             if (start(ctx, open)) {
-                pressPlayWhenReady(ctx.getApplicationContext(), System.currentTimeMillis(), "series".equals(kind), preferResume);
+                pressPlayWhenReady(System.currentTimeMillis(), "series".equals(kind), preferResume);
                 return true;
             }
             Intent detail = new Intent(Intent.ACTION_VIEW, Uri.parse("stremio:///detail/" + kind + "/" + encId));

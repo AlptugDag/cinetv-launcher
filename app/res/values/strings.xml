@@ -87,6 +87,7 @@
     <string name="nothing_found">Nothing found. Check the spelling or your connection.</string>
     <string name="opening_title">Opening %s…</string>
     <string name="shelf_building">Collecting %s…</string>
+    <string name="shelf_load_failed">Couldn’t load this genre. Check the connection and try again.</string>
     <string name="shelf_curating">%s is curating your shelf…</string>
     <string name="phone_connected">Phone connected</string>
     <string name="rebooting">Restarting the TV…</string>

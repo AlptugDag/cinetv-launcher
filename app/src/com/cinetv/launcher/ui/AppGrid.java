@@ -37,6 +37,7 @@ public class AppGrid {
         void showActions(AppTileItem item, boolean inDock, int index, View tile);
         void onAddToDock();
         void onOrderChanged();
+        default void onShowAllApps() {}
     }
 
     private static final int TILE_W = 380, TILE_H = 214, BLOOM_PAD = 68;
@@ -327,6 +328,8 @@ public class AppGrid {
         frame.setClipChildren(false);
         frame.setClipToPadding(false);
         frame.setCameraDistance(ctx.getResources().getDisplayMetrics().density * 2800f);
+        frame.setElevation(UiKit.pxf(18));
+        frame.setTranslationZ(UiKit.pxf(12));
 
         final ImageView bloom = new ImageView(ctx);
         bloom.setScaleType(ImageView.ScaleType.FIT_XY);
@@ -380,6 +383,7 @@ public class AppGrid {
 
         face.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         face.setAlpha(0.92f);
+        face.setElevation(UiKit.pxf(10));
         frame.addView(face, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         final float[] rest = restPose(inDock, index, count);
@@ -594,7 +598,7 @@ public class AppGrid {
             if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && index == n - 1) { dockRow.getChildAt(0).requestFocus(); return true; }
             if (keyCode == KeyEvent.KEYCODE_DPAD_UP) { host.onEdgeUp(); return true; }
             if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
-                if (gridCells() > 0) focusGrid(Math.min(index, Math.min(columns, gridCells()) - 1));
+                host.onShowAllApps();
                 return true;
             }
             return false;

@@ -165,26 +165,20 @@ public class DvdCaseView extends View {
 
     /** Returns the exact lowest Y offset of the projected box inside this view. */
     public float getBaseY() {
-        float cy = (caseH + glowPad * 2) * 0.5f;
+        float cx = getWidth() * 0.5f, cy = getHeight() * 0.5f;
         double a = Math.toRadians(yaw + spatialYaw), b = Math.toRadians(tilt), r = Math.toRadians(roll);
         float ca = (float) Math.cos(a), sa = (float) Math.sin(a);
         float cb = (float) Math.cos(b), sb = (float) Math.sin(b);
         float cr = (float) Math.cos(r), sr = (float) Math.sin(r);
-        float persp = caseH * 2.2f;
+        float perspective = caseH * DvdCase.PERSPECTIVE_FACTOR;
         float hw = caseW * 0.5f, hh = caseH * 0.5f;
         float hd = (dvd != null && dvd.spine == null) ? 0f : depth * 0.5f;
         float maxBottom = cy;
         for (int i = 0; i < 4; i++) {
             float bx = (i == 1 || i == 3) ? -hw : hw;
             float bz = (i < 2) ? -hd : hd;
-            float x1 = bx * ca + bz * sa;
-            float z1 = -bx * sa + bz * ca;
-            float y2 = hh * cb - z1 * sb;
-            float z2 = hh * sb + z1 * cb;
-            float y3 = x1 * sr + y2 * cr;
-            float f = persp / (persp + z2) * scale;
-            float py = cy + y3 * f;
-            if (py > maxBottom) maxBottom = py;
+            DvdCase.projectPoint(cx, cy, bx, hh, bz, ca, sa, cb, sb, cr, sr, perspective, scale, pt);
+            if (pt[1] > maxBottom) maxBottom = pt[1];
         }
         return maxBottom;
     }
@@ -228,7 +222,7 @@ public class DvdCaseView extends View {
         ca = (float) Math.cos(a); sa = (float) Math.sin(a);
         cb = (float) Math.cos(b); sb = (float) Math.sin(b);
         cr = (float) Math.cos(r); sr = (float) Math.sin(r);
-        persp = caseH * 2.2f;
+        persp = caseH * DvdCase.PERSPECTIVE_FACTOR;
         frameThemeId = com.cinetv.launcher.service.ThemeManager.current(getContext()).id;
         if (lift > 0.01f && dvd.bloom != null && !dvd.bloom.isRecycled()) {
             // Subtle 3D backlight parallax: halo shifts slightly opposite the box's 3D yaw/pitch tilt
@@ -407,15 +401,7 @@ public class DvdCaseView extends View {
 
     /** Rotates a box-space point in full 3D (yaw -> pitch/tilt -> roll), places it at distance D and projects into pt. */
     private void point(float cx, float cy, float x, float y, float z) {
-        float x1 = x * ca + z * sa;
-        float z1 = -x * sa + z * ca;
-        float y2 = y * cb - z1 * sb;
-        float z2 = y * sb + z1 * cb;
-        float x3 = x1 * cr - y2 * sr;
-        float y3 = x1 * sr + y2 * cr;
-        float f = persp / (persp + z2) * scale;
-        pt[0] = cx + x3 * f;
-        pt[1] = cy + y3 * f;
+        DvdCase.projectPoint(cx, cy, x, y, z, ca, sa, cb, sb, cr, sr, persp, scale, pt);
     }
 
     /** Projects the 8 corners of the box. */
@@ -462,7 +448,9 @@ public class DvdCaseView extends View {
             dst[k * 2] = proj[idx[k] * 2];
             dst[k * 2 + 1] = proj[idx[k] * 2 + 1];
         }
-        bmpPaint.setColorFilter(themeFilter != null ? themeFilter : filter);
+        // The printed artwork keeps its authored color; only the case plastic, spine, and edges
+        // receive the room's color grade.
+        bmpPaint.setColorFilter(nz < -0.5f ? filter : (themeFilter != null ? themeFilter : filter));
         // Depth of field cross-fades the soft print over the sharp one; past half-way the sharp one is
         // invisible anyway, so it is not drawn (one bitmap per face instead of two down the shelf).
         if (soft == null || blur < 0.5f) {

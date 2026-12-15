@@ -371,8 +371,9 @@ public final class Controls {
 
         final ImageView iv = new ImageView(ctx);
         final Drawable d = icon.mutate();
-        d.setTint(UiKit.INK);
+        d.setTint(com.cinetv.launcher.service.ThemeManager.current(ctx).accent);
         iv.setImageDrawable(d);
+        iv.setTag("hdr_icon");
         f.addView(iv, new FrameLayout.LayoutParams(UiKit.px(28), UiKit.px(28), Gravity.CENTER));
 
         final GlassBevelView bevel = new GlassBevelView(ctx, UiKit.pxf(34), true);
@@ -381,7 +382,8 @@ public final class Controls {
         f.setOnFocusChangeListener((v, has) -> {
             bevel.setFocusedState(has);
             g.setStyle(has ? Glass.Style.FOCUSED : Glass.Style.CONTROL);
-            d.setTint(has ? UiKit.INK_DARK : UiKit.INK);
+            int roomAccent = com.cinetv.launcher.service.ThemeManager.current(ctx).accent;
+            d.setTint(has ? UiKit.INK_DARK : roomAccent);
             UiKit.lift(v, has, 1.065f, PerformanceProfile.animationMs(ctx, 180));
             glowView.animate().alpha(has ? 0.30f : 0f).setDuration(PerformanceProfile.animationMs(ctx, 180)).start();
             if (has) com.cinetv.launcher.device.SystemAudio.tick(ctx);

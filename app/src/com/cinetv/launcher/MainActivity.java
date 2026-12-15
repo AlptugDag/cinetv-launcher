@@ -227,7 +227,6 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
                 applyAppearance();
             }
             @Override public void onSelectTheme(String themeId) { applyTheme(themeId); }
-            @Override public void onSelectLayout(String layoutId) { applyHomeLayout(layoutId); }
             @Override public void onQuickOptimize() { Panels.setup(MainActivity.this, home.modal, true); }
             @Override public void onOpenSettings() { onSettings(); }
         });
@@ -281,7 +280,8 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
 
             @Override
             public void onNearEnd() {
-                loadMoreResults();
+                if (searchShelfQuery != null) loadMoreResults();
+                else loadMoreGenreResults();
             }
 
             @Override
@@ -298,35 +298,15 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         // "Raflar": a card puts its shelf on the DVD row at once
         home.rail.setListener(new com.cinetv.launcher.ui.ShelfRail.Listener() {
             @Override
-            public void onShelf(String name, List<Movie> films, MovieCatalog.Category category) {
+            public void onShelf(String name, MovieCatalog.Category category) {
                 selectedCategory = category;
                 selectedCategoryName = name;
-                if (!films.isEmpty()) {
-                    userChoseShelf = true;
-                    setShelf(name, films, true);
-                    home.shelf.requestFocus();
-                    return;
-                }
+                selectedCategorySpin = ++shelfSpin;
+                categoryPageOffset = 0;
+                categoryExhausted = false;
+                loadingMore = false;
                 home.shelfLabel.setText(getString(R.string.shelf_building, name).toUpperCase(Locale.getDefault()));
-                final Context app = getApplicationContext();
-                background(() -> {
-                    List<Movie> got = MovieCatalog.category(app, category, PerformanceProfile.shelfSize(app), shelfSpin);
-                    ui(() -> {
-                        if (got != null && !got.isEmpty()) {
-                            userChoseShelf = true;
-                            setShelf(name, got, true);
-                            home.shelf.requestFocus();
-                        }
-                    });
-                });
-            }
-
-            @Override
-            public void onGamze() {
-                selectedCategory = null;
-                selectedCategoryName = null;
-                home.shelf.requestFocus();
-                refreshShelf();
+                requestGenreShelf(name, category, selectedCategorySpin);
             }
 
             @Override
@@ -340,9 +320,8 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
             }
         });
 
-        // "Kaldığın yerden": OK opens the film's case (Play continues where it stopped), hold OK forgets it
-        // straight back into the film: no case in between. Nuvio opens on it and CineTV presses its "Devam Et" / next-episode
-        // button (Nuvio resumes from its own saved minute); AlptugPlayer resumes from the minute CineTV saved.
+        // "Kaldığın yerden": OK opens the title directly; hold OK removes it from CineTV's local list.
+        // Nuvio gets time to load its own resume action; AlptugPlayer uses CineTV's saved minute.
         home.continueCard.setOnClickListener(v -> {
             com.cinetv.launcher.service.WatchHistory.Entry e = home.continueCard.entry();
             if (e != null) launchFilm(e.movie, true);
@@ -557,7 +536,6 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         handler.postDelayed(() -> {
             if (!isFinishing() && inFront && home != null) {
                 refreshContinueCard();
-                com.cinetv.launcher.service.WatchHistory.syncWithNuvio(app);
             }
         }, pContinue);
 
@@ -627,7 +605,6 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
             // and once more a moment later: the player may still be saving where it stopped
             handler.postDelayed(() -> {
                 refreshContinueCard();
-                com.cinetv.launcher.service.WatchHistory.syncWithNuvio(this);
             }, 900);
             DeviceTweaks.syncNightMode(this);
             refreshWeather();
@@ -1464,6 +1441,56 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
 
     private MovieCatalog.Category selectedCategory;
     private String selectedCategoryName;
+    private int selectedCategorySpin;
+    private int categoryPageOffset;
+    private int categoryLoadGeneration;
+    private boolean categoryExhausted;
+
+    private void requestGenreShelf(String name, MovieCatalog.Category category, int spin) {
+        final int request = ++categoryLoadGeneration;
+        final Context app = getApplicationContext();
+        background(() -> {
+            List<Movie> got = MovieCatalog.category(app, category, PerformanceProfile.shelfSize(app), spin);
+            ui(() -> {
+                if (request != categoryLoadGeneration || selectedCategory != category) return;
+                if (got != null && !got.isEmpty()) {
+                    setShelf(name, got, true);
+                    home.shelf.requestFocus();
+                } else {
+                    android.util.Log.w("CineTV", "No films returned for genre: " + name);
+                    restoreShelfLabel();
+                    toast(R.string.shelf_load_failed);
+                }
+            });
+        });
+    }
+
+    private void loadMoreGenreResults() {
+        final MovieCatalog.Category category = selectedCategory;
+        if (category == null || categoryExhausted || loadingMore || home == null) return;
+        loadingMore = true;
+        final String name = selectedCategoryName;
+        final int baseSpin = selectedCategorySpin;
+        final int spin = baseSpin + ++categoryPageOffset;
+        final int request = ++categoryLoadGeneration;
+        final Context app = getApplicationContext();
+        background(() -> {
+            List<Movie> more = MovieCatalog.category(app, category, PerformanceProfile.shelfSize(app), spin);
+            ui(() -> {
+                if (request != categoryLoadGeneration || selectedCategory != category) return;
+                loadingMore = false;
+                if (more == null || more.isEmpty()) {
+                    categoryExhausted = true;
+                    return;
+                }
+                int before = home.shelf.count();
+                home.shelf.appendMovies(more);
+                if (home.shelf.count() == before) {
+                    android.util.Log.i("CineTV", "Genre page contained no new films: " + name);
+                }
+            });
+        });
+    }
 
     @Override
     public void onRefreshShelf() {
@@ -1474,18 +1501,12 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         if (selectedCategory != null && selectedCategoryName != null) {
             final MovieCatalog.Category cat = selectedCategory;
             final String name = selectedCategoryName;
-            final Context app = getApplicationContext();
+            selectedCategorySpin = shelfSpin;
+            categoryPageOffset = 0;
+            categoryExhausted = false;
+            loadingMore = false;
             home.shelfLabel.setText(getString(R.string.shelf_building, name).toUpperCase(Locale.getDefault()));
-            background(() -> {
-                List<Movie> got = MovieCatalog.category(app, cat, PerformanceProfile.shelfSize(app), shelfSpin);
-                ui(() -> {
-                    if (got != null && !got.isEmpty()) {
-                        userChoseShelf = true;
-                        setShelf(name, got, true);
-                        home.shelf.requestFocus();
-                    }
-                });
-            });
+            requestGenreShelf(name, cat, selectedCategorySpin);
             return;
         }
         if (LlmClient.isConfigured(this) && !LlmClient.quotaOut()) {
@@ -1592,9 +1613,10 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
                     return;
                 }
                 if (!r.movies.isEmpty()) {
-                    userChoseShelf = true;
                     String baseTitle = r.title.isEmpty() ? MovieAssistant.cleanShelfName(query) : r.title;
                     String unifiedTitle = nuvioLinked > 0 ? (baseTitle + " · Nuvio") : baseTitle;
+                    selectedCategory = null;
+                    selectedCategoryName = null;
                     setShelf(unifiedTitle, r.movies, true, true);
                     home.showNuvioSearchAction(query, nuvioLinked);
                     searchShelfQuery = query;
@@ -1976,13 +1998,6 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         setShelf(savedTitle, cached, false);
     }
 
-    /** Set just before a shelf the viewer chose (a tab, a search) is put up. */
-    private boolean userChoseShelf;
-
-    private String gamzeName() {
-        return "tr".equals(Locale.getDefault().getLanguage()) ? "ANIN SEÇKİSİ" : "MOMENT'S PICK";
-    }
-
     /** Dynamic moment-based shelf title combining city, weather, season, month, weekday, and time of day. */
     private String momentTitle(String what) {
         return MovieAssistant.buildMomentShelfTitle(this, what);
@@ -2048,10 +2063,16 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
     private String lastAppliedShelfSig = "";
 
     private void setShelf(String title, List<Movie> movies, boolean remember, boolean searchResults) {
+        categoryLoadGeneration++;
+        loadingMore = false;
         searchShelfQuery = null;
         String cleanTitle = (title != null) ? title.replaceAll("\\b\\d{1,2}[:.]\\d{2}\\b\\s*", "").trim() : "";
         if (cleanTitle.isEmpty() || cleanTitle.toUpperCase(new Locale("tr")).contains("GAMZE")) {
             cleanTitle = MovieAssistant.buildMomentShelfTitle(this, "");
+        }
+        if (selectedCategory != null && (selectedCategoryName == null || !selectedCategoryName.equalsIgnoreCase(cleanTitle))) {
+            selectedCategory = null;
+            selectedCategoryName = null;
         }
         StringBuilder sigSb = new StringBuilder(cleanTitle).append('|');
         if (movies != null) {
@@ -2066,11 +2087,9 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
 
         home.shelfLabel.setText(cleanTitle.toUpperCase(Locale.getDefault()));
         if (!searchResults) home.hideNuvioSearchAction();
-        // the tab marker: Anın Seçkisi for automatic shelves, the chosen tab otherwise
-        home.rail.setActive(remember && !userChoseShelf ? gamzeName() : cleanTitle);
-        userChoseShelf = false;
+        home.rail.setActive(remember && selectedCategory != null ? cleanTitle : "");
         if (!duplicateContent) {
-            home.shelf.setMovies(movies, !searchResults);
+            home.shelf.setMovies(movies, !(searchResults || selectedCategory != null));
         }
         if (freshPending || home.splashHeld()) {
             freshPending = false;
@@ -2720,6 +2739,11 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         home.shelf.requestFocus();
     }
 
+    @Override
+    public void onShowAllApps() {
+        onAllApps();
+    }
+
     /** Long-press: Move / Hide / Uninstall / Info as a glass bar attached to the tile itself. */
     @Override
     public void showActions(final AppTileItem item, final boolean inDock, final int index, View tile) {
@@ -2849,14 +2873,6 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
     }
 
     @Override
-    public void applyHomeLayout(String layoutId) {
-        ThemeManager.Theme t = ThemeManager.current(this);
-        ThemeManager.setLayoutForTheme(this, t.id, layoutId);
-        ThemeManager.HomeLayout layout = ThemeManager.layoutForTheme(this, t.id);
-        home.applyHomeLayout(t, layout);
-        loadApps(true);
-    }
-
     private void applyTheme(String id, boolean persist) {
         if (persist) {
             ThemeManager.setTheme(this, id);

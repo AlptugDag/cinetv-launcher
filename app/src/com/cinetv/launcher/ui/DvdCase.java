@@ -31,6 +31,22 @@ public final class DvdCase {
     public static final float ASPECT = 135f / 190f;
     /** 14 mm on a real case; drawn a little thicker so the printed spine reads from the sofa. */
     public static final float DEPTH = 19f / 135f;
+    /** Shared camera distance used by both the case projection and the curved shelf contact model. */
+    public static final float PERSPECTIVE_FACTOR = 2.2f;
+
+    static void projectPoint(float cx, float cy, float x, float y, float z,
+                             float ca, float sa, float cb, float sb, float cr, float sr,
+                             float perspective, float scale, float[] out) {
+        float x1 = x * ca + z * sa;
+        float z1 = -x * sa + z * ca;
+        float y2 = y * cb - z1 * sb;
+        float z2 = y * sb + z1 * cb;
+        float x3 = x1 * cr - y2 * sr;
+        float y3 = x1 * sr + y2 * cr;
+        float factor = perspective / (perspective + z2) * scale;
+        out[0] = cx + x3 * factor;
+        out[1] = cy + y3 * factor;
+    }
 
     public final Bitmap cover;
     public final Bitmap spine;

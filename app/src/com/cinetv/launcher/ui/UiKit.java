@@ -11,8 +11,8 @@ import android.widget.TextView;
 import com.cinetv.launcher.FontManager;
 
 /**
- * Layout is designed on a 1920x1080 canvas and scaled to the real screen, so 720p sticks, 1080p and
- * 4K panels (which render the UI at 1080p) all get the same composition.
+ * Layout is designed on a 1920x1080 canvas and uniformly scaled to fit both screen dimensions,
+ * preserving its 16:9 composition on 720p, 1080p, 4K, and ultrawide displays.
  */
 public final class UiKit {
 
@@ -29,10 +29,12 @@ public final class UiKit {
     private UiKit() {}
 
     public static void init(Context ctx) {
-        int w = Math.max(ctx.getResources().getDisplayMetrics().widthPixels, ctx.getResources().getDisplayMetrics().heightPixels);
+        android.util.DisplayMetrics metrics = ctx.getResources().getDisplayMetrics();
         float uiMultiplier = com.cinetv.launcher.service.Prefs.uiScaleMultiplier(ctx);
         userFontMultiplier = com.cinetv.launcher.service.Prefs.fontScaleMultiplier(ctx);
-        scale = (w / 1920f) * uiMultiplier;
+        float widthScale = metrics.widthPixels / 1920f;
+        float heightScale = metrics.heightPixels / 1080f;
+        scale = Math.max(0.1f, Math.min(widthScale, heightScale)) * uiMultiplier;
         light = com.cinetv.launcher.service.ThemeManager.isLight(ctx);
         INK = light ? Color.parseColor("#0B0F19") : Color.parseColor("#F5F5F7");
         INK_DIM = light ? Color.argb(175, 18, 22, 34) : Color.argb(160, 235, 235, 245);

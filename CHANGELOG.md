@@ -1,5 +1,11 @@
 # Sürüm notları · Release notes
 
+## 1.0.0.61
+
+- **Nuvio ile Kaldığın Yerden devam:** Nuvio'nun başlık ve kayıtlı ilerleme verisini yüklemesine zaman tanımak için devam eylemi kısa aralıklarla yeniden denenir. Kaynak araması başladığında veya izleyici kumandayı kullandığında denemeler durur; Nuvio'da devam düğmesi bulunmaması CineTV'nin yerel izleme kaydını artık silmez. Nuvio'nun özel uygulama dosyalarını tarayan güvenilmez senkronizasyon kaldırıldı; izin verilen MediaSession ilerleme bildirimleri kullanılmaya devam eder.
+- **Ana ekran ve tür rafı:** Sabit yatay 16:9 ana ekran ve tek, kaydırmasız vitrin düzeni; tür seçimini yenileyen film rafı ve raf sonuna akıcı yeni içerik yükleme.
+- **DVD rafı ve temalar:** Film afişlerinin gerçek renkleri korunur; raf ve kutuların perspektifi/paralaksı eşleştirilir, başlık ve arayüz kontrolleri temayla birlikte uyumlu kalır.
+
 ## 1.0.0.60
 
 - **6 Bütünleşik Fotogerçekçi Sinema Odası & Default Temanın Kaldırılması (`ThemeManager`, `ThemeArt`, `Closet`, `Glass`, `AppArtwork`):**

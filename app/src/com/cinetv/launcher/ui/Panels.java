@@ -65,7 +65,6 @@ public final class Panels {
     /** Things a panel asks the home screen to do. */
     public interface Actions {
         void applyTheme(String id);
-        void applyHomeLayout(String layoutId);
         void applyAppearance();
         void setSpatial(boolean on);
         void setDvdCases(boolean on);
@@ -627,21 +626,13 @@ public final class Panels {
                     }));
         }
 
-        LinearLayout c2 = column(ctx, cols, tr ? "Ana Sayfa Yerleşimi — " + themeName(ctx, current) : "Home Layout — " + themeName(ctx, current), 0);
-        ThemeManager.HomeLayout activeLayout = ThemeManager.layoutForTheme(ctx, current.id);
-        for (int i = 0; i < ThemeManager.HOME_LAYOUTS.length; i++) {
-            final ThemeManager.HomeLayout hl = ThemeManager.HOME_LAYOUTS[i];
-            final String layoutTag = "layout_" + hl.id;
-            boolean isSel = hl.id.equals(activeLayout.id);
-            String title = tr ? hl.nameTr : hl.nameEn;
-            String desc = tr ? hl.descTr : hl.descEn;
-            LinearLayout ltile = Controls.tile(ctx, title, desc, isSel, v -> {
-                a.applyHomeLayout(hl.id);
-                host.replace(() -> buildSettings(ctx, host, a, PAGE_THEMES, layoutTag));
-            });
-            ltile.setTag(layoutTag);
-            c2.addView(ltile);
-        }
+        LinearLayout c2 = column(ctx, cols,
+                tr ? "Ana Sayfa Kompozisyonu · Tek 16:9 Vitrin" : "Home Composition · Single 16:9 Showcase", 0);
+        c2.addView(Controls.tile(ctx,
+                tr ? "Sinema Tasarımı" : "Cinema Design",
+                tr ? "Profesyonel vitrin, kararlı kompozisyon ve tematik fiziksel malzemeler"
+                        : "Professional showcase, stable composition and thematic physical materials",
+                true, v -> host.replace(() -> buildSettings(ctx, host, a, PAGE_THEMES, "theme_" + current.id))));
 
         TextView nightHeading = UiKit.bold(ctx, 13, UiKit.INK_FAINT);
         nightHeading.setText(tr ? "GECE İZLEME & UYKU ATMOSFERİ" : "NIGHT VIEWING & SLEEP AMBIANCE");
