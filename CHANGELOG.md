@@ -1,5 +1,11 @@
 # Sürüm notları · Release notes
 
+## 1.0.0.62
+
+- **Nuvio ile Kaldığın Yerden devam:** Nuvio'nun ilerleme bilgisini yüklemesine zaman tanıyan tekrar denemeleri, doğru Resume eylemi ve güvenli yerel izleme geçmişi koruması.
+- **Ana ekran ve tür rafı:** Sabit yatay 16:9 vitrin, tüm film türleri, tür seçilince yenilenen içerik ve raf sonunda akıcı ek yükleme.
+- **DVD rafı ve temalar:** Doğal afiş renkleri, raf/kutu perspektif uyumu ve temayla birlikte değişen arayüz kontrolleri.
+
 ## 1.0.0.61
 
 - **Nuvio ile Kaldığın Yerden devam:** Nuvio'nun başlık ve kayıtlı ilerleme verisini yüklemesine zaman tanımak için devam eylemi kısa aralıklarla yeniden denenir. Kaynak araması başladığında veya izleyici kumandayı kullandığında denemeler durur; Nuvio'da devam düğmesi bulunmaması CineTV'nin yerel izleme kaydını artık silmez. Nuvio'nun özel uygulama dosyalarını tarayan güvenilmez senkronizasyon kaldırıldı; izin verilen MediaSession ilerleme bildirimleri kullanılmaya devam eder.

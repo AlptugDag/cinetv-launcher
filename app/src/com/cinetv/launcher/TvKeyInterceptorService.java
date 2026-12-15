@@ -1812,6 +1812,22 @@ public class TvKeyInterceptorService extends AccessibilityService {
         return pkg.contains("nuvio") || pkg.contains("stremio");
     }
 
+    public static boolean isNuvioRemoveLabel(String text) {
+        if (text == null) return false;
+        String s = text.trim().toLowerCase(new java.util.Locale("tr")).replace('ı', 'i');
+        if (s.isEmpty()) return false;
+        return s.equals("kaldir") || s.equals("sil") || s.equals("remove") || s.equals("delete")
+                || s.contains("listeden kaldir") || s.contains("listeden çikar")
+                || s.contains("kütüphaneden kaldir") || s.contains("kütüphaneden çikar")
+                || s.contains("izleme listesinden") || s.contains("devam et'ten kaldir")
+                || s.contains("devam etten kaldir") || s.contains("izlemeye devam") && s.contains("kaldir")
+                || s.contains("ilerlemeyi temizle") || s.contains("ilerlemeyi sifirla")
+                || s.contains("geçmişten kaldir") || s.contains("geçmişi temizle")
+                || s.contains("remove from") || s.contains("clear progress")
+                || s.contains("delete from") || s.contains("remove from watchlist")
+                || s.contains("remove from library") || s.contains("remove from continue");
+    }
+
     private boolean isYouTubeApp(String pkg) {
         if (pkg == null) return false;
         for (String p : AppLauncher.YOUTUBE_PACKAGES) {

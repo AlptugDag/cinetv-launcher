@@ -466,7 +466,7 @@ public class LogicTest {
     }
 
     @Test
-    public void turkishKeyboardWordCorrectionsAndNuvioWatchlistSyncWork() {
+    public void turkishKeyboardWordCorrectionsAndNuvioRemoveLabelsWork() {
         java.util.List<String> trSuggestions = com.cinetv.launcher.ui.GlassKeyboard.suggestWords("turkce");
         assertTrue("ASCII-folded Turkish word should suggest diacritic form", trSuggestions.contains("türkçe"));
 
