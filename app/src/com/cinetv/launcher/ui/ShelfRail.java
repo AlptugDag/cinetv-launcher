@@ -13,6 +13,8 @@ import android.widget.LinearLayout;
 
 import com.cinetv.launcher.service.MovieCatalog;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 /**

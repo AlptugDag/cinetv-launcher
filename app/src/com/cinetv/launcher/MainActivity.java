@@ -2872,7 +2872,6 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         applyTheme(id, true);
     }
 
-    @Override
     private void applyTheme(String id, boolean persist) {
         if (persist) {
             ThemeManager.setTheme(this, id);
