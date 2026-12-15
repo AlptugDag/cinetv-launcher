@@ -156,11 +156,45 @@ const server = http.createServer((req, res) => {
         paired: true,
         token: 'preview-token',
         name: 'CineTV Salon',
-        version: '1.0.0.59',
+        version: '1.0.0.60',
         securePort: 0,
         hasTmdb: true,
         hasAi: true,
         userName: 'Alptuğ'
+      });
+    }
+    if (urlPath === '/api/cast/smart') {
+      const raw = q.input || q.url || q.q || '';
+      const reply = (bodyInput) => sendJson(res, {
+        ok: true,
+        state: 'playing',
+        stage: 'Oynatılıyor',
+        title: bodyInput || 'Seçilen Film',
+        route: 'AlptugPlayer',
+        message: 'TV ekranında açıldı'
+      });
+      if (req.method === 'POST') {
+        let body = '';
+        req.on('data', c => { body += c; });
+        req.on('end', () => {
+          try {
+            const parsed = JSON.parse(body || '{}');
+            reply(parsed.input || parsed.url || parsed.title || raw);
+          } catch {
+            reply(raw);
+          }
+        });
+        return;
+      }
+      return reply(raw);
+    }
+    if (urlPath === '/api/cast/status') {
+      return sendJson(res, {
+        ok: true,
+        state: 'idle',
+        stage: 'Hazır',
+        title: '',
+        route: ''
       });
     }
     if (urlPath === '/api/peers') {
@@ -192,7 +226,8 @@ const server = http.createServer((req, res) => {
         matchFrameRate: 1,
         allm: true,
         audioRoute: 'HDMI eARC',
-        volumePercent: 34
+        volumePercent: 34,
+        optimization: { totalRules: 104, healthScore: 96, triggeredCount: 8 }
       });
     }
     if (urlPath === '/api/nuvio/search') {
