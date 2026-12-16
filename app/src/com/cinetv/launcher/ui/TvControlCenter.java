@@ -333,15 +333,7 @@ public class TvControlCenter extends FrameLayout {
         }
         body.addView(swatchRow, sectionLp(8));
 
-        // ---- 5. Fixed premium Home composition ----
-        TextView layHdr = sectionLabel(tr ? "ANA SAYFA KOMPOZİSYONU" : "HOME COMPOSITION");
-        body.addView(layHdr, sectionLp(14));
-        body.addView(actionTile(
-                tr ? "Sinema Tasarımı" : "Cinema Design",
-                tr ? "Tek sabit 16:9 vitrinin bütün ayrıntıları" : "Every detail of the single fixed 16:9 showcase",
-                true, theme.accent, () -> {}), sectionLp(8));
-
-        // ---- 6. 104-Rule Optimizer & Settings Studio Bar ----
+        // ---- 5. 104-Rule Optimizer & Settings Studio Bar ----
         int score = plan != null ? plan.healthScore : 94;
         int fired = plan != null ? plan.triggeredRules.size() : 0;
         String optSub = plan != null

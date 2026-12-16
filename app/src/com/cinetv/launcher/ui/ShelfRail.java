@@ -232,7 +232,7 @@ public final class ShelfRail extends HorizontalScrollView {
 
             setOnFocusChangeListener((v, has) -> {
                 refreshSurface();
-                UiKit.lift(v, has, 1.09f, 180);
+                UiKit.lift(v, has, 1.09f, 300);
                 if (has) {
                     com.cinetv.launcher.device.SystemAudio.tick(getContext());
                     SpatialEnvironment env = SpatialEnvironment.current();

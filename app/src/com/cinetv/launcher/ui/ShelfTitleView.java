@@ -267,7 +267,7 @@ public final class ShelfTitleView extends TextView {
         // 1. Soft GPU-accelerated volumetric outer glow behind the title (genre + movie harmony + voice boost)
         Bitmap sprite = ensureGlowSprite();
         float voice = SpatialOptics.speechEnergy();
-        int gAlpha = Math.min(220, Math.round((hasActiveGenre ? 132f : 102f) + voice * 56f));
+        int gAlpha = Math.min(145, Math.round((hasActiveGenre ? 66f : 46f) + voice * 44f));
         int gr = Color.red(curGlow), gg = Color.green(curGlow), gb = Color.blue(curGlow);
         if (cachedGlowFilter == null || cachedGlowColor != curGlow || cachedGlowAlpha != gAlpha) {
             cachedGlowColor = curGlow;
@@ -318,8 +318,8 @@ public final class ShelfTitleView extends TextView {
                     new float[]{0f, 0.54f, 1f}, Shader.TileMode.CLAMP);
         }
         facePaint.setShader(faceShader);
-        facePaint.setShadowLayer(UiKit.pxf(10) * (1f + voice * 0.35f), 0f, 0f,
-                Color.argb(Math.min(230, Math.round(145f + voice * 65f)), gr, gg, gb));
+        facePaint.setShadowLayer(UiKit.pxf(6.5f) * (1f + voice * 0.30f), 0f, 0f,
+                Color.argb(Math.min(175, Math.round(84f + voice * 54f)), gr, gg, gb));
         c.drawText(text, tx, baseline, facePaint);
         facePaint.clearShadowLayer();
 

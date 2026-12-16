@@ -554,8 +554,8 @@ public final class Panels {
     private static String categoryHeroCaption(int page, boolean tr) {
         switch (page) {
             case PAGE_THEMES:
-                return tr ? "6 fotogerçekçi sinema odası, temaya özel ferah ana sayfa yerleşimi ve gece atmosferi"
-                          : "6 photorealistic cinema rooms, per-theme spacious Home layout & night ambiance";
+                return tr ? "6 fotogerçekçi sinema odası, özel arka plan ve gece izleme atmosferi"
+                          : "6 photorealistic cinema rooms, custom backdrop & night viewing ambiance";
             case PAGE_VISUAL:
                 return tr ? "Kyant0 Liquid Glass optikleri, 3D DVD açılışı, Ambilight ve akustik ses"
                           : "Kyant0 Liquid Glass optics, 3D DVD opening, Ambilight & spatial audio";
@@ -646,20 +646,7 @@ public final class Panels {
         }
 
         LinearLayout c2 = column(ctx, cols,
-                tr ? "Ana Sayfa Kompozisyonu · Tek 16:9 Vitrin" : "Home Composition · Single 16:9 Showcase", 0);
-        c2.addView(Controls.tile(ctx,
-                tr ? "Sinema Tasarımı" : "Cinema Design",
-                tr ? "Profesyonel vitrin, kararlı kompozisyon ve tematik fiziksel malzemeler"
-                        : "Professional showcase, stable composition and thematic physical materials",
-                true, v -> host.replace(() -> buildSettings(ctx, host, a, PAGE_THEMES, "theme_" + current.id))));
-
-        TextView nightHeading = UiKit.bold(ctx, 13, UiKit.INK_FAINT);
-        nightHeading.setText(tr ? "GECE İZLEME & UYKU ATMOSFERİ" : "NIGHT VIEWING & SLEEP AMBIANCE");
-        nightHeading.setLetterSpacing(0.10f);
-        LinearLayout.LayoutParams nhlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        nhlp.topMargin = UiKit.px(16);
-        nhlp.bottomMargin = UiKit.px(6);
-        c2.addView(nightHeading, nhlp);
+                tr ? "Gece İzleme & Uyku Atmosferi" : "Night Viewing & Sleep Ambiance", 0);
         boolean nightViewActive = com.cinetv.launcher.device.NightCare.isNightViewingModeActive(ctx);
         boolean visualPref = com.cinetv.launcher.device.NightCare.isVisualPrefEnabled(ctx);
         boolean audioPref = com.cinetv.launcher.device.NightCare.isAudioPrefEnabled(ctx);

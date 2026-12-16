@@ -27,7 +27,7 @@ import java.util.Random;
  */
 final class Closet {
     private static final int W = 1920, H = 1080;
-    private static final int VERSION = 8;
+    private static final int VERSION = 9;
 
     private static final String[] TITLES = {
             "Seven Samurai", "8½", "The Seventh Seal", "Persona", "Rashomon", "Tokyo Story", "Wild Strawberries",
@@ -142,11 +142,11 @@ final class Closet {
             c.drawOval(new RectF(sx - 14f, BT * 0.38f, sx + 14f, BT * 0.51f), bulb);
         }
 
-        // Subtle architectural top/bottom contrast scrim so header text & bottom dock pop cleanly on kirli beyaz
+        // Gentle architectural top/bottom contrast scrim preserving crisp kirli beyaz visibility
         Paint fall = p();
         fall.setShader(new LinearGradient(0, 0, 0, H,
-                new int[]{Color.argb(96, 26, 28, 32), Color.TRANSPARENT, Color.TRANSPARENT, Color.argb(122, 24, 26, 30)},
-                new float[]{0f, 0.22f, 0.72f, 1f}, Shader.TileMode.CLAMP));
+                new int[]{Color.argb(60, 26, 28, 32), Color.TRANSPARENT, Color.TRANSPARENT, Color.argb(80, 24, 26, 30)},
+                new float[]{0f, 0.20f, 0.75f, 1f}, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, W, H, fall);
 
         depthOfField(out, c);
@@ -160,11 +160,11 @@ final class Closet {
             c.drawPoint(r.nextInt(W), r.nextInt(H), grain);
         }
 
-        // Soft neutral architectural gallery vignette (preserves luminous kirli beyaz center)
+        // Subtle neutral architectural gallery vignette (keeps kirli beyaz bright and legible)
         Paint vig = p();
         vig.setShader(new RadialGradient(VX, VY, W * 0.74f,
-                new int[]{Color.TRANSPARENT, Color.argb(26, 46, 48, 52), Color.argb(102, 30, 32, 36)},
-                new float[]{0f, 0.62f, 1f}, Shader.TileMode.CLAMP));
+                new int[]{Color.TRANSPARENT, Color.argb(16, 46, 48, 52), Color.argb(68, 30, 32, 36)},
+                new float[]{0f, 0.64f, 1f}, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, W, H, vig);
     }
 

@@ -210,11 +210,10 @@ public final class ExoPlayerTrailerBackend implements TrailerBackend {
         this.fallbackCallback = onFallback;
         this.loopCount = 0;
         this.isPlaying = false;
-        // Keep the focus-time prefetch running: it is this very trailer's opening seconds.
-        if (inFlightResolve != null) {
-            inFlightResolve.cancel(true);
-            inFlightResolve = null;
+        if (inFlightResolve != null && !inFlightResolve.isDone()) {
+            inFlightResolve.cancel(false);
         }
+        inFlightResolve = null;
 
         // Update container layout params to fill parent slot (TrailerPlayer already has screen offsets)
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(

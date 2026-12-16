@@ -62,7 +62,7 @@ public final class AppArtwork {
     }
 
     public static synchronized boolean isCardCached(String pkg, String label, boolean darkMode) {
-        String key = activeMaterialKey() + "|" + (pkg != null ? pkg : "") + "|" + (label != null ? label : "") + "|" + darkMode + "|false";
+        String key = "v2|" + activeMaterialKey() + "|" + (pkg != null ? pkg : "") + "|" + (label != null ? label : "") + "|" + darkMode + "|false";
         Bitmap b = CARD_CACHE.get(key);
         return b != null && !b.isRecycled();
     }
@@ -236,113 +236,124 @@ public final class AppArtwork {
 
         if (com.cinetv.launcher.service.ThemeManager.MAT_METAL.equals(mat)) {
             bodyColors = new int[]{
-                    Color.argb(242, 48, 55, 68),
-                    Color.argb(246, 28, 33, 42),
-                    Color.argb(250, 15, 19, 25)
+                    Color.argb(102, 78, 90, 112),
+                    Color.argb(120, 42, 49, 64),
+                    Color.argb(138, 26, 31, 42),
+                    Color.argb(162, 14, 18, 26)
             };
-            rimTop = Color.argb(185, 240, 245, 252);
-            rimMid = Color.argb(95, 216, 188, 146);
-            rimBottom = Color.argb(120, 200, 210, 224);
-            lipColor = Color.argb(255, 11, 14, 19);
-            lipHighlight = Color.argb(120, 224, 232, 244);
-            sheenTopAlpha = 38;
-            brandPoolAlpha = 42;
+            rimTop = Color.argb(198, 240, 245, 252);
+            rimMid = Color.argb(115, 216, 188, 146);
+            rimBottom = Color.argb(135, 200, 210, 224);
+            lipColor = Color.argb(175, 11, 14, 19);
+            lipHighlight = Color.argb(130, 224, 232, 244);
+            sheenTopAlpha = 44;
+            brandPoolAlpha = 34;
             brushedMetal = true;
         } else if (com.cinetv.launcher.service.ThemeManager.MAT_VELVET.equals(mat)) {
             bodyColors = new int[]{
-                    Color.argb(242, 54, 12, 20),
-                    Color.argb(246, 32, 7, 12),
-                    Color.argb(252, 16, 3, 7)
+                    Color.argb(96, 86, 22, 34),
+                    Color.argb(116, 48, 12, 20),
+                    Color.argb(134, 30, 7, 13),
+                    Color.argb(158, 16, 4, 8)
             };
-            rimTop = Color.argb(185, 250, 206, 112);
-            rimMid = Color.argb(95, 218, 158, 62);
-            rimBottom = Color.argb(115, 196, 138, 52);
-            lipColor = Color.argb(255, 14, 2, 5);
-            lipHighlight = Color.argb(110, 246, 204, 112);
-            sheenTopAlpha = 30;
-            brandPoolAlpha = 40;
+            rimTop = Color.argb(196, 250, 206, 112);
+            rimMid = Color.argb(112, 218, 158, 62);
+            rimBottom = Color.argb(130, 196, 138, 52);
+            lipColor = Color.argb(175, 14, 2, 5);
+            lipHighlight = Color.argb(120, 246, 204, 112);
+            sheenTopAlpha = 36;
+            brandPoolAlpha = 34;
             doubleBrassFrame = true;
         } else if (com.cinetv.launcher.service.ThemeManager.MAT_WOOD.equals(mat)) {
-            // Film Closet ("Kirli Beyaz"): sculpted off-white alabaster outer 3D frame + matte charcoal gallery recess
-            // so every white/colored app logo pops crisply while matching the bright off-white room!
+            // Film Closet ("Kirli Beyaz"): sculpted off-white alabaster outer 3D frame + translucent smoky charcoal glass recess
             bodyColors = new int[]{
-                    Color.argb(244, 62, 60, 56),
-                    Color.argb(248, 44, 42, 39),
-                    Color.argb(252, 30, 29, 27)
+                    Color.argb(94, 82, 79, 73),
+                    Color.argb(114, 56, 54, 49),
+                    Color.argb(132, 40, 38, 35),
+                    Color.argb(156, 26, 25, 23)
             };
             rimTop = Color.argb(235, 250, 248, 242);
             rimMid = Color.argb(175, 228, 223, 212);
             rimBottom = Color.argb(195, 212, 207, 196);
-            lipColor = Color.argb(255, 184, 178, 166);
-            lipHighlight = Color.argb(230, 252, 250, 244);
-            sheenTopAlpha = 34;
-            brandPoolAlpha = 42;
+            lipColor = Color.argb(185, 184, 178, 166);
+            lipHighlight = Color.argb(220, 252, 250, 244);
+            sheenTopAlpha = 40;
+            brandPoolAlpha = 34;
             alabasterCollar = true;
         } else if (com.cinetv.launcher.service.ThemeManager.MAT_NEON.equals(mat)) {
             bodyColors = new int[]{
-                    Color.argb(238, 24, 18, 48),
-                    Color.argb(244, 13, 13, 30),
-                    Color.argb(250, 7, 8, 18)
+                    Color.argb(92, 46, 28, 84),
+                    Color.argb(112, 22, 19, 52),
+                    Color.argb(132, 13, 14, 34),
+                    Color.argb(156, 7, 8, 22)
             };
-            rimTop = Color.argb(198, 255, 92, 132);
-            rimMid = Color.argb(95, 168, 130, 255);
-            rimBottom = Color.argb(185, 56, 228, 250);
-            lipColor = Color.argb(255, 6, 7, 16);
-            lipHighlight = Color.argb(150, 56, 228, 250);
-            sheenTopAlpha = 34;
-            brandPoolAlpha = 52;
+            rimTop = Color.argb(208, 255, 92, 132);
+            rimMid = Color.argb(115, 168, 130, 255);
+            rimBottom = Color.argb(195, 56, 228, 250);
+            lipColor = Color.argb(168, 6, 7, 16);
+            lipHighlight = Color.argb(155, 56, 228, 250);
+            sheenTopAlpha = 40;
+            brandPoolAlpha = 42;
             dualNeonEdge = true;
         } else if (com.cinetv.launcher.service.ThemeManager.MAT_REDCARPET.equals(mat)) {
             bodyColors = new int[]{
-                    Color.argb(242, 72, 10, 20),
-                    Color.argb(246, 44, 6, 12),
-                    Color.argb(252, 22, 3, 7)
+                    Color.argb(98, 104, 16, 32),
+                    Color.argb(118, 62, 9, 20),
+                    Color.argb(136, 38, 6, 13),
+                    Color.argb(160, 20, 3, 8)
             };
-            rimTop = Color.argb(198, 255, 230, 148);
-            rimMid = Color.argb(105, 230, 178, 78);
-            rimBottom = Color.argb(132, 212, 156, 62);
-            lipColor = Color.argb(255, 18, 2, 5);
-            lipHighlight = Color.argb(130, 255, 226, 142);
-            sheenTopAlpha = 34;
-            brandPoolAlpha = 42;
+            rimTop = Color.argb(206, 255, 230, 148);
+            rimMid = Color.argb(122, 230, 178, 78);
+            rimBottom = Color.argb(145, 212, 156, 62);
+            lipColor = Color.argb(175, 18, 2, 5);
+            lipHighlight = Color.argb(135, 255, 226, 142);
+            sheenTopAlpha = 40;
+            brandPoolAlpha = 34;
             doubleBrassFrame = true;
         } else {
-            // Liquid Glass (MAT_CLEAR): luminous optical sapphire-smoked crystal slab
+            // Liquid Glass (MAT_CLEAR): genuinely translucent luminous optical sapphire crystal slab
             bodyColors = new int[]{
-                    Color.argb(226, 22, 36, 60),
-                    Color.argb(234, 13, 22, 40),
-                    Color.argb(244, 8, 14, 26)
+                    Color.argb(86, 56, 108, 168),
+                    Color.argb(104, 24, 52, 96),
+                    Color.argb(124, 13, 25, 50),
+                    Color.argb(152, 7, 14, 30)
             };
-            rimTop = Color.argb(185, 232, 246, 255);
-            rimMid = Color.argb(92, 138, 216, 255);
-            rimBottom = Color.argb(128, 186, 228, 255);
-            lipColor = Color.argb(255, 6, 11, 22);
-            lipHighlight = Color.argb(125, 168, 224, 255);
-            sheenTopAlpha = 42;
-            brandPoolAlpha = 48;
+            rimTop = Color.argb(205, 232, 246, 255);
+            rimMid = Color.argb(118, 138, 216, 255);
+            rimBottom = Color.argb(146, 186, 228, 255);
+            lipColor = Color.argb(160, 6, 11, 22);
+            lipHighlight = Color.argb(135, 168, 224, 255);
+            sheenTopAlpha = 48;
+            brandPoolAlpha = 38;
         }
 
-        // Draw thick extruded 3D chassis under-lip first
+        // Draw thick extruded 3D chassis under-lip only below the glass face so center stays transparent
         Paint lipPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         lipPaint.setColor(lipColor);
+        canvas.save();
+        canvas.clipRect(0f, faceRect.bottom - 6f, CARD_W, CARD_H);
         canvas.drawRoundRect(fullRect, CORNER, CORNER, lipPaint);
+        canvas.restore();
 
-        // Kirli-beyaz alabaster outer 3D gallery collar for Film Closet
+        // Kirli-beyaz alabaster outer 3D gallery collar for Film Closet (stroked border keeps glass translucent)
         if (alabasterCollar) {
             Paint collar = new Paint(Paint.ANTI_ALIAS_FLAG);
+            collar.setStyle(Paint.Style.STROKE);
+            collar.setStrokeWidth(9f);
             collar.setShader(new LinearGradient(
                     0f, 0f, CARD_W, CARD_H,
-                    new int[]{Color.parseColor("#F5F2EA"), Color.parseColor("#E3DED2"), Color.parseColor("#CFC9BB")},
+                    new int[]{Color.argb(218, 245, 242, 234), Color.argb(192, 227, 222, 210), Color.argb(176, 207, 201, 187)},
                     new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP));
-            canvas.drawRoundRect(faceRect, CORNER, CORNER, collar);
-            faceRect = new RectF(11f, 10f, CARD_W - 11f, CARD_H - 20f);
+            RectF collarRect = new RectF(faceRect.left + 4.5f, faceRect.top + 4.5f, faceRect.right - 4.5f, faceRect.bottom - 4.5f);
+            canvas.drawRoundRect(collarRect, CORNER - 3f, CORNER - 3f, collar);
+            faceRect = new RectF(10f, 9f, CARD_W - 10f, CARD_H - 19f);
         }
 
-        // Main sculpted upper face
+        // Main sculpted upper translucent gradient face (4-stop diagonal shimmer)
         body.setShader(new LinearGradient(
                 0f, 0f, CARD_W, CARD_H,
                 bodyColors,
-                new float[]{0f, 0.48f, 1f},
+                new float[]{0f, 0.34f, 0.70f, 1f},
                 Shader.TileMode.CLAMP
         ));
         float faceCorner = alabasterCollar ? CORNER - 7f : CORNER;
@@ -420,23 +431,36 @@ public final class AppArtwork {
         canvas.drawRoundRect(new RectF(faceRect.left + 1f, faceRect.top + 1f, faceRect.right - 1f, faceRect.bottom - 1f),
                 faceCorner, faceCorner, topCrest);
 
-        // 6. Outer precision machined 3D chamfer rim matched to the room's material
+        // 6. Multi-stop diagonal frosted gradient frame matched to room material + brand accent
         Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
         rim.setStyle(Paint.Style.STROKE);
-        rim.setStrokeWidth(2.0f);
+        rim.setStrokeWidth(2.6f);
         rim.setShader(new LinearGradient(
                 0f, 0f, CARD_W, CARD_H,
                 new int[]{
+                        Color.argb(225, 255, 255, 255),
                         rimTop,
                         rimMid,
-                        dualNeonEdge ? Color.argb(95, r, g, b) : Color.argb(46, r, g, b),
+                        dualNeonEdge ? Color.argb(150, r, g, b) : Color.argb(88, r, g, b),
                         rimBottom
                 },
-                new float[]{0f, 0.36f, 0.68f, 1f},
+                new float[]{0f, 0.22f, 0.48f, 0.76f, 1f},
                 Shader.TileMode.CLAMP
         ));
-        canvas.drawRoundRect(new RectF(faceRect.left + 1f, faceRect.top + 1f, faceRect.right - 1f, faceRect.bottom - 1f),
+        canvas.drawRoundRect(new RectF(faceRect.left + 1.2f, faceRect.top + 1.2f, faceRect.right - 1.2f, faceRect.bottom - 1.2f),
                 faceCorner, faceCorner, rim);
+
+        Paint innerRim = new Paint(Paint.ANTI_ALIAS_FLAG);
+        innerRim.setStyle(Paint.Style.STROKE);
+        innerRim.setStrokeWidth(1.1f);
+        innerRim.setShader(new LinearGradient(
+                0f, faceRect.top, CARD_W, faceRect.bottom,
+                new int[]{Color.argb(90, 255, 255, 255), Color.argb(22, 255, 255, 255), Color.argb(65, r, g, b)},
+                new float[]{0f, 0.52f, 1f},
+                Shader.TileMode.CLAMP
+        ));
+        canvas.drawRoundRect(new RectF(faceRect.left + 4.5f, faceRect.top + 4.5f, faceRect.right - 4.5f, faceRect.bottom - 4.5f),
+                Math.max(8f, faceCorner - 3.5f), Math.max(8f, faceCorner - 3.5f), innerRim);
 
         // Optional recessed gilded hairline frame for Cinema Hall & Red Carpet
         if (doubleBrassFrame) {
@@ -608,7 +632,7 @@ public final class AppArtwork {
     public static synchronized Drawable createDesignerLogoCard(Context ctx, String pkg, String rawLabel,
                                                   Drawable rawBanner, Drawable rawIcon, boolean darkMode, boolean focused) {
         String cleanLabel = getCleanLabel(pkg, rawLabel);
-        String cacheKey = activeMaterialKey() + "|" + (pkg != null ? pkg : "") + "|" + cleanLabel + "|" + darkMode + "|" + focused;
+        String cacheKey = "v2|" + activeMaterialKey() + "|" + (pkg != null ? pkg : "") + "|" + cleanLabel + "|" + darkMode + "|" + focused;
         Bitmap cached = CARD_CACHE.get(cacheKey);
         if (cached != null && !cached.isRecycled()) {
             return new BitmapDrawable(ctx.getResources(), cached);
@@ -1472,33 +1496,33 @@ public final class AppArtwork {
             String mat = activeMaterialKey();
             int housingTop, housingBot, rimCol;
             if (com.cinetv.launcher.service.ThemeManager.MAT_METAL.equals(mat)) {
-                housingTop = Color.argb(220, 66, 74, 88);
-                housingBot = Color.argb(235, 24, 28, 36);
-                rimCol = Color.argb(175, 232, 238, 248);
+                housingTop = Color.argb(145, 76, 86, 102);
+                housingBot = Color.argb(170, 26, 31, 40);
+                rimCol = Color.argb(185, 232, 238, 248);
             } else if (com.cinetv.launcher.service.ThemeManager.MAT_VELVET.equals(mat)
                     || com.cinetv.launcher.service.ThemeManager.MAT_REDCARPET.equals(mat)) {
-                housingTop = Color.argb(225, 76, 16, 26);
-                housingBot = Color.argb(240, 26, 5, 9);
-                rimCol = Color.argb(185, 248, 212, 126);
+                housingTop = Color.argb(145, 92, 20, 32);
+                housingBot = Color.argb(175, 28, 6, 11);
+                rimCol = Color.argb(190, 248, 212, 126);
             } else if (com.cinetv.launcher.service.ThemeManager.MAT_WOOD.equals(mat)) {
-                housingTop = Color.argb(240, 242, 238, 229);
-                housingBot = Color.argb(245, 206, 200, 188);
+                housingTop = Color.argb(175, 242, 238, 229);
+                housingBot = Color.argb(190, 206, 200, 188);
                 rimCol = Color.argb(220, 255, 253, 248);
             } else if (com.cinetv.launcher.service.ThemeManager.MAT_NEON.equals(mat)) {
-                housingTop = Color.argb(228, 30, 22, 58);
-                housingBot = Color.argb(242, 10, 10, 24);
-                rimCol = Color.argb(185, 56, 228, 250);
+                housingTop = Color.argb(148, 36, 26, 68);
+                housingBot = Color.argb(178, 12, 12, 28);
+                rimCol = Color.argb(190, 56, 228, 250);
             } else {
-                housingTop = Color.argb(220, 32, 52, 84);
-                housingBot = Color.argb(235, 11, 18, 34);
-                rimCol = Color.argb(175, 186, 230, 255);
+                housingTop = Color.argb(136, 40, 68, 112);
+                housingBot = Color.argb(168, 12, 22, 42);
+                rimCol = Color.argb(185, 186, 230, 255);
             }
 
             // 1. Extruded 3D pedestal shadow beneath the logo housing
             RectF pod = new RectF(left - 14f, top - 14f, left + iconBox + 14f, top + iconBox + 14f);
             Paint podExtrude = new Paint(Paint.ANTI_ALIAS_FLAG);
-            podExtrude.setColor(Color.argb(215, 4, 6, 12));
-            podExtrude.setShadowLayer(22f, 0f, 10f, Color.argb(190, 0, 0, 0));
+            podExtrude.setColor(Color.argb(125, 4, 6, 12));
+            podExtrude.setShadowLayer(18f, 0f, 8f, Color.argb(145, 0, 0, 0));
             canvas.drawRoundRect(new RectF(pod.left, pod.top + 6f, pod.right, pod.bottom + 7f), 30f, 30f, podExtrude);
 
             // 2. Sculpted 3D jewel housing body

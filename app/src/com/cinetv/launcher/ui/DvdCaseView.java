@@ -263,13 +263,13 @@ public class DvdCaseView extends View {
             float haloShiftX = -sa * caseW * scale * 0.08f;
             float haloShiftY = -sb * caseH * scale * 0.08f;
             if (dvd.halo) {
-                // Vibrant studio backlight behind the focused box
-                fxPaint.setAlpha(Math.min(255, (int) ((192 + voice * 60f) * lift)));
-                float bw = caseW * scale * 2.05f * voiceScale, bh = caseH * scale * 1.48f * voiceScale;
+                // Restrained studio backlight behind the focused box
+                fxPaint.setAlpha(Math.min(255, (int) ((116 + voice * 54f) * lift)));
+                float bw = caseW * scale * 1.95f * voiceScale, bh = caseH * scale * 1.42f * voiceScale;
                 float bx = cx + haloShiftX, by = cy + caseH * scale * 0.05f + haloShiftY;
                 rect.set(bx - bw / 2f, by - bh / 2f, bx + bw / 2f, by + bh / 2f);
             } else {
-                fxPaint.setAlpha(Math.min(255, (int) ((198 + voice * 56f) * lift)));
+                fxPaint.setAlpha(Math.min(255, (int) ((120 + voice * 52f) * lift)));
                 float bw = dvd.bloom.getWidth() * scale * voiceScale, bh = dvd.bloom.getHeight() * scale * voiceScale;
                 float bx = cx + haloShiftX, by = cy + haloShiftY;
                 rect.set(bx - bw / 2f, by - bh / 2f, bx + bw / 2f, by + bh / 2f);

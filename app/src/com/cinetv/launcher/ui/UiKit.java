@@ -101,7 +101,7 @@ public final class UiKit {
     public static void lift(View v, boolean focused, float scaleTo, int durationMs) {
         if (v == null) return;
         Context ctx = v.getContext();
-        int d = MotionChoreographer.scaledDuration(ctx, Math.max(190, durationMs));
+        int d = Math.max(MotionChoreographer.reduced(ctx) ? 80 : 250, MotionChoreographer.scaledDuration(ctx, Math.max(250, durationMs)));
         float targetRotX = 0f, targetRotY = 0f;
         if (focused && !MotionChoreographer.reduced(ctx)) {
             android.util.DisplayMetrics dm = ctx.getResources().getDisplayMetrics();
@@ -131,7 +131,7 @@ public final class UiKit {
                 .translationY(focused ? -pxf(4.2f) : 0f)
                 .translationZ(focused ? pxf(38) : 0f)
                 .setDuration(d)
-                .setInterpolator(focused ? MotionChoreographer.SPRING_SNAPPY : MotionChoreographer.EASE_OUT_EXPO)
+                .setInterpolator(focused ? MotionChoreographer.SPRING_CINEMA : MotionChoreographer.EASE_OUT_EXPO)
                 .start();
     }
 

@@ -402,10 +402,11 @@ public final class Controls {
             bevel.setFocusedState(has);
             g.setStyle(has ? Glass.Style.FOCUSED : Glass.Style.CONTROL);
             d.setTint(has ? UiKit.INK_FOCUSED : REST_ICON_TINT);
+            int ms = Math.max(MotionChoreographer.reduced(ctx) ? 80 : 250, PerformanceProfile.animationMs(ctx, 300));
             iv.animate().scaleX(has ? 1.12f : 1f).scaleY(has ? 1.12f : 1f).translationY(has ? -UiKit.pxf(1.2f) : 0f)
-                    .setDuration(PerformanceProfile.animationMs(ctx, 180)).setInterpolator(MotionChoreographer.SPRING_SNAPPY).start();
-            UiKit.lift(v, has, 1.13f, PerformanceProfile.animationMs(ctx, 185));
-            glowView.animate().alpha(has ? 0.56f : 0f).setDuration(PerformanceProfile.animationMs(ctx, 185)).start();
+                    .setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
+            UiKit.lift(v, has, 1.13f, ms);
+            glowView.animate().alpha(has ? 0.42f : 0f).setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
             if (has) com.cinetv.launcher.device.SystemAudio.tick(ctx);
         });
 

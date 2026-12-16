@@ -300,21 +300,18 @@ public class AppGrid {
         return lp;
     }
 
-    /** Resting pose on the cylinder: the outer tiles turn in towards the viewer. */
+    /** Resting pose on a gentle panoramic HUD arc that cradles the shelf without harsh downward tilt. */
     private float[] restPose(boolean inDock, int index, int count) {
-        if (!spatial) return new float[]{0, 0, 0, 0};
-        // the curve is measured on the tiles actually in this row (a short row is centred), so both ends of
-        // every row lean the same way and by the same amount: the Spatial HUD's full curve, never lopsided
         int col = inDock ? index : index % columns;
         int row = inDock ? 0 : index / columns + 1;
         int n = Math.max(1, rowCount(inDock, index));
         float mid = (n - 1) / 2f;
         float norm = n <= 1 ? 0 : (col - mid) / mid;
-        float rotY = -norm * 24f;
-        float rotX = -11f - row * 2.5f;
-        float z = (1f - norm * norm) * 14f - 12f;
-        float yArc = -norm * norm * UiKit.pxf(5.5f);
-        return new float[]{rotY, Math.max(-18f, rotX), z, yArc};
+        float rotY = -norm * (spatial ? 11.5f : 5.0f);
+        float rotX = spatial ? (-3.2f - Math.min(2, row) * 1.2f) : -1.2f;
+        float z = (1f - norm * norm) * (spatial ? 8f : 4f) - (spatial ? 5f : 2f);
+        float yArc = norm * norm * UiKit.pxf(spatial ? 3.5f : 1.5f);
+        return new float[]{rotY, rotX, z, yArc};
     }
 
     /** How many tiles (apps and the "Add" tile) the row of this tile holds. */
@@ -384,7 +381,7 @@ public class AppGrid {
         face.addView(sheen, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         face.setLayerType(View.LAYER_TYPE_HARDWARE, null);
-        face.setAlpha(0.96f);
+        face.setAlpha(0.90f);
         face.setElevation(UiKit.pxf(10));
         frame.addView(face, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -461,69 +458,65 @@ public class AppGrid {
     }
 
     private void applyFocus(View frame, ImageView bloom, View art, AppTileItem item, boolean has, float[] rest) {
-        int ms = PerformanceProfile.animationMs(ctx, 220);
+        int ms = Math.max(MotionChoreographer.reduced(ctx) ? 80 : 300, PerformanceProfile.animationMs(ctx, 370));
         if (has) {
             bloom.setImageBitmap(Glow.bloom(UiKit.px(TILE_W), UiKit.px(TILE_H), UiKit.px(BLOOM_PAD), UiKit.pxf(32), item.neonColor));
-            bloom.animate().alpha(UiKit.isLight() ? 0.36f : 0.68f).setDuration(ms).setInterpolator(UiKit.EASE_IN_OUT).start();
+            bloom.animate().alpha(UiKit.isLight() ? 0.18f : 0.36f).setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
         } else {
-            bloom.animate().alpha(0f).setDuration(ms).setInterpolator(UiKit.EASE_IN_OUT).withEndAction(() -> bloom.setImageDrawable(null)).start();
+            bloom.animate().alpha(0f).setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).withEndAction(() -> bloom.setImageDrawable(null)).start();
         }
-        art.animate().alpha(has ? 1f : 0.96f).setDuration(ms).setInterpolator(UiKit.EASE_IN_OUT).start();
+        art.animate().alpha(has ? 1f : 0.90f).setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
         if (art instanceof ViewGroup) {
             View focusedArt = ((ViewGroup) art).findViewWithTag("art_focused");
             if (focusedArt != null) {
-                focusedArt.animate().alpha(has ? 1f : 0f).setDuration(ms).setInterpolator(UiKit.EASE_IN_OUT).start();
+                focusedArt.animate().alpha(has ? 1f : 0f).setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
             }
             View sheen = ((ViewGroup) art).findViewWithTag("flow_sheen");
             if (sheen != null) {
                 if (has) {
                     sheen.setTranslationX(-UiKit.pxf(38));
-                    sheen.animate().alpha(0.78f).translationX(UiKit.pxf(18)).setDuration(ms + 90).setInterpolator(UiKit.EASE_IN_OUT).start();
+                    sheen.animate().alpha(0.68f).translationX(UiKit.pxf(18)).setDuration(ms + 180).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
                 } else {
-                    sheen.animate().alpha(0f).translationX(0f).setDuration(ms).setInterpolator(UiKit.EASE_IN_OUT).start();
+                    sheen.animate().alpha(0f).translationX(0f).setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
                 }
             }
         }
         pushNeighbours(frame, has, ms);
         if (android.os.Build.VERSION.SDK_INT >= 28) {
             if (has) {
-                frame.setOutlineSpotShadowColor(SpatialOptics.tintedShadowColor(item.neonColor, 248));
-                frame.setOutlineAmbientShadowColor(SpatialOptics.tintedShadowColor(item.neonColor, 205));
+                frame.setOutlineSpotShadowColor(SpatialOptics.tintedShadowColor(item.neonColor, 220));
+                frame.setOutlineAmbientShadowColor(SpatialOptics.tintedShadowColor(item.neonColor, 175));
             } else {
-                frame.setOutlineSpotShadowColor(Color.argb(195, 0, 0, 0));
-                frame.setOutlineAmbientShadowColor(Color.argb(130, 0, 0, 0));
+                frame.setOutlineSpotShadowColor(Color.argb(185, 0, 0, 0));
+                frame.setOutlineAmbientShadowColor(Color.argb(120, 0, 0, 0));
             }
         }
-        if (has && !MotionChoreographer.reduced(ctx)
-                && (android.os.SystemClock.uptimeMillis() - lastNavAt) < 480L) {
-            float amp = PerformanceProfile.lowProfile(ctx) ? 0.75f : 1.15f;
-            float impulseY = 0f, impulseX = 0f;
-            if (lastNavKey == KeyEvent.KEYCODE_DPAD_RIGHT) impulseY = 5.4f * amp;
-            else if (lastNavKey == KeyEvent.KEYCODE_DPAD_LEFT) impulseY = -5.4f * amp;
-            else if (lastNavKey == KeyEvent.KEYCODE_DPAD_DOWN) impulseX = -4.2f * amp;
-            else if (lastNavKey == KeyEvent.KEYCODE_DPAD_UP) impulseX = 4.2f * amp;
-            if (impulseY != 0f || impulseX != 0f) {
-                frame.setRotationY(impulseY);
-                frame.setRotationX(impulseX);
-            }
+        float focusRotY = 0f;
+        float focusRotX = 0f;
+        if (has && !MotionChoreographer.reduced(ctx)) {
+            float[] tilt = new float[2];
+            SpatialOptics.focusTiltDegrees(SpatialOptics.focusNx(), SpatialOptics.focusNy(), 2.2f, tilt);
+            focusRotX = tilt[0];
+            focusRotY = tilt[1];
         }
-        frame.animate().scaleX(has ? 1.105f : 1f).scaleY(has ? 1.105f : 1f)
-                .rotationY(has ? 0f : rest[0]).rotationX(has ? 0f : rest[1])
-                .translationY(has ? -UiKit.pxf(16) : rest[3]).translationZ(has ? UiKit.pxf(68) : rest[2])
-                .setDuration(has ? Math.max(ms, 250) : ms)
-                .setInterpolator(has ? MotionChoreographer.SPRING_SNAPPY : UiKit.EASE_IN_OUT).start();
+        frame.animate().scaleX(has ? 1.085f : 1f).scaleY(has ? 1.085f : 1f)
+                .rotationY(has ? focusRotY : rest[0]).rotationX(has ? focusRotX : rest[1])
+                .translationY(has ? -UiKit.pxf(12) : rest[3]).translationZ(has ? UiKit.pxf(46) : rest[2])
+                .setDuration(has ? ms : Math.round(ms * 0.88f))
+                .setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
     }
 
-    /** The focused tile grows; its row-mates move aside by half the growth so nothing overlaps. */
+    /** The focused tile grows; its row-mates move aside smoothly without abrupt snaps. */
     private void pushNeighbours(View tile, boolean has, int ms) {
         if (!(tile.getParent() instanceof ViewGroup)) return;
         ViewGroup row = (ViewGroup) tile.getParent();
         int at = row.indexOfChild(tile);
-        float shift = tile.getWidth() * 0.05f + UiKit.pxf(6);
+        float shift = tile.getWidth() * 0.045f + UiKit.pxf(5);
         for (int i = 0; i < row.getChildCount(); i++) {
             View n = row.getChildAt(i);
             if (n == tile) continue;
-            n.animate().translationX(has ? (i < at ? -shift : shift) : 0f).setDuration(ms).setInterpolator(UiKit.EASE_IN_OUT).start();
+            n.animate().translationX(has ? (i < at ? -shift : shift) : 0f)
+                    .setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
         }
     }
 
@@ -550,7 +543,7 @@ public class AppGrid {
         final GlassBevelView bevel = new GlassBevelView(ctx, UiKit.pxf(22), false);
         face.addView(bevel, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         face.setLayerType(View.LAYER_TYPE_HARDWARE, null);
-        face.setAlpha(0.96f);
+        face.setAlpha(0.90f);
         frame.addView(face, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         final float[] rest = restPose(inDock, index, columns);
@@ -562,20 +555,20 @@ public class AppGrid {
         final int neonColor = Color.parseColor("#CBD5E1");
 
         frame.setOnFocusChangeListener((v, has) -> {
-            int ms = PerformanceProfile.animationMs(ctx, 170);
+            int ms = Math.max(MotionChoreographer.reduced(ctx) ? 80 : 280, PerformanceProfile.animationMs(ctx, 330));
             if (has) {
                 bloom.setImageBitmap(Glow.bloom(UiKit.px(TILE_W), UiKit.px(TILE_H), UiKit.px(BLOOM_PAD), UiKit.pxf(32), neonColor));
-                bloom.animate().alpha(UiKit.isLight() ? 0.18f : 0.30f).setDuration(ms).start();
+                bloom.animate().alpha(UiKit.isLight() ? 0.12f : 0.22f).setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
             } else {
-                bloom.animate().alpha(0f).setDuration(ms).withEndAction(() -> bloom.setImageDrawable(null)).start();
+                bloom.animate().alpha(0f).setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).withEndAction(() -> bloom.setImageDrawable(null)).start();
             }
             bevel.setFocusedState(has);
-            face.animate().alpha(has ? 1f : 0.96f).setDuration(ms).start();
+            face.animate().alpha(has ? 1f : 0.90f).setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
             pushNeighbours(frame, has, ms);
             frame.animate().scaleX(has ? 1.07f : 1f).scaleY(has ? 1.07f : 1f)
                     .rotationY(has ? 0f : rest[0]).rotationX(has ? 0f : rest[1])
-                    .translationY(has ? -UiKit.pxf(10) : rest[3]).translationZ(has ? UiKit.pxf(42) : rest[2])
-                    .setDuration(ms).start();
+                    .translationY(has ? -UiKit.pxf(10) : rest[3]).translationZ(has ? UiKit.pxf(40) : rest[2])
+                    .setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
             if (has) {
                 com.cinetv.launcher.device.SystemAudio.tick(ctx);
                 host.onTileFocused(v, neonColor);

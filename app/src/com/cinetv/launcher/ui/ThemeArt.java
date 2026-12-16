@@ -32,7 +32,7 @@ final class ThemeArt {
     private ThemeArt() {}
 
     /** Bump when a scene's drawing changes, so TVs redraw their cached copy. */
-    private static final int ART_VERSION = 6;
+    private static final int ART_VERSION = 7;
 
     static Bitmap render(Context ctx, String scene) {
         if ("closet".equals(scene)) return Closet.render(ctx);
@@ -118,35 +118,35 @@ final class ThemeArt {
             c.drawBitmap(base, null, new RectF(0, 0, W, H), p());
             Paint tint = p();
             tint.setShader(new LinearGradient(0, 0, W, H,
-                    new int[]{Color.argb(172, 3, 9, 22), Color.argb(128, 6, 17, 36), Color.argb(188, 2, 6, 15)},
+                    new int[]{Color.argb(104, 3, 9, 22), Color.argb(68, 6, 17, 36), Color.argb(114, 2, 6, 15)},
                     new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
             c.drawRect(0, 0, W, H, tint);
         } else {
             Paint bg = p();
             bg.setShader(new LinearGradient(0, 0, W, H,
-                    new int[]{Color.parseColor("#030812"), Color.parseColor("#08172E"), Color.parseColor("#030914")},
+                    new int[]{Color.parseColor("#040D1E"), Color.parseColor("#0C2448"), Color.parseColor("#051022")},
                     new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP));
             c.drawRect(0, 0, W, H, bg);
         }
 
         PerformanceProfile.Tier tier = PerformanceProfile.tier(ctx);
 
-        // Restrained glacial aurora light field (calm negative space behind center stage)
-        glow(c, W * 0.16f, H * 0.16f, W * 0.44f, Color.argb(52, 56, 189, 248));
-        glow(c, W * 0.85f, H * 0.72f, W * 0.48f, Color.argb(42, 129, 140, 248));
-        glow(c, W * 0.50f, H * 0.06f, W * 0.34f, Color.argb(30, 224, 242, 254));
-        glow(c, W * 0.50f, H * 0.72f, W * 0.42f, Color.argb(24, 125, 211, 252));
+        // Distinct glacial aurora light field and architectural crystal depth
+        glow(c, W * 0.16f, H * 0.16f, W * 0.44f, Color.argb(68, 56, 189, 248));
+        glow(c, W * 0.85f, H * 0.72f, W * 0.48f, Color.argb(56, 129, 140, 248));
+        glow(c, W * 0.50f, H * 0.06f, W * 0.34f, Color.argb(40, 224, 242, 254));
+        glow(c, W * 0.50f, H * 0.72f, W * 0.42f, Color.argb(30, 125, 211, 252));
 
         // Architectural beveled crystal panes flanking left & right walls
         drawCrystalSlab(c, -W * 0.05f, H * 0.09f, W * 0.19f, H * 0.82f, -10f);
         drawCrystalSlab(c, W * 0.86f, H * 0.07f, W * 0.20f, H * 0.86f, 10.5f);
 
-        // Whisper-subtle vertical optical refraction flutes along outer studio walls
+        // Vertical optical refraction flutes along outer studio walls
         Paint flute = p();
         float[] xs = {W * 0.038f, W * 0.068f, W * 0.098f, W * 0.902f, W * 0.932f, W * 0.962f};
         for (float fx : xs) {
             flute.setShader(new LinearGradient(fx - 9f, 0, fx + 9f, 0,
-                    new int[]{Color.TRANSPARENT, Color.argb(18, 224, 242, 254), Color.argb(9, 165, 180, 252), Color.TRANSPARENT},
+                    new int[]{Color.TRANSPARENT, Color.argb(28, 224, 242, 254), Color.argb(14, 165, 180, 252), Color.TRANSPARENT},
                     new float[]{0f, 0.38f, 0.68f, 1f}, Shader.TileMode.CLAMP));
             c.drawRect(fx - 9f, 0, fx + 9f, H, flute);
         }
@@ -154,11 +154,11 @@ final class ThemeArt {
         // Reflective crystal gallery floor bounce below shelf line
         Paint floor = p();
         floor.setShader(new LinearGradient(0, H * 0.68f, 0, H,
-                new int[]{Color.TRANSPARENT, Color.argb(30, 56, 189, 248), Color.argb(182, 2, 5, 12)},
+                new int[]{Color.TRANSPARENT, Color.argb(44, 56, 189, 248), Color.argb(138, 2, 5, 12)},
                 new float[]{0f, 0.28f, 1f}, Shader.TileMode.CLAMP));
         c.drawRect(0, H * 0.68f, W, H, floor);
 
-        // Whisper-quiet peripheral refractive glass lenses (kept strictly in outer margins)
+        // Peripheral refractive glass lenses (kept strictly in outer margins)
         float[][] drops = tier == PerformanceProfile.Tier.LOW
                 ? new float[][]{{W * 0.960f, H * 0.50f, H * 0.078f}, {W * 0.030f, H * 0.62f, H * 0.058f}}
                 : new float[][]{{W * 0.960f, H * 0.50f, H * 0.082f}, {W * 0.030f, H * 0.62f, H * 0.060f},
@@ -174,8 +174,8 @@ final class ThemeArt {
 
             Paint body = p();
             body.setShader(new RadialGradient(x - r * 0.30f, y - r * 0.34f, r * 1.38f,
-                    new int[]{Color.argb(46, 255, 255, 255), Color.argb(16, 186, 230, 253),
-                            Color.argb(26, 56, 189, 248), Color.argb(38, 99, 102, 241)},
+                    new int[]{Color.argb(62, 255, 255, 255), Color.argb(24, 186, 230, 253),
+                            Color.argb(34, 56, 189, 248), Color.argb(46, 99, 102, 241)},
                     new float[]{0f, 0.44f, 0.82f, 1f}, Shader.TileMode.CLAMP));
             c.drawCircle(x, y, r, body);
 
@@ -183,17 +183,17 @@ final class ThemeArt {
             rim.setStyle(Paint.Style.STROKE);
             rim.setStrokeWidth(Math.max(1.25f, r * 0.018f));
             rim.setShader(new LinearGradient(x - r, y - r, x + r, y + r,
-                    new int[]{Color.argb(132, 255, 255, 255), Color.argb(72, 125, 211, 252),
-                            Color.argb(52, 165, 180, 252), Color.argb(28, 255, 255, 255)},
+                    new int[]{Color.argb(148, 255, 255, 255), Color.argb(88, 125, 211, 252),
+                            Color.argb(64, 165, 180, 252), Color.argb(36, 255, 255, 255)},
                     new float[]{0f, 0.38f, 0.72f, 1f}, Shader.TileMode.CLAMP));
             c.drawCircle(x, y, r, rim);
 
             Paint spec = p();
-            spec.setColor(Color.argb(118, 255, 255, 255));
+            spec.setColor(Color.argb(130, 255, 255, 255));
             c.drawOval(new RectF(x - r * 0.56f, y - r * 0.70f, x - r * 0.18f, y - r * 0.46f), spec);
         }
 
-        vignette(c, 148, 2, 6, 15);
+        vignette(c, 104, 2, 6, 15);
     }
 
     private static void drawCrystalSlab(Canvas c, float x, float y, float w, float h, float deg) {
@@ -226,16 +226,16 @@ final class ThemeArt {
 
         Paint bg = p();
         bg.setShader(new LinearGradient(0, 0, 0, H,
-                new int[]{Color.parseColor("#21252C"), Color.parseColor("#161A20"),
-                        Color.parseColor("#0F1216"), Color.parseColor("#090B0E")},
+                new int[]{Color.parseColor("#2A2F38"), Color.parseColor("#1D222B"),
+                        Color.parseColor("#14181F"), Color.parseColor("#0B0E12")},
                 new float[]{0f, 0.36f, 0.72f, 1f}, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, W, H, bg);
 
-        // Restrained anisotropic studio sheen band (warm champagne + cool platinum)
+        // Distinct anisotropic studio sheen band (warm champagne + cool platinum)
         Paint band1 = p();
         band1.setShader(new LinearGradient(0, 0, W, H * 0.85f,
-                new int[]{Color.TRANSPARENT, Color.argb(24, 216, 188, 146), Color.argb(46, 248, 250, 252),
-                        Color.argb(20, 203, 213, 225), Color.TRANSPARENT},
+                new int[]{Color.TRANSPARENT, Color.argb(38, 216, 188, 146), Color.argb(68, 248, 250, 252),
+                        Color.argb(32, 203, 213, 225), Color.TRANSPARENT},
                 new float[]{0.14f, 0.33f, 0.44f, 0.56f, 0.76f}, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, W, H, band1);
 
@@ -246,8 +246,8 @@ final class ThemeArt {
             float endX = side == 0 ? W * 0.085f : W;
             for (float sx = startX; sx < endX; sx += 16f) {
                 slat.setShader(new LinearGradient(sx, 0, sx + 14f, 0,
-                        new int[]{Color.argb(150, 4, 5, 8), Color.argb(38, 216, 188, 146),
-                                Color.argb(22, 248, 250, 252), Color.argb(160, 3, 4, 7)},
+                        new int[]{Color.argb(135, 4, 5, 8), Color.argb(54, 216, 188, 146),
+                                Color.argb(36, 248, 250, 252), Color.argb(145, 3, 4, 7)},
                         new float[]{0f, 0.28f, 0.62f, 1f}, Shader.TileMode.CLAMP));
                 c.drawRect(sx, 0, sx + 14f, H, slat);
             }
@@ -266,7 +266,7 @@ final class ThemeArt {
         line.setStrokeWidth(1.0f);
         for (int i = 0; i < grainCount; i++) {
             float y = r.nextFloat() * H;
-            int a = 3 + r.nextInt(8);
+            int a = 5 + r.nextInt(10);
             line.setColor(r.nextBoolean() ? Color.argb(a, 245, 242, 236) : Color.argb(a, 0, 0, 0));
             float x0 = W * 0.085f + r.nextInt(W / 5);
             float x1 = Math.min(W * 0.915f, x0 + W * 0.45f + r.nextInt(W / 3));
@@ -274,8 +274,8 @@ final class ThemeArt {
         }
 
         // Recessed studio gallery top light slot & warm champagne floor bounce
-        glow(c, W * 0.5f, -H * 0.08f, W * 0.48f, Color.argb(40, 238, 224, 200));
-        glow(c, W * 0.5f, H * 0.72f, W * 0.40f, Color.argb(18, 216, 188, 146));
+        glow(c, W * 0.5f, -H * 0.08f, W * 0.48f, Color.argb(60, 238, 224, 200));
+        glow(c, W * 0.5f, H * 0.72f, W * 0.40f, Color.argb(26, 216, 188, 146));
 
         // Precision CNC architectural panel grooves (champagne chamfer + deep AO shadow)
         Paint grooveDark = p();
@@ -284,8 +284,8 @@ final class ThemeArt {
         Paint grooveSpec = p();
         grooveSpec.setStrokeWidth(1.1f);
         grooveSpec.setShader(new LinearGradient(W * 0.085f, 0, W * 0.915f, 0,
-                new int[]{Color.argb(16, 255, 255, 255), Color.argb(98, 216, 188, 146),
-                        Color.argb(122, 248, 250, 252), Color.argb(16, 255, 255, 255)},
+                new int[]{Color.argb(24, 255, 255, 255), Color.argb(122, 216, 188, 146),
+                        Color.argb(148, 248, 250, 252), Color.argb(24, 255, 255, 255)},
                 new float[]{0f, 0.34f, 0.66f, 1f}, Shader.TileMode.CLAMP));
 
         for (float y : new float[]{H * 0.21f, H * 0.77f}) {
@@ -293,7 +293,7 @@ final class ThemeArt {
             c.drawLine(W * 0.085f, y + 1.8f, W * 0.915f, y + 1.8f, grooveSpec);
         }
 
-        vignette(c, 145, 4, 5, 8);
+        vignette(c, 105, 4, 5, 8);
     }
 
     /**
@@ -305,30 +305,30 @@ final class ThemeArt {
         Bitmap base = PosterCache.decodeAsset(ctx, "themes/cinema.webp", W, H);
         if (base != null) {
             c.drawBitmap(base, null, new RectF(0, 0, W, H), p());
-            // Rich theatrical grading: preserve the historic velvet auditorium while ensuring crisp UI contrast
+            // Preserves historic velvet auditorium clarity while gently anchoring foreground contrast
             Paint grade = p();
             grade.setShader(new LinearGradient(0, 0, 0, H,
-                    new int[]{Color.argb(170, 12, 2, 4), Color.argb(108, 20, 4, 7),
-                            Color.argb(132, 16, 3, 5), Color.argb(208, 7, 1, 2)},
+                    new int[]{Color.argb(102, 12, 2, 4), Color.argb(58, 20, 4, 7),
+                            Color.argb(74, 16, 3, 5), Color.argb(134, 7, 1, 2)},
                     new float[]{0f, 0.34f, 0.68f, 1f}, Shader.TileMode.CLAMP));
             c.drawRect(0, 0, W, H, grade);
         } else {
             Paint bg = p();
             bg.setShader(new LinearGradient(0, 0, 0, H,
-                    new int[]{Color.parseColor("#140305"), Color.parseColor("#24050A"), Color.parseColor("#0A0103")},
+                    new int[]{Color.parseColor("#1C0407"), Color.parseColor("#340810"), Color.parseColor("#110205")},
                     new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
             c.drawRect(0, 0, W, H, bg);
         }
 
-        // Restrained symmetrical warm tungsten proscenium light cones
+        // Symmetrical warm tungsten proscenium light cones
         drawLightBeam(c, W * 0.22f, -H * 0.06f, W * 0.08f, H * 0.85f, W * 0.44f, H * 0.85f,
-                Color.argb(30, 245, 198, 108));
+                Color.argb(44, 245, 198, 108));
         drawLightBeam(c, W * 0.78f, -H * 0.06f, W * 0.56f, H * 0.85f, W * 0.92f, H * 0.85f,
-                Color.argb(30, 245, 198, 108));
+                Color.argb(44, 245, 198, 108));
 
         // Central warm proscenium stage wash & subtle brass under-shelf reflection
-        glow(c, W * 0.50f, H * 0.32f, W * 0.45f, Color.argb(30, 240, 189, 94));
-        glow(c, W * 0.50f, H * 0.74f, W * 0.42f, Color.argb(26, 185, 28, 28));
+        glow(c, W * 0.50f, H * 0.32f, W * 0.45f, Color.argb(42, 240, 189, 94));
+        glow(c, W * 0.50f, H * 0.74f, W * 0.42f, Color.argb(36, 185, 28, 28));
 
         // Subtle golden airborne dust motes caught in the cinema projector light
         Random r = new Random(1954);
@@ -338,7 +338,7 @@ final class ThemeArt {
             float mx = W * 0.14f + r.nextFloat() * W * 0.72f;
             float my = H * 0.08f + r.nextFloat() * H * 0.62f;
             float mr = 1.0f + r.nextFloat() * 2.2f;
-            moteP.setColor(Color.argb(24 + r.nextInt(34), 255, 224, 152));
+            moteP.setColor(Color.argb(30 + r.nextInt(38), 255, 224, 152));
             c.drawCircle(mx, my, mr, moteP);
         }
 
@@ -346,13 +346,13 @@ final class ThemeArt {
         Paint brassLine = p();
         brassLine.setStrokeWidth(1.25f);
         brassLine.setShader(new LinearGradient(W * 0.10f, 0, W * 0.90f, 0,
-                new int[]{Color.TRANSPARENT, Color.argb(56, 240, 189, 94), Color.argb(84, 255, 228, 160),
-                        Color.argb(56, 240, 189, 94), Color.TRANSPARENT},
+                new int[]{Color.TRANSPARENT, Color.argb(72, 240, 189, 94), Color.argb(104, 255, 228, 160),
+                        Color.argb(72, 240, 189, 94), Color.TRANSPARENT},
                 new float[]{0f, 0.25f, 0.50f, 0.75f, 1f}, Shader.TileMode.CLAMP));
         c.drawLine(W * 0.10f, H * 0.022f, W * 0.90f, H * 0.022f, brassLine);
 
         if (tier != PerformanceProfile.Tier.LOW) drawFilmGrain(c, r, 11000, 6, 8);
-        vignette(c, 178, 9, 1, 3);
+        vignette(c, 118, 9, 1, 3);
     }
 
     /**
@@ -366,15 +366,15 @@ final class ThemeArt {
 
         Paint sky = p();
         sky.setShader(new LinearGradient(0, 0, 0, H,
-                new int[]{Color.parseColor("#040611"), Color.parseColor("#0A0B1E"),
-                        Color.parseColor("#120922"), Color.parseColor("#040610")},
+                new int[]{Color.parseColor("#080C1E"), Color.parseColor("#121432"),
+                        Color.parseColor("#1D0F34"), Color.parseColor("#070A18")},
                 new float[]{0f, 0.42f, 0.70f, 1f}, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, W, H, sky);
 
-        // Volumetric neon atmospheric mist (refined nocturnal restraint)
-        glow(c, W * 0.12f, H * 0.34f, W * 0.40f, Color.argb(52, 56, 217, 238));
-        glow(c, W * 0.88f, H * 0.30f, W * 0.42f, Color.argb(56, 251, 86, 117));
-        glow(c, W * 0.50f, H * 0.67f, W * 0.38f, Color.argb(28, 245, 158, 11));
+        // Volumetric neon atmospheric mist
+        glow(c, W * 0.12f, H * 0.34f, W * 0.40f, Color.argb(74, 56, 217, 238));
+        glow(c, W * 0.88f, H * 0.30f, W * 0.42f, Color.argb(78, 251, 86, 117));
+        glow(c, W * 0.50f, H * 0.67f, W * 0.38f, Color.argb(42, 245, 158, 11));
 
         // Architectural brutalist skyline silhouettes framing margins
         float horizon = H * 0.68f;
@@ -387,20 +387,20 @@ final class ThemeArt {
         for (int[] b : buildings) {
             float bx0 = b[0], bx1 = b[1], bTop = b[2];
             tower.setShader(new LinearGradient(bx0, bTop, bx1, horizon,
-                    Color.argb(226, 7, 10, 22), Color.argb(248, 3, 4, 10), Shader.TileMode.CLAMP));
+                    Color.argb(230, 10, 14, 30), Color.argb(245, 5, 7, 16), Shader.TileMode.CLAMP));
             c.drawRect(bx0, bTop, bx1, horizon, tower);
 
             Paint bRim = p();
-            bRim.setStrokeWidth(1.3f);
-            bRim.setColor(bx0 < W / 2f ? Color.argb(66, 56, 217, 238) : Color.argb(66, 251, 86, 117));
+            bRim.setStrokeWidth(1.5f);
+            bRim.setColor(bx0 < W / 2f ? Color.argb(92, 56, 217, 238) : Color.argb(92, 251, 86, 117));
             c.drawLine(bx0 < W / 2f ? bx1 : bx0, bTop, bx0 < W / 2f ? bx1 : bx0, horizon, bRim);
 
             for (float wy = bTop + 26; wy < horizon - 30; wy += 26) {
-                if (r.nextFloat() < 0.52f) continue;
+                if (r.nextFloat() < 0.50f) continue;
                 float wx0 = bx0 + 16 + r.nextInt(Math.max(12, (int) (bx1 - bx0 - 44)));
                 float ww = 12 + r.nextInt(22);
-                int wc = r.nextFloat() < 0.52f ? Color.argb(68, 253, 224, 150)
-                        : (r.nextBoolean() ? Color.argb(74, 56, 217, 238) : Color.argb(74, 251, 86, 117));
+                int wc = r.nextFloat() < 0.52f ? Color.argb(92, 253, 224, 150)
+                        : (r.nextBoolean() ? Color.argb(98, 56, 217, 238) : Color.argb(98, 251, 86, 117));
                 win.setColor(wc);
                 c.drawRect(wx0, wy, Math.min(bx1 - 10, wx0 + ww), wy + 3.5f, win);
             }
@@ -409,7 +409,7 @@ final class ThemeArt {
         // Wet-obsidian reflective foreground terrace below horizon
         Paint wet = p();
         wet.setShader(new LinearGradient(0, horizon, 0, H,
-                new int[]{Color.argb(228, 8, 8, 20), Color.argb(250, 3, 4, 10)},
+                new int[]{Color.argb(215, 11, 12, 28), Color.argb(242, 4, 6, 14)},
                 new float[]{0f, 1f}, Shader.TileMode.CLAMP));
         c.drawRect(0, horizon, W, H, wet);
 
@@ -420,8 +420,8 @@ final class ThemeArt {
             float rx = r.nextFloat() * W;
             float rw = 2f + r.nextFloat() * 6f;
             float rh = 54f + r.nextFloat() * (H - horizon - 36f);
-            int col = (rx < W * 0.44f) ? Color.argb(34, 56, 217, 238)
-                    : (rx > W * 0.56f ? Color.argb(36, 251, 86, 117) : Color.argb(26, 251, 191, 36));
+            int col = (rx < W * 0.44f) ? Color.argb(52, 56, 217, 238)
+                    : (rx > W * 0.56f ? Color.argb(54, 251, 86, 117) : Color.argb(38, 251, 191, 36));
             refl.setShader(new LinearGradient(rx, horizon, rx, horizon + rh, col, Color.TRANSPARENT, Shader.TileMode.CLAMP));
             c.drawRect(rx, horizon + 4, rx + rw, horizon + rh, refl);
         }
@@ -434,7 +434,7 @@ final class ThemeArt {
             float rx = r.nextBoolean() ? (r.nextFloat() * W * 0.22f) : (W * 0.78f + r.nextFloat() * W * 0.22f);
             float ry = r.nextFloat() * H * 0.85f;
             float len = 24f + r.nextFloat() * 56f;
-            rain.setColor(rx < W * 0.5f ? Color.argb(24, 165, 243, 252) : Color.argb(24, 253, 164, 175));
+            rain.setColor(rx < W * 0.5f ? Color.argb(34, 165, 243, 252) : Color.argb(34, 253, 164, 175));
             c.drawLine(rx, ry, rx - len * 0.14f, ry + len, rain);
         }
 
@@ -444,19 +444,19 @@ final class ThemeArt {
             float bx = r.nextBoolean() ? (r.nextFloat() * W * 0.24f) : (W * 0.76f + r.nextFloat() * W * 0.24f);
             float by = r.nextFloat() * H * 0.90f;
             float br = 12f + r.nextFloat() * 38f;
-            int col = i % 3 == 0 ? Color.argb(32, 56, 217, 238)
-                    : (i % 3 == 1 ? Color.argb(34, 251, 86, 117) : Color.argb(24, 253, 224, 150));
+            int col = i % 3 == 0 ? Color.argb(46, 56, 217, 238)
+                    : (i % 3 == 1 ? Color.argb(48, 251, 86, 117) : Color.argb(34, 253, 224, 150));
             glow(c, bx, by, br, col);
         }
 
         // Refined anamorphic horizon light seam
         Paint hz = p();
         hz.setShader(new LinearGradient(0, horizon - 2f, 0, horizon + 4f,
-                new int[]{Color.TRANSPARENT, Color.argb(88, 251, 86, 117), Color.argb(56, 56, 217, 238), Color.TRANSPARENT},
+                new int[]{Color.TRANSPARENT, Color.argb(115, 251, 86, 117), Color.argb(74, 56, 217, 238), Color.TRANSPARENT},
                 new float[]{0f, 0.42f, 0.65f, 1f}, Shader.TileMode.CLAMP));
         c.drawRect(0, horizon - 2f, W, horizon + 4f, hz);
 
-        vignette(c, 162, 3, 4, 11);
+        vignette(c, 110, 3, 4, 11);
     }
 
     /**
@@ -470,49 +470,49 @@ final class ThemeArt {
             c.drawBitmap(base, null, new RectF(0, 0, W, H), p());
             Paint grade = p();
             grade.setShader(new LinearGradient(0, 0, 0, H,
-                    new int[]{Color.argb(168, 18, 2, 5), Color.argb(110, 30, 4, 9),
-                            Color.argb(136, 24, 3, 7), Color.argb(212, 10, 1, 3)},
+                    new int[]{Color.argb(100, 18, 2, 5), Color.argb(60, 30, 4, 9),
+                            Color.argb(78, 24, 3, 7), Color.argb(136, 10, 1, 3)},
                     new float[]{0f, 0.36f, 0.70f, 1f}, Shader.TileMode.CLAMP));
             c.drawRect(0, 0, W, H, grade);
         } else {
             Paint bg = p();
             bg.setShader(new LinearGradient(0, 0, 0, H,
-                    new int[]{Color.parseColor("#1D0207"), Color.parseColor("#30040C"), Color.parseColor("#0F0103")},
+                    new int[]{Color.parseColor("#28030A"), Color.parseColor("#420612"), Color.parseColor("#160205")},
                     new float[]{0f, 0.46f, 1f}, Shader.TileMode.CLAMP));
             c.drawRect(0, 0, W, H, bg);
         }
 
         // Crossed gala champagne-gold spotlight shafts
         drawLightBeam(c, W * 0.10f, -H * 0.08f, W * 0.36f, H * 0.90f, W * 0.68f, H * 0.90f,
-                Color.argb(28, 247, 220, 136));
+                Color.argb(42, 247, 220, 136));
         drawLightBeam(c, W * 0.90f, -H * 0.08f, W * 0.32f, H * 0.90f, W * 0.64f, H * 0.90f,
-                Color.argb(28, 247, 220, 136));
+                Color.argb(42, 247, 220, 136));
 
         // Royal crimson ambient velvet warmth + champagne upper crown glow
-        glow(c, W * 0.50f, H * 0.14f, W * 0.40f, Color.argb(34, 247, 220, 136));
-        glow(c, W * 0.50f, H * 0.78f, W * 0.48f, Color.argb(34, 200, 30, 46));
+        glow(c, W * 0.50f, H * 0.14f, W * 0.40f, Color.argb(46, 247, 220, 136));
+        glow(c, W * 0.50f, H * 0.78f, W * 0.48f, Color.argb(44, 200, 30, 46));
 
-        // Subtle out-of-focus gala camera flash bokeh in upper left & right flanks
+        // Out-of-focus gala camera flash bokeh in upper left & right flanks
         Random r = new Random(1929);
         int flashes = tier == PerformanceProfile.Tier.LOW ? 8 : 18;
         for (int i = 0; i < flashes; i++) {
             float fx = r.nextBoolean() ? (W * 0.02f + r.nextFloat() * W * 0.22f) : (W * 0.76f + r.nextFloat() * W * 0.22f);
             float fy = H * 0.10f + r.nextFloat() * H * 0.56f;
             float fr = 10f + r.nextFloat() * 30f;
-            glow(c, fx, fy, fr, i % 2 == 0 ? Color.argb(30, 255, 240, 188) : Color.argb(20, 255, 255, 255));
+            glow(c, fx, fy, fr, i % 2 == 0 ? Color.argb(42, 255, 240, 188) : Color.argb(28, 255, 255, 255));
         }
 
         // Gilded champagne-gold horizontal gala trim accent near upper cornice
         Paint goldTrim = p();
         goldTrim.setStrokeWidth(1.3f);
         goldTrim.setShader(new LinearGradient(W * 0.08f, 0, W * 0.92f, 0,
-                new int[]{Color.TRANSPARENT, Color.argb(68, 247, 220, 136), Color.argb(104, 255, 248, 214),
-                        Color.argb(68, 247, 220, 136), Color.TRANSPARENT},
+                new int[]{Color.TRANSPARENT, Color.argb(82, 247, 220, 136), Color.argb(118, 255, 248, 214),
+                        Color.argb(82, 247, 220, 136), Color.TRANSPARENT},
                 new float[]{0f, 0.28f, 0.50f, 0.72f, 1f}, Shader.TileMode.CLAMP));
         c.drawLine(W * 0.08f, H * 0.022f, W * 0.92f, H * 0.022f, goldTrim);
 
         if (tier != PerformanceProfile.Tier.LOW) drawFilmGrain(c, r, 11000, 6, 8);
-        vignette(c, 178, 12, 1, 3);
+        vignette(c, 118, 12, 1, 3);
     }
 
     private static void drawLightBeam(Canvas c, float ox, float oy, float x1, float y1, float x2, float y2, int color) {

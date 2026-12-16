@@ -695,16 +695,17 @@ public class PosterShelf extends FrameLayout {
         }
         float target = gained ? 1f : 0f;
         if (focusBlendAnim != null) focusBlendAnim.cancel();
-        long dur = PerformanceProfile.animationMs(getContext(), gained ? 320 : 260);
+        long dur = Math.max(MotionChoreographer.reduced(getContext()) ? 80L : 300L,
+                PerformanceProfile.animationMs(getContext(), gained ? 440 : 380));
         if (dur <= 20) {
             focusBlend = target;
             layoutCases();
         } else {
             focusBlendAnim = ValueAnimator.ofFloat(focusBlend, target);
             focusBlendAnim.setDuration(dur);
-            focusBlendAnim.setInterpolator(gained ? MotionChoreographer.SPRING_CINEMA : MotionChoreographer.EASE_OUT_EXPO);
+            focusBlendAnim.setInterpolator(MotionChoreographer.EASE_OUT_EXPO);
             focusBlendAnim.addUpdateListener(a -> {
-                focusBlend = Math.max(0f, Math.min(1.06f, (float) a.getAnimatedValue()));
+                focusBlend = Math.max(0f, Math.min(1f, (float) a.getAnimatedValue()));
                 layoutCases();
             });
             focusBlendAnim.start();
@@ -772,7 +773,7 @@ public class PosterShelf extends FrameLayout {
 
         boolean focused = hasFocus();
         float anchor = w * 0.5f;
-        float step1 = caseW * (focused ? layoutStep1Factor : Math.max(0.96f, layoutStep1Factor - 0.20f));
+        float step1 = caseW * (focused ? layoutStep1Factor : Math.max(1.08f, layoutStep1Factor - 0.08f));
         int perSide = circular ? Math.max(1, (n - 1) / 2) : VISIBLE_RANGE;
         float stepN = Math.max(caseW * 0.30f, Math.min(caseW * layoutStepNMaxFactor, (w * layoutSpanRatio - step1) / Math.max(1, perSide - 1)));
         float caseH = caseW / DvdCase.ASPECT;
@@ -1042,26 +1043,26 @@ public class PosterShelf extends FrameLayout {
                 float cruiseFloor = Math.abs(dist) > 0.06f ? dir * 5.8f : 0f;
                 float desiredVel = dist * 7.8f + cruiseFloor * 0.45f;
                 desiredVel = Math.max(-11.5f, Math.min(11.5f, desiredVel));
-                focusVel += (desiredVel - focusVel) * (1f - (float) Math.exp(-dt * 20f));
+                focusVel += (desiredVel - focusVel) * (1f - (float) Math.exp(-dt * 12f));
                 focusPos += focusVel * dt;
                 if (dir > 0f && focusPos > targetPos) {
                     focusPos = targetPos;
                 } else if (dir < 0f && focusPos < targetPos) {
                     focusPos = targetPos;
                 }
-                riffleEnv += (1f - riffleEnv) * (1f - (float) Math.exp(-dt * 11f));
+                riffleEnv += (1f - riffleEnv) * (1f - (float) Math.exp(-dt * 9.5f));
             } else {
-                // Critically-damped physical spring settle with momentum carry-over
-                float animMs = Math.max(180f, (float) PerformanceProfile.animationMs(getContext(), 520));
-                float omega = 12.6f * (520f / animMs);
-                float accel = (omega * omega) * dist - (2.06f * omega) * focusVel;
+                // Over-critically damped smooth cinema spring settle for silky, fluid D-pad glides
+                float animMs = Math.max(360f, (float) PerformanceProfile.animationMs(getContext(), 760));
+                float omega = 8.4f * (760f / animMs);
+                float accel = (omega * omega) * dist - (2.14f * omega) * focusVel;
                 focusVel += accel * dt;
                 focusPos += focusVel * dt;
-                riffleEnv += (0f - riffleEnv) * (1f - (float) Math.exp(-dt * 9.5f));
+                riffleEnv += (0f - riffleEnv) * (1f - (float) Math.exp(-dt * 7.5f));
             }
 
-            float targetLean = Math.max(-13.5f, Math.min(13.5f, -focusVel * 1.55f));
-            lean += (targetLean - lean) * (1f - (float) Math.exp(-dt * 16f));
+            float targetLean = Math.max(-11.5f, Math.min(11.5f, -focusVel * 1.40f));
+            lean += (targetLean - lean) * (1f - (float) Math.exp(-dt * 10.5f));
             if (motionListener != null) motionListener.onMotion(lean);
 
             boolean settled = !holding
@@ -1169,9 +1170,9 @@ public class PosterShelf extends FrameLayout {
         int w = getWidth(), h = getHeight();
         DvdCaseView v = cases.get(index);
         boolean focused = hasFocus();
-        float focusScale = focused ? layoutFocusScale : 0.80f;
-        float centerYaw = focused ? PROFILE_ANGLE : -34f;
-        float dim = focused ? 1f : 0.94f;
+        float focusScale = focused ? layoutFocusScale : 0.91f;
+        float centerYaw = focused ? PROFILE_ANGLE : -38f;
+        float dim = focused ? 1f : 0.93f;
         float lift = focused ? 1f : 0f;
         float baseTilt = spatial ? (7.0f - 1.2f * lift) : 0f;
         compute3dSway(swayState);
@@ -1180,8 +1181,9 @@ public class PosterShelf extends FrameLayout {
             int vh = v.getHeight() > 0 ? v.getHeight() : v.viewHeight();
             float anchor = w * 0.5f;
             float bow = spatial ? UiKit.pxf(5f) : 0f;
+            float restSeatY = focused ? 0f : UiKit.pxf(2.5f);
             v.setTranslationX(anchor + swayState[4] - vw / 2f);
-            v.setTranslationY((h - vh) / 2f + (UiKit.pxf(5f) - bow) - UiKit.pxf(16f) * lift + swayState[5]);
+            v.setTranslationY((h - vh) / 2f + (UiKit.pxf(5f) - bow) + restSeatY - UiKit.pxf(18f) * lift + swayState[5]);
         }
         v.setGlint(swayState[6]);
         v.setRoll(swayState[2]);
@@ -1294,7 +1296,7 @@ public class PosterShelf extends FrameLayout {
         boolean light = PerformanceProfile.gpuLimited(getContext());
         float range = circular ? Math.min(VISIBLE_RANGE, n / 2f) : VISIBLE_RANGE;
         // Smoothly interpolate immediate neighbor spacing between resting and focused states
-        float restStep1 = Math.max(0.96f, layoutStep1Factor - 0.20f);
+        float restStep1 = Math.max(1.08f, layoutStep1Factor - 0.08f);
         float step1FactorBlend = restStep1 + (layoutStep1Factor - restStep1) * fbClamped;
         float step1 = caseW * (step1FactorBlend - 0.08f * riffleEnv);
         int perSide = circular ? Math.max(1, (n - 1) / 2) : VISIBLE_RANGE;
@@ -1317,7 +1319,7 @@ public class PosterShelf extends FrameLayout {
             if (!asCases) {
                 float t = Math.min(ad, 3f);
                 float px = anchor + Math.signum(d) * caseW * 0.72f * ad;
-                float sRest = interp(t, 1.0f, 0.92f, 0.84f, 0.76f);
+                float sRest = interp(t, 0.94f, 0.89f, 0.82f, 0.74f);
                 float sFoc = interp(t, 1.30f, 0.94f, 0.80f, 0.68f);
                 float pScale = sRest + (sFoc - sRest) * fb + 0.12f * hv;
                 float dRest = interp(t, 0.9f, 0.8f, 0.6f, 0.45f);
@@ -1343,9 +1345,9 @@ public class PosterShelf extends FrameLayout {
             float hoverOutX = Math.signum(d) * caseW * 0.055f * hv * near;
             float x = anchor + Math.signum(d) * offset + hoverOutX;
 
-            // Smooth spring-interpolated focus prominence between resting shelf (1.08) and active hero (layoutFocusScale)
+            // Smooth spring-interpolated focus prominence between uniform resting shelf (0.91) and active hero (layoutFocusScale)
             float focusedTargetScale = layoutFocusScale - 0.14f * riffleEnv;
-            float activeFocusScale = 1.08f + (focusedTargetScale - 1.08f) * fb;
+            float activeFocusScale = 0.91f + (focusedTargetScale - 0.91f) * fb;
             float waveWidth = 1f + 0.65f * riffleEnv;
             float waveT = Math.min(1f, ad / waveWidth);
             float smoothWave = waveT * waveT * (3f - 2f * waveT);
@@ -1354,11 +1356,11 @@ public class PosterShelf extends FrameLayout {
             float scale = activeFocusScale + (0.86f - activeFocusScale) * blendNear - Math.min(0.08f, 0.012f * far);
             scale += (near < 0.5f ? (0.12f - 0.055f * fbClamped) : 0.135f) * hv;
 
-            float dim = (0.94f + 0.06f * fbClamped) - 0.10f * blendNear - Math.min(0.52f, 0.075f * far);
+            float dim = (0.93f + 0.07f * fbClamped) - 0.10f * blendNear - Math.min(0.52f, 0.075f * far);
             dim = Math.min(1f, dim + (1f - dim) * (0.90f * hv));
             float blur = computeShelfDepthBlur(ad, hv, fbClamped);
             float spatialWrap = spatial ? -Math.signum(d) * Math.min(7.5f, far * 1.8f) : 0f;
-            float restCenterYaw = -22f + (PROFILE_ANGLE - (-22f)) * hv;
+            float restCenterYaw = -38f + (PROFILE_ANGLE - (-38f)) * hv;
             float centerYaw = restCenterYaw + (PROFILE_ANGLE - restCenterYaw) * fbClamped;
             // Slightly open the side angle of immediate neighbors during rapid riffling so covers fan open
             float sideYaw = SIDE_ANGLE * (1f - 0.34f * hv - 0.12f * riffleEnv * (1f - Math.min(1f, far * 0.5f)));
@@ -1401,7 +1403,7 @@ public class PosterShelf extends FrameLayout {
             float norm = Math.min(1f, ad / Math.max(1f, perSide));
             float bow = spatial ? UiKit.pxf(5f) * (1f - norm * norm) : 0f;
 
-            float half = caseW * scale * 0.75f;
+            float half = caseW * scale * 0.95f;
             if (shouldCullCase(x, half, w, ad, n, circular)) {
                 v.setVisibility(INVISIBLE);
                 continue;
@@ -1409,8 +1411,10 @@ public class PosterShelf extends FrameLayout {
             v.setVisibility(VISIBLE);
             v.setTranslationX(x + neighborPartX + swayShiftX - vw / 2f);
             float hoverSlideY = -UiKit.pxf(14f) * hv;
-            v.setTranslationY((h - vh) / 2f + (UiKit.pxf(5f) - bow) - UiKit.pxf(16f) * lift + pullArcY + hoverSlideY + swayLiftY);
-            v.setTranslationZ(110f - ad * 10f + 45f * lift + 25f * hv);
+            float restSeatY = UiKit.pxf(2.5f) * (1f - Math.max(fbClamped, hv));
+            v.setTranslationY((h - vh) / 2f + (UiKit.pxf(5f) - bow) + restSeatY - UiKit.pxf(18f) * lift + pullArcY + hoverSlideY + swayLiftY);
+            float centerRestBump = 10f * Math.max(0f, 1f - ad) * fbClamped;
+            v.setTranslationZ(100f - ad * 10f + centerRestBump + 48f * lift + 25f * hv);
             v.setDepthBlur(blur);
             v.setGlint(glint);
             v.setRoll(roll);
@@ -1491,7 +1495,7 @@ public class PosterShelf extends FrameLayout {
 
         float anchor = w * 0.5f;
         boolean focused = hasFocus();
-        float step1 = caseW * (focused ? layoutStep1Factor : Math.max(0.98f, layoutStep1Factor - 0.18f));
+        float step1 = caseW * (focused ? layoutStep1Factor : Math.max(1.08f, layoutStep1Factor - 0.08f));
         int perSide = circular ? Math.max(1, (n - 1) / 2) : VISIBLE_RANGE;
         if (w == lastFurnW && h == lastFurnH && perSide == lastFurnPerSide
                 && focused == lastFurnFocused && spatial == lastFurnSpatial

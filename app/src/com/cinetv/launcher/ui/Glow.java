@@ -49,23 +49,23 @@ public final class Glow {
         int r = Color.red(color), g = Color.green(color), b = Color.blue(color);
         RectF inner = new RectF(padH, pad, padH + innerW, pad + innerH);
 
-        // Wide vibrant atmospheric ambient falloff
+        // Soft ambient falloff
         Paint halo = new Paint(Paint.ANTI_ALIAS_FLAG);
         halo.setShader(new RadialGradient(w * 0.5f, h * 0.5f, Math.max(w, h) * 0.50f,
-                new int[]{Color.argb(112, r, g, b), Color.argb(70, r, g, b), Color.argb(30, r, g, b),
-                        Color.argb(8, r, g, b), Color.argb(0, r, g, b)},
+                new int[]{Color.argb(62, r, g, b), Color.argb(34, r, g, b), Color.argb(14, r, g, b),
+                        Color.argb(3, r, g, b), Color.argb(0, r, g, b)},
                 new float[]{0f, 0.34f, 0.64f, 0.88f, 1f}, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, w, h, halo);
 
-        // Mid luminous OLED bounce glow
+        // Mid OLED bounce glow
         Paint wide = new Paint(Paint.ANTI_ALIAS_FLAG);
-        wide.setColor(Color.argb(124, r, g, b));
+        wide.setColor(Color.argb(68, r, g, b));
         wide.setMaskFilter(new BlurMaskFilter(Math.max(1f, pad * 0.68f), BlurMaskFilter.Blur.NORMAL));
         c.drawRoundRect(inner, corner, corner, wide);
 
-        // Tight bright rim emission behind the card
+        // Subtle rim emission behind the card
         Paint near = new Paint(Paint.ANTI_ALIAS_FLAG);
-        near.setColor(Color.argb(168, Math.min(255, r + 28), Math.min(255, g + 28), Math.min(255, b + 28)));
+        near.setColor(Color.argb(96, Math.min(255, r + 28), Math.min(255, g + 28), Math.min(255, b + 28)));
         near.setMaskFilter(new BlurMaskFilter(Math.max(1f, pad * 0.28f), BlurMaskFilter.Blur.NORMAL));
         c.drawRoundRect(inner, corner, corner, near);
 

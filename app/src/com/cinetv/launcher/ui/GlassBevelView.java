@@ -120,7 +120,7 @@ public class GlassBevelView extends View {
             sweepAnimator.cancel();
         }
 
-        final long dur = PerformanceProfile.animationMs(getContext(), 170);
+        final long dur = PerformanceProfile.animationMs(getContext(), 290);
         if (dur <= 0L) {
             focusProgress = focused ? 1.0f : 0.0f;
             sweepProgress = 1.0f;
@@ -133,7 +133,7 @@ public class GlassBevelView extends View {
 
         focusAnimator = ValueAnimator.ofFloat(startVal, endVal);
         focusAnimator.setDuration(dur);
-        focusAnimator.setInterpolator(DECEL);
+        focusAnimator.setInterpolator(MotionChoreographer.EASE_OUT_EXPO);
         focusAnimator.addUpdateListener(animation -> {
             focusProgress = (Float) animation.getAnimatedValue();
             invalidate();
@@ -143,8 +143,8 @@ public class GlassBevelView extends View {
         if (focused && !MotionChoreographer.reduced(getContext())) {
             sweepProgress = 0f;
             sweepAnimator = ValueAnimator.ofFloat(0f, 1f);
-            sweepAnimator.setDuration(PerformanceProfile.animationMs(getContext(), 440));
-            sweepAnimator.setInterpolator(DECEL);
+            sweepAnimator.setDuration(PerformanceProfile.animationMs(getContext(), 560));
+            sweepAnimator.setInterpolator(MotionChoreographer.EASE_OUT_EXPO);
             sweepAnimator.addUpdateListener(a -> {
                 sweepProgress = (Float) a.getAnimatedValue();
                 invalidate();
@@ -204,9 +204,9 @@ public class GlassBevelView extends View {
             cachedLightBucket = lightBucket;
             cachedMaterial = mat;
             float f = bucket / 5f;
-            int aTop = (int) (96 + f * 154);
-            int aMid = (int) (46 + f * 150);
-            int aBot = (int) (54 + f * 154);
+            int aTop = (int) (112 + f * 138);
+            int aMid = (int) (60 + f * 136);
+            int aBot = (int) (74 + f * 136);
             int[] stops = roomBevelColors(mat, aTop, aMid, aBot);
             cachedAuraRgb = roomAuraRgb(mat);
             float sx = SpatialOptics.specularShiftX(nx) * w * 0.42f;
@@ -245,8 +245,8 @@ public class GlassBevelView extends View {
 
         // 1. Volumetric focus halo tinted to the room's natural specular
         if (focusProgress > 0.02f) {
-            final float auraWidth = 4.2f + focusProgress * 3.8f;
-            final int auraAlpha = (int) (112 * focusProgress);
+            final float auraWidth = 4.0f + focusProgress * 3.2f;
+            final int auraAlpha = (int) (68 * focusProgress);
             auraPaint.setStrokeWidth(auraWidth);
             auraPaint.setColor(Color.argb(auraAlpha, Color.red(cachedAuraRgb), Color.green(cachedAuraRgb), Color.blue(cachedAuraRgb)));
             if (isCircle) {
@@ -275,7 +275,7 @@ public class GlassBevelView extends View {
         }
 
         // 3. Precision room-harmonized directional Fresnel specular bevel rim
-        final float bevelWidth = 1.05f + focusProgress * 1.25f;
+        final float bevelWidth = 1.35f + focusProgress * 1.15f;
         bevelPaint.setStrokeWidth(bevelWidth);
         bevelPaint.setShader(cachedBevelShader);
         if (isCircle) {

@@ -88,6 +88,9 @@ public final class IFrameTrailerBackend implements TrailerBackend {
         try {
             final WebView w = new WebView(context);
             web = w;
+            w.setFocusable(false);
+            w.setClickable(false);
+            w.setLongClickable(false);
             WebSettings s = w.getSettings();
             s.setJavaScriptEnabled(true);
             s.setMediaPlaybackRequiresUserGesture(false);
@@ -106,7 +109,7 @@ public final class IFrameTrailerBackend implements TrailerBackend {
             w.setWebViewClient(new WebViewClient() {
                 @Override
                 public void onPageFinished(WebView view, String url) {
-                    view.evaluateJavascript("if (typeof killChrome === 'function') killChrome();", null);
+                    view.evaluateJavascript("if (typeof purgeChrome === 'function') purgeChrome();", null);
                 }
             });
 
@@ -116,12 +119,12 @@ public final class IFrameTrailerBackend implements TrailerBackend {
                     main.post(() -> {
                         if (my == gen && web == w) {
                             isPlaying = true;
-                            // Wait briefly for initial YouTube startup header to auto-dissolve before smooth fade-in
+                            // Wait briefly for YouTube's initial header/spinner fade-out before revealing
                             main.postDelayed(() -> {
                                 if (my == gen && web == w) {
-                                    container.animate().alpha(1f).setDuration(400).start();
+                                    container.animate().alpha(1f).setDuration(420).start();
                                 }
-                            }, 550);
+                            }, 950);
                         }
                     });
                 }
@@ -159,15 +162,16 @@ public final class IFrameTrailerBackend implements TrailerBackend {
                     + "* { margin:0; padding:0; box-sizing:border-box; }"
                     + "html, body { width:100%; height:100%; overflow:hidden; background:#000; position:fixed; pointer-events:none; user-select:none; }"
                     + "#stage { width:100%; height:100%; overflow:hidden; position:relative; background:#000; }"
-                    + "#box { position:absolute; width:100%; height:100%; left:0; top:0; pointer-events:none; }"
-                    + "#box iframe, #player { width:100%; height:100%; border:none; pointer-events:none; object-fit:contain; }"
+                    // Zoom/overscan crop past top title/share bar, bottom progress bar & Watch-on-YouTube badge
+                    + "#box { position:absolute; width:128%; height:158%; left:-14%; top:-29%; pointer-events:none; }"
+                    + "#box iframe, #player { width:100%; height:100%; border:none; pointer-events:none; object-fit:cover; }"
                     + ".ytp-chrome-top, .ytp-chrome-bottom, .ytp-watermark, .ytp-cued-thumbnail-overlay, .ytp-show-cards-title, .ytp-title-link, .ytp-title, .ytp-share-button, .ytp-share-panel, .ytp-pause-overlay, .ytp-gradient-top, .ytp-gradient-bottom, .ytp-youtube-button, .ytp-large-play-button { display:none !important; opacity:0 !important; visibility:hidden !important; pointer-events:none !important; }"
                     + "</style>"
                     + "<script src='https://www.youtube.com/iframe_api'></script>"
                     + "</head><body>"
                     + "<div id='stage'><div id='box'><div id='player'></div></div></div>"
                     + "<script>"
-                    + "var notified = false, yt;"
+                    + "var notified = false, yt, playTimer = null;"
                     + "function purgeChrome() {"
                     + "  try {"
                     + "    var ifr = document.querySelector('iframe');"
@@ -175,20 +179,30 @@ public final class IFrameTrailerBackend implements TrailerBackend {
                     + "      var d = ifr.contentDocument || ifr.contentWindow.document;"
                     + "      if (d && d.head) {"
                     + "        var s = d.createElement('style');"
-                    + "        s.textContent = '.ytp-chrome-top, .ytp-chrome-bottom, .ytp-watermark, .ytp-pause-overlay, .ytp-title, .ytp-share-button, .ytp-gradient-top, .ytp-gradient-bottom { display:none !important; opacity:0 !important; visibility:hidden !important; }';"
+                    + "        s.textContent = '.ytp-chrome-top, .ytp-chrome-bottom, .ytp-watermark, .ytp-pause-overlay, .ytp-title, .ytp-share-button, .ytp-gradient-top, .ytp-gradient-bottom, .ytp-youtube-button, .ytp-large-play-button { display:none !important; opacity:0 !important; visibility:hidden !important; }';"
                     + "        d.head.appendChild(s);"
                     + "      }"
                     + "    }"
                     + "  } catch(e) {}"
                     + "}"
                     + "setInterval(purgeChrome, 350);"
-                    + "function notifyReady() { if (notified) return; notified = true; purgeChrome(); if (window.CineTvBridge) window.CineTvBridge.onPlaying(); }"
+                    + "function notifyReady() { if (notified) return; notified = true; if (playTimer) { clearInterval(playTimer); playTimer = null; } purgeChrome(); if (window.CineTvBridge) window.CineTvBridge.onPlaying(); }"
                     + "function onYouTubeIframeAPIReady() {"
                     + "  yt = new YT.Player('player', { videoId:'" + key + "', host:'https://www.youtube-nocookie.com',"
-                    + "    playerVars:{ autoplay:1, mute:" + muteFlag + ", controls:0, disablekb:1, fs:0, iv_load_policy:3, loop:1, playlist:'" + key + "', playsinline:1, rel:0, modestbranding:1, cc_load_policy:0 },"
+                    + "    playerVars:{ autoplay:1, mute:" + muteFlag + ", controls:0, disablekb:1, fs:0, iv_load_policy:3, loop:1, playlist:'" + key + "', playsinline:1, rel:0, modestbranding:1, showinfo:0, cc_load_policy:0, origin:'https://www.youtube-nocookie.com' },"
                     + "    events:{"
-                    + "      onReady:function(e){ try { if(" + muteFlag + "==1) e.target.mute(); else { e.target.unMute(); e.target.setVolume(100); } e.target.playVideo(); notifyReady(); }catch(x){} },"
-                    + "      onStateChange:function(e){ if (e.data === 1) { try { if(" + muteFlag + "==0) { e.target.unMute(); e.target.setVolume(100); } }catch(x){} notifyReady(); } else if (e.data === 0) { try{ e.target.seekTo(0, true); e.target.playVideo(); }catch(x){} } },"
+                    + "      onReady:function(e){ try { if(" + muteFlag + "==1) e.target.mute(); else { e.target.unMute(); e.target.setVolume(100); } e.target.playVideo(); }catch(x){} },"
+                    + "      onStateChange:function(e){"
+                    + "        if (e.data === 1) {"
+                    + "          try { if(" + muteFlag + "==0) { e.target.unMute(); e.target.setVolume(100); } }catch(x){}"
+                    + "          if (!playTimer && !notified) {"
+                    + "            var startedAt = Date.now();"
+                    + "            playTimer = setInterval(function(){"
+                    + "              try { if ((e.target.getCurrentTime && e.target.getCurrentTime() > 0.25) || Date.now() - startedAt > 900) notifyReady(); } catch(err){ notifyReady(); }"
+                    + "            }, 120);"
+                    + "          }"
+                    + "        } else if (e.data === 0) { try{ e.target.seekTo(0, true); e.target.playVideo(); }catch(x){} }"
+                    + "      },"
                     + "      onError:function(e){ if (window.CineTvBridge) window.CineTvBridge.onUnavailable(); }"
                     + "    } });"
                     + "}"

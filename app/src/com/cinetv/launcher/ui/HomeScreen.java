@@ -547,7 +547,7 @@ public class HomeScreen {
         rail = new ShelfRail(ctx);
         railLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         railLp.rightMargin = -UiKit.px(82);
-        railLp.topMargin = -UiKit.px(28); // tucked cleanly under the physical shelf deck
+        railLp.topMargin = -UiKit.px(10); // comfortable breathing room below the resting shelf cases
         content.addView(rail, railLp);
 
         // ---- apps
@@ -736,42 +736,40 @@ public class HomeScreen {
     }
 
     private void animateZones(int zone) {
-        int dur = PerformanceProfile.animationMs(ctx, 290);
+        int dur = Math.max(MotionChoreographer.reduced(ctx) ? 80 : 320, PerformanceProfile.animationMs(ctx, 400));
         boolean reduced = MotionChoreographer.reduced(ctx);
-        float shift = reduced ? 0f : UiKit.pxf(5.5f);
+        float shift = reduced ? 0f : UiKit.pxf(4.5f);
         android.view.animation.Interpolator interp = MotionChoreographer.EASE_OUT_EXPO;
 
         if (headerBar != null) {
             boolean active = (zone == ZONE_HEADER);
             headerBar.animate()
-                    .alpha(active ? 1f : 0.86f)
+                    .alpha(active ? 1f : 0.88f)
                     .translationY(active ? UiKit.pxf(2f) : (zone == ZONE_DOCK ? -shift : 0f))
                     .setDuration(dur).setInterpolator(interp).start();
         }
         if (stage != null) {
+            // Keep stage alpha/scale at 1f so Android never creates a bounds-clipped SaveLayerAlpha over -sidePx shelf margins
             boolean active = (zone == ZONE_SHELF);
-            float ty = active ? 0f : (zone == ZONE_HEADER ? shift : -shift * 0.85f);
-            float sc = active ? 1f : 0.988f;
+            float ty = active ? 0f : (zone == ZONE_HEADER ? shift : -shift * 0.7f);
             stage.animate()
-                    .alpha(active ? 1f : 0.84f)
-                    .scaleX(sc).scaleY(sc)
+                    .alpha(1f)
+                    .scaleX(1f).scaleY(1f)
                     .translationY(ty)
                     .setDuration(dur).setInterpolator(interp).start();
         }
         if (rail != null) {
-            boolean active = (zone == ZONE_RAIL);
             rail.animate()
-                    .alpha(active ? 1f : (zone == ZONE_SHELF ? 0.90f : 0.76f))
+                    .alpha(1f)
                     .setDuration(dur).setInterpolator(interp).start();
         }
         View dock = apps.dockView();
         if (dock != null) {
             boolean active = (zone == ZONE_DOCK);
-            float ty = active ? -shift * 0.9f : (zone == ZONE_HEADER ? shift : 0f);
-            float sc = active ? 1.012f : 0.986f;
+            float ty = active ? -shift * 0.65f : (zone == ZONE_HEADER ? shift * 0.7f : 0f);
             dock.animate()
-                    .alpha(active ? 1f : 0.84f)
-                    .scaleX(sc).scaleY(sc)
+                    .alpha(active ? 1f : 0.90f)
+                    .scaleX(1f).scaleY(1f)
                     .translationY(ty)
                     .setDuration(dur).setInterpolator(interp).start();
         }
@@ -1952,6 +1950,11 @@ public class HomeScreen {
                     .translationY(tY * 0.35f)
                     .setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
         }
+        if (apps != null && apps.dockView() != null) {
+            apps.dockView().animate()
+                    .translationX(tX * 0.42f)
+                    .setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
+        }
         if (continueCard != null && continueCard.getVisibility() == View.VISIBLE) {
             continueCard.animate()
                     .translationX(tX * 0.60f)
@@ -1961,8 +1964,8 @@ public class HomeScreen {
             float hintCenterX = buttonHint.getTranslationX() + buttonHint.getWidth() / 2f;
             float hnx = SpatialOptics.normalizeCoord(hintCenterX, Math.max(1, root.getWidth()));
             buttonHint.animate()
-                    .rotationY((spatialOn ? -hnx * 24f : 0f) - nx * 2.4f)
-                    .rotationX((spatialOn ? 11f : 0f) - ny * 1.6f)
+                    .rotationY((spatialOn ? -hnx * 16f : 0f) - nx * 2.0f)
+                    .rotationX((spatialOn ? 5.5f : 0f) - ny * 1.4f)
                     .setDuration(ms).start();
         }
     }
@@ -2113,7 +2116,7 @@ public class HomeScreen {
         if (railLp != null && rail != null) {
             railLp.leftMargin = 0;
             railLp.rightMargin = -sidePx;
-            railLp.topMargin = -UiKit.px(26);
+            railLp.topMargin = -UiKit.px(10);
             rail.setLayoutParams(railLp);
             rail.setCentered(false);
         }

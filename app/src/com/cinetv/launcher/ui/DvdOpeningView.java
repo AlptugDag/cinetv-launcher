@@ -404,7 +404,7 @@ public class DvdOpeningView extends View {
         if (MotionChoreographer.reduced(getContext())) return;
         hoverPhase = 0f;
         hoverAnim = ValueAnimator.ofFloat(0f, (float) (Math.PI * 2.0));
-        hoverAnim.setDuration(5400L);
+        hoverAnim.setDuration(8200L);
         hoverAnim.setRepeatCount(ValueAnimator.INFINITE);
         hoverAnim.setRepeatMode(ValueAnimator.RESTART);
         hoverAnim.setInterpolator(new LinearInterpolator());
@@ -702,9 +702,9 @@ public class DvdOpeningView extends View {
         float caseH = this.caseH, caseW = this.caseW;
         // Single smooth horizontal trajectory from shelf center to open-centered position + gentle weightless hover float
         float hoverWeight = (play < 0 && !closing && hoverAnim != null && hoverAnim.isRunning()) ? open : 0f;
-        float floatX = (float) Math.sin(hoverPhase * 0.5f) * UiKit.pxf(3.2f) * hoverWeight;
-        float floatY = (float) Math.sin(hoverPhase) * UiKit.pxf(9.0f) * hoverWeight;
-        float floatTilt = (landscape ? 0f : (float) Math.cos(hoverPhase + 0.55f) * 0.65f * hoverWeight);
+        float floatX = (float) Math.sin(hoverPhase * 0.5f) * UiKit.pxf(0.8f) * hoverWeight;
+        float floatY = (float) Math.sin(hoverPhase) * UiKit.pxf(2.0f) * hoverWeight;
+        float floatTilt = (landscape ? 0f : (float) Math.cos(hoverPhase + 0.55f) * 0.16f * hoverWeight);
         float tx = w / 2f + caseW / 2f * open;
         float cx = from.centerX() + (w / 2f - from.centerX()) * fly + (tx - w / 2f) + floatX;
         float arcLiftY = -UiKit.pxf(16) * (float) Math.sin(fly * Math.PI);
@@ -739,7 +739,7 @@ public class DvdOpeningView extends View {
             if (open > 0.004f) {
                 float spineW = cw * 0.054f * open;
                 // Dynamic breathing drop shadow under both leaves and central spine of the gently hovering open case
-                float liftNorm = -floatY / Math.max(1f, UiKit.pxf(9.0f)); // +1 when floating higher
+                float liftNorm = -floatY / Math.max(1f, UiKit.pxf(2.0f)); // +1 when floating higher
                 float shSpread = UiKit.pxf(5.5f) * liftNorm;
                 int shAlpha = Math.max(85, Math.min(165, Math.round((135f - liftNorm * 22f) * open * (caseAlpha / 255f))));
                 caseShadowPaint.setColor(Color.argb(shAlpha, 0, 0, 0));
