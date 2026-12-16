@@ -612,10 +612,15 @@ public final class TvWebRemoteServer {
             }
             case "/api/info": {
                 String ip = RemotePairing.localIp();
+                com.cinetv.launcher.service.ThemeManager.Theme activeTheme = com.cinetv.launcher.service.ThemeManager.current(app);
                 return new JSONObject().put("ok", true).put("name", RemotePairing.tvName(app))
                         .put("ip", ip != null ? ip : JSONObject.NULL)
                         .put("port", port)
                         .put("secure", secureUp ? TlsCert.secureBase(ip, securePort) : JSONObject.NULL)
+                        .put("theme", activeTheme.id)
+                        .put("themeName", activeTheme.name)
+                        .put("accent", String.format(java.util.Locale.US, "#%06X", activeTheme.accent & 0xFFFFFF))
+                        .put("accent2", String.format(java.util.Locale.US, "#%06X", activeTheme.accentSecondary & 0xFFFFFF))
                         .put("peers", PeerDiscovery.peers());
             }
             case "/api/peers": {
@@ -841,17 +846,23 @@ public final class TvWebRemoteServer {
                 }
                 return ok.put("results", new JSONArray());
             }
-            case "/api/hello":
+            case "/api/hello": {
                 post(() -> {
                     Controller c = controller;
                     if (c != null) c.onPhoneConnected();
                 });
+                com.cinetv.launcher.service.ThemeManager.Theme activeTheme = com.cinetv.launcher.service.ThemeManager.current(app);
                 return ok.put("name", RemotePairing.tvName(app))
+                        .put("theme", activeTheme.id)
+                        .put("themeName", activeTheme.name)
+                        .put("accent", String.format(java.util.Locale.US, "#%06X", activeTheme.accent & 0xFFFFFF))
+                        .put("accent2", String.format(java.util.Locale.US, "#%06X", activeTheme.accentSecondary & 0xFFFFFF))
                         .put("peers", PeerDiscovery.peers())
                         .put("shot", ScreenShot.id())
                         .put("tmdb", MovieCatalog.hasTmdb(app))
                         .put("calibration", PictureCalibration.capabilities(app))
                         .put("inputFocused", TvKeyInterceptorService.isInputFocused() || com.cinetv.launcher.MainActivity.isTvInputActive());
+            }
             case "/api/catalog/trending": {
                 String kind = clip(q.get("type"), 16);
                 if (kind.isEmpty()) return ok.put("results", toJson(MovieCatalog.trending(app, 24)));

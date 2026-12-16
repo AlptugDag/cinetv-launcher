@@ -807,5 +807,124 @@ export function parseQrTvTarget(rawPayload, currentOrigin = "http://localhost:80
   return { ok: false, reason: "not_cinetv", url: "", label: "" };
 }
 
+// ============================================================================
+// TV Room Theme Parity & Physical DVD Case Metadata Helpers
+// ============================================================================
+
+const LEGACY_THEME_MAP = Object.freeze({
+  cinetv: "glass",
+  default: "glass",
+  aurora: "metal",
+  "six-columns": "cinema",
+  scenes: "closet",
+  dvdstore: "closet",
+  dussehra: "neon",
+  oled: "redcarpet",
+  amoled: "redcarpet"
+});
+
+export const TV_THEMES = Object.freeze({
+  glass: Object.freeze({
+    id: "glass",
+    name: "Liquid Glass",
+    bg: "#030812",
+    accent: "#8AD8FF",
+    accent2: "#A5B4FC",
+    caseShell: 0x10223b,
+    caseHeader: "#0d1f3a",
+    caseSpine: "#0a172c",
+    caseTrim: 0x7dd3fc
+  }),
+  metal: Object.freeze({
+    id: "metal",
+    name: "Metallic",
+    bg: "#0D0F13",
+    accent: "#E8EDF4",
+    accent2: "#D8BC92",
+    caseShell: 0x262b34,
+    caseHeader: "#1e232c",
+    caseSpine: "#171b22",
+    caseTrim: 0xd8bc92
+  }),
+  cinema: Object.freeze({
+    id: "cinema",
+    name: "Cinema Hall",
+    bg: "#120305",
+    accent: "#F0BD5E",
+    accent2: "#B91C1C",
+    caseShell: 0x30080e,
+    caseHeader: "#26060b",
+    caseSpine: "#1d0408",
+    caseTrim: 0xf0bd5e
+  }),
+  closet: Object.freeze({
+    id: "closet",
+    name: "Film Closet",
+    bg: "#0F0D0B",
+    accent: "#EFE2CC",
+    accent2: "#C99D70",
+    caseShell: 0x241c15,
+    caseHeader: "#1c1510",
+    caseSpine: "#16100c",
+    caseTrim: 0xc99d70
+  }),
+  neon: Object.freeze({
+    id: "neon",
+    name: "Neon Night",
+    bg: "#04060F",
+    accent: "#FB5675",
+    accent2: "#38D9EE",
+    caseShell: 0x110e24,
+    caseHeader: "#0c0a1c",
+    caseSpine: "#080716",
+    caseTrim: 0x38d9ee
+  }),
+  redcarpet: Object.freeze({
+    id: "redcarpet",
+    name: "Red Carpet",
+    bg: "#160205",
+    accent: "#F7DC88",
+    accent2: "#C81E2E",
+    caseShell: 0x3f0710,
+    caseHeader: "#30050c",
+    caseSpine: "#230308",
+    caseTrim: 0xf7dc88
+  })
+});
+
+export function normalizeThemeId(rawId) {
+  const key = String(rawId || "").trim().toLowerCase();
+  if (!key) return "glass";
+  const mapped = LEGACY_THEME_MAP[key] || key;
+  return TV_THEMES[mapped] ? mapped : "glass";
+}
+
+export function getThemeTokens(rawId) {
+  return TV_THEMES[normalizeThemeId(rawId)];
+}
+
+export function formatDvdCardMeta(movie = {}, labels = {}) {
+  const parts = [];
+  const seriesLabel = labels.series || "Dizi";
+  if (movie.type === "series") parts.push(seriesLabel);
+  const year = Number(movie.year);
+  if (Number.isFinite(year) && year > 1880 && year < 2100) parts.push(String(Math.round(year)));
+  const rating = Number(movie.rating);
+  if (Number.isFinite(rating) && rating > 0) parts.push(`★ ${rating.toFixed(1)}`);
+  return parts.join(" · ");
+}
+
+export function computeBookletEditionCode(title, year) {
+  const str = String(title || "CineTV");
+  let hash = 17;
+  for (let i = 0; i < str.length; i++) {
+    hash = ((hash * 31) + str.charCodeAt(i)) | 0;
+  }
+  hash = (hash ^ ((Number(year) || 0) * 31)) | 0;
+  const num = (((hash % 899) + 899) % 899) + 100;
+  return `N° ${String(num).padStart(3, "0")}`;
+}
+
+
 
 

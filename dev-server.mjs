@@ -156,11 +156,23 @@ const server = http.createServer((req, res) => {
         paired: true,
         token: 'preview-token',
         name: 'CineTV Salon',
-        version: '1.0.0.60',
+        ip: '192.168.1.50',
+        port: 3000,
+        version: '1.0.0.63',
         securePort: 0,
         hasTmdb: true,
         hasAi: true,
-        userName: 'Alptuğ'
+        userName: 'Alptuğ',
+        peers: [
+          {
+            name: 'CineTV Yatak Odası',
+            ip: '192.168.1.64',
+            port: 8080,
+            url: 'http://192.168.1.64:8080/',
+            secureUrl: 'https://192-168-1-64.local-ip.sh:9443/',
+            method: 'udp'
+          }
+        ]
       });
     }
     if (urlPath === '/api/cast/smart') {

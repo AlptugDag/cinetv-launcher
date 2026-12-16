@@ -99,7 +99,7 @@ public class DvdOpeningView extends View {
     private ValueAnimator anim;
     private Callback callback;
     private float spin;
-    private Shader roomGlow, discGlow, sheen, trayShade;
+    private Shader roomGlow, discGlow, sheen, mirrorSheen, trayShade;
     private float discGlowR;
     private int caseW, caseH;
     private final Runnable autoPlay = this::startPlay;
@@ -112,6 +112,7 @@ public class DvdOpeningView extends View {
     // Cached reusable draw objects (zero per-frame allocations in onDraw/drawTray/drawDisc/drawSpineGutter)
     private final Paint discShadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint discGleamPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint discRingPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private float cachedDiscGleamD = -1f;
     private final TextPaint trailerMarkerPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final Paint trailerUnderlinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -125,6 +126,8 @@ public class DvdOpeningView extends View {
     private Shader cachedTrayShadowShader;
     private float cachedScL = -1f, cachedScT = -1f, cachedScR = -1f, cachedScB = -1f;
     private Shader cachedScGlassShader;
+    private float cachedHintY = -1f, cachedHintH = -1f;
+    private Shader cachedHintGlassShader, cachedHintRimShader;
 
     public void setTrailerSlot(TrailerSlot s) {
         slot = s;
@@ -254,15 +257,25 @@ public class DvdOpeningView extends View {
                 new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
         discGlowR = discSize * 1.06f * 0.62f;
         discGlow = new RadialGradient(0, 0, discGlowR, new int[]{UiKit.withAlpha(accent, 120), Color.TRANSPARENT}, null, Shader.TileMode.CLAMP);
-        // Photorealistic anisotropic diffraction grating: two opposing rainbow wedges (hourglass/bowtie pattern)
+        // Subtle satin metallic under-sheen across the silkscreened disc label (never loud/cartoonish)
         sheen = new SweepGradient(0, 0,
                 new int[]{
-                        0x00FFFFFF, 0x55FF3B30, 0x60FF9500, 0x60FFCC00, 0x6034C759, 0x60007AFF, 0x55AF52DE, 0x00FFFFFF,
-                        0x00FFFFFF, 0x55FF3B30, 0x60FF9500, 0x60FFCC00, 0x6034C759, 0x60007AFF, 0x55AF52DE, 0x00FFFFFF
+                        0x00FFFFFF, 0x26E0F2FE, 0x3CFFFFFF, 0x22DDD6FE, 0x00FFFFFF,
+                        0x00FFFFFF, 0x26FEF3C7, 0x38FFFFFF, 0x22BAE6FD, 0x00FFFFFF
                 },
                 new float[]{
-                        0f, 0.05f, 0.10f, 0.16f, 0.22f, 0.28f, 0.35f, 0.42f,
-                        0.50f, 0.55f, 0.60f, 0.66f, 0.72f, 0.78f, 0.85f, 0.92f
+                        0f, 0.08f, 0.16f, 0.24f, 0.34f,
+                        0.50f, 0.58f, 0.66f, 0.74f, 0.84f
+                });
+        // High-dispersion prismatic diffraction strictly for exposed metallic mirror lead-in & outer rim
+        mirrorSheen = new SweepGradient(0, 0,
+                new int[]{
+                        0x00FFFFFF, 0x85FF4D6D, 0x88FFB703, 0x8838D9A9, 0x8838BDF8, 0x80A855F7, 0x00FFFFFF,
+                        0x00FFFFFF, 0x85FF4D6D, 0x88FFB703, 0x8838D9A9, 0x8838BDF8, 0x80A855F7, 0x00FFFFFF
+                },
+                new float[]{
+                        0f, 0.06f, 0.13f, 0.21f, 0.29f, 0.36f, 0.44f,
+                        0.50f, 0.56f, 0.63f, 0.71f, 0.79f, 0.86f, 0.94f
                 });
         trayShade = trayShade();
         trayArt = bakeTray(caseW, caseH);
@@ -610,14 +623,38 @@ public class DvdOpeningView extends View {
         float tw = wK1 + wL1 + wK2 + wL2;
 
         float slideY = (1f - alpha) * UiKit.pxf(12);
-        float ph = UiKit.pxf(54), pw = tw + UiKit.pxf(60);
-        r.set(w / 2f - pw / 2f, h - UiKit.pxf(64) + slideY, w / 2f + pw / 2f, h - UiKit.pxf(64) + ph + slideY);
-        fill.setColor(Color.argb(Math.round(140 * alpha), 16, 16, 24));
+        float ph = UiKit.pxf(52), pw = tw + UiKit.pxf(62);
+        float topY = h - UiKit.pxf(66) + slideY;
+        r.set(w / 2f - pw / 2f, topY, w / 2f + pw / 2f, topY + ph);
+        if (cachedHintGlassShader == null || Math.abs(topY - cachedHintY) > 0.5f || Math.abs(ph - cachedHintH) > 0.5f) {
+            cachedHintY = topY;
+            cachedHintH = ph;
+            cachedHintGlassShader = new LinearGradient(0, topY, 0, topY + ph,
+                    new int[]{Color.argb(195, 28, 32, 46), Color.argb(215, 11, 14, 22)},
+                    null, Shader.TileMode.CLAMP);
+            cachedHintRimShader = new LinearGradient(0, topY, 0, topY + ph,
+                    new int[]{Color.argb(128, 255, 255, 255), Color.argb(28, 255, 255, 255), Color.argb(56, 255, 255, 255)},
+                    new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP);
+        }
+        // Soft elevation shadow under the glass bar
+        fill.setStyle(Paint.Style.FILL);
+        fill.setShader(null);
+        fill.setColor(Color.argb(Math.round(92 * alpha), 0, 0, 0));
+        c.drawRoundRect(r.left, r.top + UiKit.pxf(5), r.right, r.bottom + UiKit.pxf(7), ph / 2f, ph / 2f, fill);
+
+        fill.setShader(cachedHintGlassShader);
+        fill.setAlpha(Math.round(255 * alpha));
         c.drawRoundRect(r, ph / 2f, ph / 2f, fill);
+        fill.setShader(null);
+        fill.setAlpha(255);
+
         fill.setStyle(Paint.Style.STROKE);
-        fill.setStrokeWidth(Math.max(1f, UiKit.pxf(1.5f)));
-        fill.setColor(Color.argb(Math.round(70 * alpha), 255, 255, 255));
+        fill.setStrokeWidth(Math.max(1f, UiKit.pxf(1.25f)));
+        fill.setShader(cachedHintRimShader);
+        fill.setAlpha(Math.round(255 * alpha));
         c.drawRoundRect(r, ph / 2f, ph / 2f, fill);
+        fill.setShader(null);
+        fill.setAlpha(255);
         fill.setStyle(Paint.Style.FILL);
 
         float textY = r.centerY() - (hintPaint.ascent() + hintPaint.descent()) / 2f;
@@ -674,7 +711,7 @@ public class DvdOpeningView extends View {
         p.setColor(Color.argb(175, 0, 0, 0));
         c.drawRoundRect(new RectF(deck.left - 2f, deck.top - 2f, deck.right + 2.5f, deck.bottom + 2.5f), deckRad, deckRad, p);
 
-        // Tray base gradient & theme lining clipped to deck
+        // Tray base gradient & theme lining + EDM matte polypropylene micro-pebble grain clipped to deck
         p.setShader(new LinearGradient(deck.left, deck.top, deck.right, deck.bottom, stock.trayTop, stock.trayBottom, Shader.TileMode.CLAMP));
         c.drawRoundRect(deck, deckRad, deckRad, p);
         p.setShader(null);
@@ -683,17 +720,28 @@ public class DvdOpeningView extends View {
         clip.addRoundRect(deck, deckRad, deckRad, android.graphics.Path.Direction.CW);
         c.clipPath(clip);
         stock.lining(c, w, h);
+        bakeInjectionMoldGrain(c, deck, w, h, stock.kind.hashCode() ^ 0x13579BDF);
+        // Overhead directional studio keylight bounce across the molded polypropylene deck
+        p.setShader(new RadialGradient(deck.left + deck.width() * 0.24f, deck.top + deck.height() * 0.16f,
+                Math.max(deck.width(), deck.height()) * 0.88f,
+                new int[]{Color.argb(34, 255, 255, 255), Color.argb(8, 255, 255, 255), Color.argb(62, 0, 0, 0)},
+                new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP));
+        c.drawRect(deck, p);
+        p.setShader(null);
         c.restoreToCount(keep);
 
-        // Molded dust-seal ridge along top, right, and bottom shell walls
+        // Inner dust-seal perimeter wall double-bevel (sharp specular ridge vs recessed mold channel)
         Paint ridgeP = new Paint(Paint.ANTI_ALIAS_FLAG);
         ridgeP.setStyle(Paint.Style.STROKE);
-        ridgeP.setStrokeWidth(Math.max(1f, w * 0.0032f));
-        ridgeP.setColor(Color.argb(110, 0, 0, 0));
+        ridgeP.setStrokeWidth(Math.max(1.2f, w * 0.0038f));
+        ridgeP.setColor(Color.argb(145, 0, 0, 0));
         c.drawRoundRect(deck, deckRad, deckRad, ridgeP);
         ridgeP.setStrokeWidth(Math.max(1f, w * 0.0022f));
-        ridgeP.setColor(Color.argb(55, 255, 255, 255));
-        c.drawRoundRect(new RectF(deck.left * 0.5f, deck.top * 0.5f, w - wallR * 0.48f, h - deck.top * 0.5f), rad * 0.85f, rad * 0.85f, ridgeP);
+        ridgeP.setShader(new LinearGradient(0, 0, w, h,
+                new int[]{Color.argb(82, 255, 255, 255), Color.argb(26, 255, 255, 255), Color.argb(18, 255, 255, 255)},
+                new float[]{0f, 0.42f, 1f}, Shader.TileMode.CLAMP));
+        c.drawRoundRect(new RectF(deck.left * 0.48f, deck.top * 0.48f, w - wallR * 0.46f, h - deck.top * 0.48f), rad * 0.85f, rad * 0.85f, ridgeP);
+        ridgeP.setShader(null);
 
         // Right-edge sculpted thumb-release indent recess & dual snap-lock latch clasps
         bakeOuterEdgeLatches(c, w, h, true);
@@ -704,6 +752,26 @@ public class DvdOpeningView extends View {
             bakePhysicalLandscapeTray(c, stock, w, h, deck);
         }
         return out;
+    }
+
+    /**
+     * Simulates spark-eroded (EDM) matte injection-molded polypropylene micro-pebble grain on
+     * physical DVD case shells and decks so matte plastic contrasts cleanly against glossy bevels.
+     */
+    private static void bakeInjectionMoldGrain(Canvas c, RectF area, int w, int h, int seed) {
+        if (area.width() <= 2f || area.height() <= 2f) return;
+        Paint gp = new Paint(Paint.ANTI_ALIAS_FLAG);
+        java.util.Random rnd = new java.util.Random(seed);
+        int count = Math.min(2600, Math.max(600, (int) (area.width() * area.height() / 160f)));
+        float dotR = Math.max(0.65f, w * 0.00125f);
+        for (int i = 0; i < count; i++) {
+            float x = area.left + rnd.nextFloat() * area.width();
+            float y = area.top + rnd.nextFloat() * area.height();
+            boolean light = (i & 1) == 0;
+            gp.setColor(light ? Color.argb(9 + rnd.nextInt(11), 255, 255, 255)
+                    : Color.argb(12 + rnd.nextInt(16), 0, 0, 0));
+            c.drawCircle(x, y, dotR, gp);
+        }
     }
 
     /** Draws the injection-molded thumb-release recess and upper/lower snap-lock latch clasps on the outer edge of a case leaf. */
@@ -1038,103 +1106,130 @@ public class DvdOpeningView extends View {
             c.drawLine(cx + cos * rInner + 0.9f, cy + sin * rInner + 0.9f, cx + cos * rOuter + 0.9f, cy + sin * rOuter + 0.9f, p);
         }
 
-        // 6. Hyper-Realistic 12-Petal Split-Collet "PUSH" Rosette Hub
-        // Outer raised clamping platform ring (supports the DVD's polycarbonate clamping zone)
-        float platformR = w * 0.122f;
+        // 6. Photorealistic 12-Petal Split-Collet "PUSH" Rosette Hub
+        // Raised clamping platform ring supporting the disc's polycarbonate inner zone
+        float platformR = w * 0.128f;
         p.setStyle(Paint.Style.FILL);
-        p.setShader(new RadialGradient(cx - platformR * 0.15f, cy - platformR * 0.15f, platformR * 1.2f,
-                new int[]{stock.hubTeeth, stock.hubBase, 0xFF09090D},
-                new float[]{0f, 0.72f, 1f}, Shader.TileMode.CLAMP));
+        p.setColor(Color.argb(150, 0, 0, 0));
+        c.drawCircle(cx + w * 0.004f, cy + h * 0.004f, platformR + w * 0.004f, p);
+        p.setShader(new RadialGradient(cx - platformR * 0.22f, cy - platformR * 0.22f, platformR * 1.25f,
+                new int[]{stock.hubTeeth, stock.hubBase, 0xFF0A0B0F},
+                new float[]{0f, 0.70f, 1f}, Shader.TileMode.CLAMP));
         c.drawCircle(cx, cy, platformR, p);
         p.setShader(null);
 
+        // Glossy chamfered rim highlight around platform ring
         p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(Math.max(1.2f, w * 0.0035f));
-        p.setColor(Color.argb(140, 0, 0, 0));
-        c.drawCircle(cx, cy, platformR, p);
-        p.setColor(Color.argb(55, 255, 255, 255));
-        c.drawCircle(cx, cy, platformR - w * 0.004f, p);
+        p.setStrokeWidth(Math.max(1.3f, w * 0.0036f));
+        p.setShader(new LinearGradient(cx - platformR, cy - platformR, cx + platformR, cy + platformR,
+                new int[]{Color.argb(135, 255, 255, 255), Color.argb(24, 255, 255, 255), Color.argb(175, 0, 0, 0)},
+                new float[]{0f, 0.48f, 1f}, Shader.TileMode.CLAMP));
+        c.drawCircle(cx, cy, platformR - w * 0.002f, p);
+        p.setShader(null);
 
-        // Deep annular spring-flex moat around the 12-petal collet rosette
-        float moatOuterR = w * 0.098f;
-        float rosetteR = w * 0.086f;
+        // Deep annular flex-clearance moat around the 12 cantilever spring petals
+        float moatOuterR = w * 0.102f;
+        float rosetteR = w * 0.090f;
         p.setStyle(Paint.Style.FILL);
-        p.setColor(Color.argb(215, 4, 4, 7));
+        p.setColor(Color.argb(230, 3, 3, 6));
         c.drawCircle(cx, cy, moatOuterR, p);
 
-        // Rosette body with 3D conical lighting
-        p.setShader(new RadialGradient(cx - rosetteR * 0.2f, cy - rosetteR * 0.2f, rosetteR * 1.15f,
-                new int[]{stock.hubTeeth, stock.hubBase, 0xFF101016},
-                new float[]{0f, 0.68f, 1f}, Shader.TileMode.CLAMP));
-        c.drawCircle(cx, cy, rosetteR, p);
-        p.setShader(null);
-
-        // 12 radial expansion slots slicing the collet into 12 spring petals + raised retaining lip teeth
+        // Sculpt 12 individual tapered radial spring-collet petals with directional bevels
         int petals = 12;
-        Paint slotP = new Paint(Paint.ANTI_ALIAS_FLAG);
-        slotP.setColor(Color.argb(235, 4, 4, 7));
-        slotP.setStrokeWidth(Math.max(1.6f, w * 0.0052f));
-        slotP.setStrokeCap(Paint.Cap.BUTT);
-
-        Paint toothP = new Paint(Paint.ANTI_ALIAS_FLAG);
-        toothP.setStyle(Paint.Style.FILL);
+        Paint petalFill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        petalFill.setStyle(Paint.Style.FILL);
+        Paint petalEdge = new Paint(Paint.ANTI_ALIAS_FLAG);
+        petalEdge.setStyle(Paint.Style.STROKE);
+        petalEdge.setStrokeWidth(Math.max(0.9f, w * 0.0022f));
+        Path petalPath = new Path();
+        float innerColletR = w * 0.044f;
+        float outerLipR = rosetteR * 0.99f;
+        float halfSpan = (float) (Math.PI / petals) * 0.72f;
 
         for (int i = 0; i < petals; i++) {
-            // Radial slot cut between petals
-            double slotAng = (Math.PI * 2.0 * i) / petals;
-            float scos = (float) Math.cos(slotAng);
-            float ssin = (float) Math.sin(slotAng);
-            c.drawLine(cx + scos * (w * 0.036f), cy + ssin * (w * 0.036f),
-                    cx + scos * (moatOuterR * 0.98f), cy + ssin * (moatOuterR * 0.98f), slotP);
+            float midAng = computeHubPetalAngleRad(i, petals);
+            float a0 = midAng - halfSpan;
+            float a1 = midAng + halfSpan;
+            float a0Outer = midAng - halfSpan * 0.88f;
+            float a1Outer = midAng + halfSpan * 0.88f;
 
-            // Raised retaining tooth on the center of each petal
-            double petalAng = slotAng + (Math.PI / petals);
-            float pcos = (float) Math.cos(petalAng);
-            float psin = (float) Math.sin(petalAng);
-            float tx = cx + pcos * (w * 0.068f);
-            float ty = cy + psin * (w * 0.068f);
-            float tr = Math.max(2f, w * 0.0105f);
-            toothP.setColor(Color.argb(160, 0, 0, 0));
-            c.drawCircle(tx + 0.6f, ty + 0.8f, tr, toothP);
-            toothP.setColor(stock.hubTeeth);
-            c.drawCircle(tx, ty, tr * 0.88f, toothP);
-            toothP.setColor(Color.argb(120, 255, 255, 255));
-            c.drawCircle(tx - 0.5f, ty - 0.5f, tr * 0.42f, toothP);
+            petalPath.reset();
+            petalPath.moveTo(cx + (float) Math.cos(a0) * innerColletR, cy + (float) Math.sin(a0) * innerColletR);
+            petalPath.lineTo(cx + (float) Math.cos(a0Outer) * outerLipR, cy + (float) Math.sin(a0Outer) * outerLipR);
+            petalPath.lineTo(cx + (float) Math.cos(a1Outer) * outerLipR, cy + (float) Math.sin(a1Outer) * outerLipR);
+            petalPath.lineTo(cx + (float) Math.cos(a1) * innerColletR, cy + (float) Math.sin(a1) * innerColletR);
+            petalPath.close();
+
+            // Directional studio lighting per petal (top-left facets catch bright specular, bottom-right fall to shadow)
+            float lit = 0.5f + 0.5f * (float) Math.cos(midAng + Math.PI * 0.75);
+            int topTone = blendRgb(stock.hubBase, stock.hubTeeth, 0.35f + lit * 0.65f);
+            int botTone = blendRgb(0xFF0A0B10, stock.hubBase, 0.35f + lit * 0.45f);
+            float pCos = (float) Math.cos(midAng), pSin = (float) Math.sin(midAng);
+            petalFill.setShader(new LinearGradient(
+                    cx + pCos * innerColletR, cy + pSin * innerColletR,
+                    cx + pCos * outerLipR, cy + pSin * outerLipR,
+                    botTone, topTone, Shader.TileMode.CLAMP));
+            c.drawPath(petalPath, petalFill);
+            petalFill.setShader(null);
+
+            // Crisp top specular ridge on the raised retaining lip hook of each petal
+            float lipR = outerLipR * 0.84f;
+            petalEdge.setColor(Color.argb(Math.round(55 + lit * 115), 255, 255, 255));
+            c.drawLine(
+                    cx + (float) Math.cos(a0Outer) * lipR, cy + (float) Math.sin(a0Outer) * lipR,
+                    cx + (float) Math.cos(a1Outer) * lipR, cy + (float) Math.sin(a1Outer) * lipR,
+                    petalEdge);
         }
 
-        // Central recessed "PUSH" button cap with 3D concave thumb dimple
-        float pushR = w * 0.042f;
+        // Central recessed concave "PUSH" release dome button
+        float pushR = w * 0.044f;
         p.setStyle(Paint.Style.FILL);
-        p.setColor(Color.argb(230, 4, 4, 7));
-        c.drawCircle(cx, cy, pushR + w * 0.004f, p);
+        p.setColor(Color.argb(235, 3, 3, 6));
+        c.drawCircle(cx, cy, pushR + w * 0.0045f, p);
 
-        p.setShader(new RadialGradient(cx + pushR * 0.22f, cy + pushR * 0.22f, pushR * 1.15f,
-                new int[]{0xFF383A46, 0xFF1F2028, 0xFF0D0E13},
-                new float[]{0f, 0.62f, 1f}, Shader.TileMode.CLAMP));
+        p.setShader(new RadialGradient(cx + pushR * 0.28f, cy + pushR * 0.28f, pushR * 1.22f,
+                new int[]{0xFF3E4250, 0xFF21242D, 0xFF0C0D12},
+                new float[]{0f, 0.58f, 1f}, Shader.TileMode.CLAMP));
         c.drawCircle(cx, cy, pushR, p);
         p.setShader(null);
 
-        // Specular bevel ring around the PUSH button cap
+        // Subtle concentric tactile thumb rings inside the PUSH cap
         p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(Math.max(1f, w * 0.0028f));
+        p.setStrokeWidth(Math.max(0.8f, w * 0.0018f));
+        p.setColor(Color.argb(36, 255, 255, 255));
+        c.drawCircle(cx, cy, pushR * 0.74f, p);
+        p.setStrokeWidth(Math.max(1.1f, w * 0.0028f));
         p.setShader(new LinearGradient(cx - pushR, cy - pushR, cx + pushR, cy + pushR,
-                new int[]{Color.argb(125, 255, 255, 255), Color.argb(30, 255, 255, 255), Color.argb(180, 0, 0, 0)},
+                new int[]{Color.argb(145, 255, 255, 255), Color.argb(25, 255, 255, 255), Color.argb(195, 0, 0, 0)},
                 new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
         c.drawCircle(cx, cy, pushR, p);
         p.setShader(null);
 
-        // Debossed "PUSH" text stamped into center button with 3D inset shadow
+        // Micro-debossed "PUSH" stamp in the concave thumb button
         p.setStyle(Paint.Style.FILL);
-        p.setTextSize(Math.max(7.5f, w * 0.0205f));
+        p.setTextSize(Math.max(7.2f, w * 0.0195f));
         p.setTextAlign(Paint.Align.CENTER);
         p.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
-        p.setLetterSpacing(0.06f);
+        p.setLetterSpacing(0.08f);
         Paint.FontMetrics fm = p.getFontMetrics();
         float textY = cy - (fm.ascent + fm.descent) / 2f;
-        p.setColor(Color.argb(200, 0, 0, 0));
-        c.drawText("PUSH", cx, textY - 0.7f, p);
-        p.setColor(Color.argb(195, 220, 224, 235));
-        c.drawText("PUSH", cx, textY + 0.4f, p);
+        p.setColor(Color.argb(215, 0, 0, 0));
+        c.drawText("PUSH", cx, textY - 0.75f, p);
+        p.setColor(Color.argb(185, 224, 228, 238));
+        c.drawText("PUSH", cx, textY + 0.45f, p);
+
+        // Subtle molded recycling & patent stamp embossed in bottom-right tray corner
+        Paint moldMark = new Paint(Paint.ANTI_ALIAS_FLAG);
+        moldMark.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
+        moldMark.setTextSize(Math.max(6.5f, w * 0.0165f));
+        moldMark.setTextAlign(Paint.Align.RIGHT);
+        moldMark.setLetterSpacing(0.08f);
+        float mmX = deck.right - deck.width() * 0.045f;
+        float mmY = deck.bottom - deck.height() * 0.032f;
+        moldMark.setColor(Color.argb(110, 0, 0, 0));
+        c.drawText("PP-05  ·  PAT. CTV-14", mmX, mmY - 0.6f, moldMark);
+        moldMark.setColor(Color.argb(38, 255, 255, 255));
+        c.drawText("PP-05  ·  PAT. CTV-14", mmX, mmY + 0.5f, moldMark);
     }
 
     /** Draws the physical 3D central living-hinge spine gutter connecting the open left cover and right tray. */
@@ -1340,25 +1435,41 @@ public class DvdOpeningView extends View {
         c.drawBitmap(disc, null, r, p);
         c.restore();
 
-        // Photorealistic Holographic Diffraction Grating:
-        // Two opposing rainbow fan wedges that shimmer across the disc tracks
+        // Physically accurate optical reflection layers (zero cartoon rainbow over silkscreen ink):
+        // 1. Subtle satin varnish reflection across the printed silkscreen artwork
         c.save();
         c.translate(cx, cy);
-        c.rotate(spin * 0.35f);
+        c.rotate(spin * 0.25f);
+        fill.setStyle(Paint.Style.FILL);
         fill.setShader(sheen);
-        fill.setAlpha(play >= 0 ? 190 : 135);
-        c.drawCircle(0, 0, dd * 0.485f, fill);
+        fill.setAlpha(computeDiscDiffractionAlpha(play >= 0, false));
+        c.drawCircle(0, 0, dd * 0.482f, fill);
         fill.setShader(null);
         fill.setAlpha(255);
 
-        // High-gloss diagonal specular light gleam across the polycarbonate surface (cached shader)
+        // 2. High-dispersion prismatic diffraction strictly on the exposed metallic mirror lead-in ring & outer polycarbonate rim
+        c.rotate(spin * 0.45f + 22f);
+        discRingPaint.setStyle(Paint.Style.STROKE);
+        discRingPaint.setShader(mirrorSheen);
+        discRingPaint.setAlpha(computeDiscDiffractionAlpha(play >= 0, true));
+        discRingPaint.setStrokeWidth(Math.max(2f, dd * 0.032f));
+        c.drawCircle(0, 0, dd * 0.172f, discRingPaint);
+        discRingPaint.setStrokeWidth(Math.max(1.5f, dd * 0.012f));
+        c.drawCircle(0, 0, dd * 0.482f, discRingPaint);
+        discRingPaint.setShader(null);
+        discRingPaint.setAlpha(255);
+        c.restore();
+
+        // 3. Soft directional studio softbox sheen across the disc face (fixed to room lighting, never spinning with the disc)
+        c.save();
+        c.translate(cx, cy);
         if (Math.abs(dd - cachedDiscGleamD) > 1f) {
             cachedDiscGleamD = dd;
-            discGleamPaint.setShader(new LinearGradient(-dd * 0.5f, -dd * 0.5f, dd * 0.5f, dd * 0.5f,
-                    new int[]{Color.TRANSPARENT, Color.argb(38, 255, 255, 255), Color.argb(88, 255, 255, 255), Color.argb(26, 255, 255, 255), Color.TRANSPARENT},
-                    new float[]{0f, 0.44f, 0.50f, 0.56f, 1f}, Shader.TileMode.CLAMP));
+            discGleamPaint.setShader(new LinearGradient(-dd * 0.48f, -dd * 0.48f, dd * 0.48f, dd * 0.48f,
+                    new int[]{Color.argb(26, 255, 255, 255), Color.TRANSPARENT, Color.argb(38, 255, 255, 255), Color.argb(66, 255, 255, 255), Color.argb(22, 255, 255, 255), Color.TRANSPARENT},
+                    new float[]{0f, 0.28f, 0.43f, 0.49f, 0.56f, 1f}, Shader.TileMode.CLAMP));
         }
-        c.drawCircle(0, 0, dd * 0.485f, discGleamPaint);
+        c.drawCircle(0, 0, dd * 0.482f, discGleamPaint);
         c.restore();
     }
 
@@ -1420,15 +1531,23 @@ public class DvdOpeningView extends View {
         Insert stock = Insert.of(com.cinetv.launcher.service.ThemeManager.current(ctx).id);
         float shellRad = w * 0.032f;
 
-        // 1. Molded Polypropylene Left Cover Shell Wall
+        // 1. Molded Polypropylene Left Cover Shell Wall + EDM Matte Pebble Grain
         p.setColor(stock.shell);
         c.drawRoundRect(new RectF(0, 0, w, h), shellRad, shellRad, p);
+        {
+            int shSave = c.save();
+            Path shClip = new Path();
+            shClip.addRoundRect(new RectF(0, 0, w, h), shellRad, shellRad, Path.Direction.CW);
+            c.clipPath(shClip);
+            bakeInjectionMoldGrain(c, new RectF(0, 0, w, h), w, h, stock.kind.hashCode() ^ 0x2468ACE1);
+            c.restoreToCount(shSave);
+        }
 
         // Outer shell 3D top-left bevel catchlight & bottom-right shade
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(Math.max(1.5f, w * 0.005f));
         p.setShader(new LinearGradient(0, 0, w, h,
-                new int[]{Color.argb(95, 255, 255, 255), Color.argb(25, 255, 255, 255), Color.argb(140, 0, 0, 0)},
+                new int[]{Color.argb(105, 255, 255, 255), Color.argb(26, 255, 255, 255), Color.argb(150, 0, 0, 0)},
                 new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
         c.drawRoundRect(new RectF(w * 0.004f, h * 0.003f, w * 0.996f, h * 0.997f), shellRad, shellRad, p);
         p.setShader(null);
@@ -1439,44 +1558,45 @@ public class DvdOpeningView extends View {
         float lip = w * 0.036f;
         RectF well = new RectF(lip * 0.95f, h * 0.024f, w - lip * 0.45f, h - h * 0.024f);
         p.setStyle(Paint.Style.FILL);
-        p.setColor(Color.argb(165, 4, 4, 8));
+        p.setColor(Color.argb(178, 4, 4, 8));
         c.drawRoundRect(well, w * 0.016f, w * 0.016f, p);
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(Math.max(1f, w * 0.0024f));
-        p.setColor(Color.argb(50, 255, 255, 255));
+        p.setColor(Color.argb(54, 255, 255, 255));
         c.drawRoundRect(well, w * 0.016f, w * 0.016f, p);
         p.setStyle(Paint.Style.FILL);
 
         RectF paper = new RectF(lip * 1.08f, h * 0.032f, w - lip * 1.45f, h - h * 0.032f);
 
-        // 2. Multi-page archival booklet paper stack: stepped sheet edges & deep drop shadow onto the plastic shell
+        // 2. Multi-page archival booklet paper stack: stepped 4-sheet edges & deep contact shadow onto shell
         Paint pageStack = new Paint(Paint.ANTI_ALIAS_FLAG);
-        pageStack.setColor(Color.argb(145, 0, 0, 0));
-        c.drawRoundRect(new RectF(paper.left - 2f, paper.top + 2.5f, paper.right + 4.5f, paper.bottom + 4.5f), w * 0.01f, w * 0.01f, pageStack);
-        pageStack.setColor(Color.argb(215, 215, 208, 196));
-        c.drawRoundRect(new RectF(paper.left, paper.top + 1.4f, paper.right + 3.0f, paper.bottom + 2.6f), w * 0.01f, w * 0.01f, pageStack);
-        pageStack.setColor(Color.argb(120, 0, 0, 0));
-        c.drawRoundRect(new RectF(paper.left, paper.top + 1.0f, paper.right + 2.2f, paper.bottom + 2.0f), w * 0.01f, w * 0.01f, pageStack);
-        pageStack.setColor(Color.argb(235, 232, 226, 214));
-        c.drawRoundRect(new RectF(paper.left, paper.top + 0.5f, paper.right + 1.2f, paper.bottom + 1.0f), w * 0.01f, w * 0.01f, pageStack);
+        pageStack.setColor(Color.argb(165, 0, 0, 0));
+        c.drawRoundRect(new RectF(paper.left - 2.5f, paper.top + 3.0f, paper.right + 5.2f, paper.bottom + 5.2f), w * 0.01f, w * 0.01f, pageStack);
+        pageStack.setColor(Color.argb(205, 206, 198, 186));
+        c.drawRoundRect(new RectF(paper.left - 0.5f, paper.top + 2.0f, paper.right + 3.8f, paper.bottom + 3.4f), w * 0.01f, w * 0.01f, pageStack);
+        pageStack.setColor(Color.argb(128, 0, 0, 0));
+        c.drawRoundRect(new RectF(paper.left - 0.3f, paper.top + 1.4f, paper.right + 2.6f, paper.bottom + 2.3f), w * 0.01f, w * 0.01f, pageStack);
+        pageStack.setColor(Color.argb(232, 226, 220, 208));
+        c.drawRoundRect(new RectF(paper.left, paper.top + 0.7f, paper.right + 1.5f, paper.bottom + 1.2f), w * 0.01f, w * 0.01f, pageStack);
 
-        // The insert is printed on the room's own stock: parchment by default, kraft in the closet, a gilded
-        // programme in the cinema and on the red carpet, frosted acrylic on glass, brushed aluminium on metal,
-        // and a dark card with bright ink under neon.
+        // The insert is printed on the room's own stock: cotton archival rag, theatre programme, brushed metal, etc.
         p.setColor(stock.paper);
         c.drawRoundRect(paper, w * 0.01f, w * 0.01f, p);
         stock.decorate(c, paper, w);
 
-        // Metallic binding staples along booklet spine fold
+        // Saddle-stitch metallic binding staples along the right spine-fold margin of the collector booklet
         Paint stapleP = new Paint(Paint.ANTI_ALIAS_FLAG);
-        stapleP.setShader(new LinearGradient(0, 0, 0, h * 0.045f,
-                new int[]{0xFFCBD5E1, 0xFF475569, 0xFF94A3B8, 0xFF1E293B},
+        float stW = Math.max(2.2f, w * 0.0072f);
+        float stH = Math.max(11f, h * 0.042f);
+        float stX = paper.right - w * 0.015f;
+        stapleP.setColor(Color.argb(95, 0, 0, 0));
+        c.drawRoundRect(new RectF(stX - stW * 0.5f - 0.9f, h * 0.23f + 0.8f, stX + stW * 0.5f - 0.9f, h * 0.23f + stH + 0.8f), stW / 2f, stW / 2f, stapleP);
+        c.drawRoundRect(new RectF(stX - stW * 0.5f - 0.9f, h * 0.73f + 0.8f, stX + stW * 0.5f - 0.9f, h * 0.73f + stH + 0.8f), stW / 2f, stW / 2f, stapleP);
+        stapleP.setShader(new LinearGradient(stX - stW, 0, stX + stW, 0,
+                new int[]{0xFF475569, 0xFFF1F5F9, 0xFF94A3B8, 0xFF1E293B},
                 new float[]{0f, 0.35f, 0.70f, 1f}, Shader.TileMode.CLAMP));
-        float stW = Math.max(2.4f, w * 0.008f);
-        float stH = Math.max(12f, h * 0.045f);
-        float stX = paper.left + w * 0.016f;
-        c.drawRoundRect(new RectF(stX - stW / 2f, h * 0.20f, stX + stW / 2f, h * 0.20f + stH), stW / 2f, stW / 2f, stapleP);
-        c.drawRoundRect(new RectF(stX - stW / 2f, h * 0.76f, stX + stW / 2f, h * 0.76f + stH), stW / 2f, stW / 2f, stapleP);
+        c.drawRoundRect(new RectF(stX - stW / 2f, h * 0.23f, stX + stW / 2f, h * 0.23f + stH), stW / 2f, stW / 2f, stapleP);
+        c.drawRoundRect(new RectF(stX - stW / 2f, h * 0.73f, stX + stW / 2f, h * 0.73f + stH), stW / 2f, stW / 2f, stapleP);
         stapleP.setShader(null);
 
         // Archival film image overlay: barely visible watermark embedded into paper pulp
@@ -1528,51 +1648,59 @@ public class DvdOpeningView extends View {
             if (stock.dark) ink.setShadowLayer(w * 0.012f, 0, 0, Color.argb(160, 191, 90, 242)); // neon: the letters glow
             ink.setColor(stock.ink);
             c.save();
-            // nothing written ever leaves the paper, whatever the title, the names or the cover's shape
+            // Laser-registered offset print aligned strictly to the trimmed paper sheet
             c.clipRect(paper);
-            // handwriting leans a little; less on a wide cover, where the far end would drift off the line
-            c.rotate(-1.1f * Math.min(1f, h / (float) w), w / 2f, h / 2f);
-            float y = paper.top + pad * 0.78f;
+            float y = paper.top + pad * 0.92f;
 
             // Title and signature in the film's own colour (as its glow), deep enough to read on paper.
             int filmInk = stock.dark ? brightInk(filmAccent != 0 ? filmAccent : filmInk(cover))
                     : filmInkFromAccent(filmAccent != 0 ? filmAccent : filmInk(cover));
             int blackInk = ink.getColor();
 
-            // Archival Edition colophon stamp pressed lightly at top-right of the printed sheet
-            int editionNum = Math.abs((movie.title != null ? movie.title.hashCode() : 17) ^ (movie.year * 31)) % 899 + 100;
-            String colophon = String.format(Locale.US, "EDITION N° %03d  ·  COLLECTOR ARCHIVE", editionNum);
+            // Archival Edition colophon header + razor-thin editorial hairline rule
+            int editionNum = computeEditionNumber(movie.title, movie.year);
+            String colophon = String.format(Locale.US, "EDITION N° %03d  ·  CINETV ARCHIVE", editionNum);
             TextPaint stampP = new TextPaint(Paint.ANTI_ALIAS_FLAG);
             stampP.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
-            stampP.setTextSize(Math.max(7.5f, u * 0.023f));
-            stampP.setLetterSpacing(0.10f);
+            stampP.setTextSize(Math.max(7.2f, u * 0.022f));
+            stampP.setLetterSpacing(0.11f);
+            stampP.setTextAlign(Paint.Align.LEFT);
+            stampP.setColor(UiKit.withAlpha(blackInk, stock.dark ? 128 : 108));
+            c.drawText(colophon, paper.left + pad, paper.top + pad * 0.50f, stampP);
             stampP.setTextAlign(Paint.Align.RIGHT);
-            stampP.setColor(UiKit.withAlpha(blackInk, stock.dark ? 115 : 92));
-            c.drawText(colophon, paper.right - pad, paper.top + pad * 0.44f, stampP);
+            c.drawText("REGION ALL · 4K", paper.right - pad, paper.top + pad * 0.50f, stampP);
+
+            Paint ruleP = new Paint(Paint.ANTI_ALIAS_FLAG);
+            ruleP.setStyle(Paint.Style.STROKE);
+            ruleP.setStrokeWidth(Math.max(0.9f, u * 0.0022f));
+            ruleP.setColor(UiKit.withAlpha(blackInk, stock.dark ? 54 : 46));
+            float topRuleY = paper.top + pad * 0.66f;
+            c.drawLine(paper.left + pad, topRuleY, paper.right - pad, topRuleY, ruleP);
 
             ink.setColor(filmInk);
             // the title in the viewer's language, the film's own beside it: "Sonbahar (秋日和)"; two lines at most
-            float titleSize = u * 0.100f;
+            float titleSize = u * 0.098f;
             ink.setTextSize(titleSize);
             StaticLayout title = layout(movie.innerTitle(), ink, (int) textW, 0.98f);
-            while (title.getLineCount() > 2 && titleSize > u * 0.065f) {
+            while (title.getLineCount() > 2 && titleSize > u * 0.062f) {
                 titleSize -= u * 0.004f;
                 ink.setTextSize(titleSize);
                 title = layout(movie.innerTitle(), ink, (int) textW, 0.98f);
             }
             drawInk(c, title, paper.left + pad, y, ink, stock.dark);
-            y += title.getHeight();
-            Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-            stroke.setColor(filmInk);
-            stroke.setStrokeWidth(Math.max(2.4f, u * 0.009f));
-            stroke.setStrokeCap(Paint.Cap.ROUND);
-            stroke.setStyle(Paint.Style.STROKE);
-            Path line = new Path();
-            float lw = Math.min(textW, title.getLineWidth(title.getLineCount() - 1) * 1.05f);
-            line.moveTo(paper.left + pad, y + u * 0.012f);
-            line.quadTo(paper.left + pad + lw * 0.5f, y + u * 0.004f, paper.left + pad + lw, y + u * 0.016f);
-            c.drawPath(line, stroke);
-            y += u * 0.040f;
+            y += title.getHeight() + u * 0.014f;
+
+            // Precision offset double-rule under title (like Criterion / BFI collector's booklets)
+            Paint accentRule = new Paint(Paint.ANTI_ALIAS_FLAG);
+            accentRule.setStyle(Paint.Style.STROKE);
+            accentRule.setColor(UiKit.withAlpha(filmInk, stock.dark ? 190 : 175));
+            accentRule.setStrokeWidth(Math.max(1.6f, u * 0.0045f));
+            float lw = Math.min(textW, Math.max(textW * 0.42f, title.getLineWidth(title.getLineCount() - 1) * 1.02f));
+            c.drawLine(paper.left + pad, y, paper.left + pad + lw, y, accentRule);
+            accentRule.setStrokeWidth(Math.max(0.75f, u * 0.0018f));
+            accentRule.setColor(UiKit.withAlpha(blackInk, stock.dark ? 60 : 48));
+            c.drawLine(paper.left + pad, y + u * 0.009f, paper.right - pad, y + u * 0.009f, accentRule);
+            y += u * 0.036f;
 
             // --- Consistent & Proportional Booklet Hierarchy ---
             String story = punchyOverview(movie.overview);
@@ -1722,30 +1850,24 @@ public class DvdOpeningView extends View {
                         c.drawText(init, cx - iw / 2f, cy - (ink.ascent() + ink.descent()) / 2f, ink);
                     }
 
-                    // 4. Concentric circular decorative accent rings
+                    // 4. Clean blind-debossed studio portrait frame (editorial archival aesthetic, no clip-art rings/stamps)
                     ringPaint.setStyle(Paint.Style.STROKE);
-                    ringPaint.setColor(filmInk);
-                    ringPaint.setStrokeWidth(Math.max(1.5f, u * 0.004f));
-                    ringPaint.setAlpha(200);
+                    ringPaint.setColor(UiKit.withAlpha(blackInk, stock.dark ? 95 : 82));
+                    ringPaint.setStrokeWidth(Math.max(1.1f, u * 0.0028f));
                     c.drawCircle(cx, cy, rad, ringPaint);
-                    ringPaint.setStrokeWidth(Math.max(1f, u * 0.002f));
-                    ringPaint.setAlpha(75);
-                    c.drawCircle(cx, cy, rad + u * 0.0035f, ringPaint);
+                    ringPaint.setStrokeWidth(Math.max(0.8f, u * 0.0018f));
+                    ringPaint.setColor(Color.argb(stock.dark ? 45 : 120, 255, 252, 244));
+                    c.drawCircle(cx + 0.7f, cy + 0.7f, rad + u * 0.0022f, ringPaint);
 
-                    // 5. Postal cancellation marks
-                    ringPaint.setAlpha(50);
-                    c.drawLine(cx + rad * 0.35f, cy - rad * 1.05f, cx + rad * 1.25f, cy - rad * 0.55f, ringPaint);
-                    c.drawLine(cx + rad * 0.35f, cy - rad * 0.80f, cx + rad * 1.25f, cy - rad * 0.30f, ringPaint);
-
-                    // 6. Prominent handwritten actor name centered directly underneath portrait
+                    // 5. Crisp editorial actor name centered directly underneath portrait
                     float nameMaxW = colW - u * 0.010f;
                     float nameTop = cy + rad + u * 0.012f;
                     ink.setColor(blackInk);
-                    float nameSize = u * 0.052f;
+                    float nameSize = u * 0.048f;
                     ink.setTextSize(nameSize);
                     StaticLayout nameLayout = new StaticLayout(cm.name, ink, (int) Math.max(10, nameMaxW),
                             android.text.Layout.Alignment.ALIGN_CENTER, 0.94f, 0f, false);
-                    while (nameLayout.getLineCount() > 2 && nameSize > u * 0.038f) {
+                    while (nameLayout.getLineCount() > 2 && nameSize > u * 0.035f) {
                         nameSize -= u * 0.002f;
                         ink.setTextSize(nameSize);
                         nameLayout = new StaticLayout(cm.name, ink, (int) Math.max(10, nameMaxW),
@@ -1759,36 +1881,46 @@ public class DvdOpeningView extends View {
             c.restore();
         }
 
-        // 3D Cylindrical Booklet Page-Curl Shading & Print Varnish Sheen across the paper
+        // Ambient occlusion cast by the molded left-case walls onto the recessed paper sheet edges
+        Paint wallAo = new Paint(Paint.ANTI_ALIAS_FLAG);
+        wallAo.setShader(new LinearGradient(paper.left, paper.top, paper.left + w * 0.06f, paper.top,
+                Color.argb(stock.dark ? 88 : 54, 0, 0, 0), Color.TRANSPARENT, Shader.TileMode.CLAMP));
+        c.drawRoundRect(paper, w * 0.01f, w * 0.01f, wallAo);
+        wallAo.setShader(new LinearGradient(paper.left, paper.top, paper.left, paper.top + h * 0.045f,
+                Color.argb(stock.dark ? 78 : 46, 0, 0, 0), Color.TRANSPARENT, Shader.TileMode.CLAMP));
+        c.drawRoundRect(paper, w * 0.01f, w * 0.01f, wallAo);
+        wallAo.setShader(null);
+
+        // 3D Cylindrical Booklet Page-Curl Shading & Matte-Coated 170gsm Paper Specular Sheen
         Paint curlP = new Paint(Paint.ANTI_ALIAS_FLAG);
         curlP.setShader(new LinearGradient(paper.left, paper.top, paper.right, paper.top,
                 new int[]{
-                        Color.argb(stock.dark ? 70 : 38, 0, 0, 0),
+                        Color.argb(stock.dark ? 65 : 32, 0, 0, 0),
                         Color.TRANSPARENT,
-                        Color.argb(stock.dark ? 22 : 45, 255, 255, 255),
+                        Color.argb(stock.dark ? 22 : 48, 255, 255, 255),
                         Color.TRANSPARENT,
-                        Color.argb(stock.dark ? 95 : 58, 0, 0, 0)
+                        Color.argb(stock.dark ? 105 : 64, 0, 0, 0)
                 },
-                new float[]{0f, 0.14f, 0.66f, 0.86f, 1f}, Shader.TileMode.CLAMP));
+                new float[]{0f, 0.14f, 0.64f, 0.85f, 1f}, Shader.TileMode.CLAMP));
         c.drawRoundRect(paper, w * 0.01f, w * 0.01f, curlP);
         curlP.setShader(null);
 
-        // Crisp paper edge highlight along top/left of booklet
+        // Crisp paper cut-edge highlight along top/left of booklet
         curlP.setStyle(Paint.Style.STROKE);
         curlP.setStrokeWidth(Math.max(1f, w * 0.002f));
         curlP.setColor(Color.argb(stock.dark ? 45 : 95, 255, 255, 255));
         c.drawRoundRect(paper, w * 0.01f, w * 0.01f, curlP);
 
-        // Diagonal glossy print sheen & the two sculpted 3D cantilever retention clips holding the booklet
+        // Subtle overhead softbox specular sheen across the molded left leaf
         p.setShader(new LinearGradient(0, 0, w, h,
-                new int[]{Color.argb(26, 255, 255, 255), Color.TRANSPARENT, Color.argb(18, 255, 255, 255), Color.TRANSPARENT},
-                new float[]{0f, 0.35f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+                new int[]{Color.argb(22, 255, 255, 255), Color.TRANSPARENT, Color.argb(14, 255, 255, 255), Color.TRANSPARENT},
+                new float[]{0f, 0.34f, 0.56f, 1f}, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, w, h, p);
         p.setShader(null);
 
-        float clipW = w * 0.105f, clipH = h * 0.068f;
-        stock.holder(c, new RectF(w - clipW - lip * 0.25f, h * 0.11f, w - lip * 0.25f, h * 0.11f + clipH), w);
-        stock.holder(c, new RectF(w - clipW - lip * 0.25f, h * 0.82f, w - lip * 0.25f, h * 0.82f + clipH), w);
+        float clipW = w * 0.112f, clipH = h * 0.062f;
+        stock.holder(c, new RectF(w - clipW - lip * 0.22f, h * 0.115f, w - lip * 0.22f, h * 0.115f + clipH), w);
+        stock.holder(c, new RectF(w - clipW - lip * 0.22f, h * 0.822f, w - lip * 0.22f, h * 0.822f + clipH), w);
         return out;
     }
 
@@ -1959,94 +2091,116 @@ public class DvdOpeningView extends View {
             }
         }
 
-        /** One of the two 3D cantilever retention clips that keep the booklet in place. */
+        /** Sculpted tapered C-profile polypropylene cantilever retention clip holding the collector's booklet. */
         void holder(Canvas c, RectF r, int w) {
             Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-            float rad = r.height() * 0.46f;
+            float rad = r.height() * 0.44f;
 
-            // 1. Injection-mold tool cut-out window in the shell under the root of the clip
-            RectF moldSlot = new RectF(r.right - r.width() * 0.34f, r.top - r.height() * 0.14f, r.right + r.width() * 0.04f, r.bottom + r.height() * 0.14f);
+            // 1. Injection-mold tool cut-out window in the shell under the root of the cantilever arm
+            RectF moldSlot = new RectF(r.right - r.width() * 0.36f, r.top - r.height() * 0.18f, r.right + r.width() * 0.05f, r.bottom + r.height() * 0.18f);
             p.setStyle(Paint.Style.FILL);
-            p.setColor(Color.argb(185, 3, 3, 6));
-            c.drawRoundRect(moldSlot, rad * 0.35f, rad * 0.35f, p);
+            p.setColor(Color.argb(205, 3, 3, 6));
+            c.drawRoundRect(moldSlot, rad * 0.32f, rad * 0.32f, p);
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(Math.max(1f, w * 0.002f));
-            p.setColor(Color.argb(45, 255, 255, 255));
-            c.drawRoundRect(moldSlot, rad * 0.35f, rad * 0.35f, p);
+            p.setColor(Color.argb(48, 255, 255, 255));
+            c.drawRoundRect(moldSlot, rad * 0.32f, rad * 0.32f, p);
 
-            // 2. Soft contact shadow cast onto the booklet underneath the clip arm
+            // Build tapered Amaray cantilever silhouette (wider rooted base at right, curved rounded finger tip at left)
+            Path arm = new Path();
+            float tipR = r.height() * 0.32f;
+            float tipCY = r.centerY();
+            arm.moveTo(r.right, r.top);
+            arm.cubicTo(r.left + r.width() * 0.48f, r.top + r.height() * 0.04f,
+                    r.left + r.width() * 0.18f, tipCY - tipR,
+                    r.left + tipR, tipCY - tipR);
+            arm.arcTo(new RectF(r.left, tipCY - tipR, r.left + tipR * 2f, tipCY + tipR), -90f, -180f, false);
+            arm.cubicTo(r.left + r.width() * 0.18f, tipCY + tipR,
+                    r.left + r.width() * 0.48f, r.bottom - r.height() * 0.04f,
+                    r.right, r.bottom);
+            arm.close();
+
+            // 2. Realistic soft drop shadow + tight paper-pinch dimple cast onto the booklet underneath
             p.setStyle(Paint.Style.FILL);
-            p.setShader(new RadialGradient(r.centerX() - r.width() * 0.12f, r.centerY() + r.height() * 0.15f, r.width() * 0.78f,
-                    new int[]{Color.argb(135, 0, 0, 0), Color.argb(55, 0, 0, 0), Color.TRANSPARENT},
-                    new float[]{0f, 0.58f, 1f}, Shader.TileMode.CLAMP));
-            c.drawRoundRect(new RectF(r.left - r.width() * 0.14f, r.top - r.height() * 0.08f, r.right, r.bottom + r.height() * 0.28f), rad, rad, p);
+            c.save();
+            c.translate(-r.width() * 0.04f, r.height() * 0.20f);
+            p.setColor(Color.argb(115, 0, 0, 0));
+            c.drawPath(arm, p);
+            c.restore();
+            p.setShader(new RadialGradient(r.left + tipR, tipCY + r.height() * 0.10f, r.height() * 0.95f,
+                    new int[]{Color.argb(90, 0, 0, 0), Color.TRANSPARENT}, null, Shader.TileMode.CLAMP));
+            c.drawCircle(r.left + tipR, tipCY + r.height() * 0.10f, r.height() * 0.95f, p);
             p.setShader(null);
 
+            // 3. Theme-matched sculpted cantilever arm material
             switch (kind) {
-                case "archival": // warm brushed antique-bronze / satin-brass archival museum clasp
+                case "archival":
                     p.setShader(new LinearGradient(r.left, r.top, r.right, r.bottom,
-                            new int[]{0xFFE8D3B3, 0xFFB08A5E, 0xFF5A422B}, new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP));
-                    c.drawRoundRect(r, rad * 0.55f, rad * 0.55f, p);
+                            new int[]{0xFFE6CFA9, 0xFFAC8456, 0xFF523B24}, new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP));
+                    c.drawPath(arm, p);
                     p.setShader(null);
                     p.setStyle(Paint.Style.STROKE);
                     p.setStrokeWidth(Math.max(1f, w * 0.0024f));
-                    p.setColor(Color.argb(150, 255, 245, 224));
-                    c.drawRoundRect(r, rad * 0.55f, rad * 0.55f, p);
-                    p.setStyle(Paint.Style.FILL);
-                    float sx = r.left + r.width() * 0.38f, sy = r.centerY(), sr = r.height() * 0.20f;
-                    p.setColor(0xFF2D2218);
-                    c.drawCircle(sx, sy, sr, p);
-                    p.setStyle(Paint.Style.STROKE);
-                    p.setStrokeWidth(Math.max(1.2f, w * 0.0024f));
-                    p.setColor(Color.argb(150, 255, 240, 210));
-                    c.drawLine(sx - sr * 0.65f, sy - sr * 0.35f, sx + sr * 0.65f, sy + sr * 0.35f, p);
+                    p.setColor(Color.argb(155, 255, 245, 224));
+                    c.drawPath(arm, p);
                     break;
                 case "programme":
-                case "gilded": // embossed gold-bullion clasp with inner filigree rule
+                case "gilded":
                     p.setShader(new LinearGradient(r.left, r.top, r.right, r.bottom,
                             new int[]{0xFF9E6E1E, 0xFFF9DE8B, 0xFFC28E32, 0xFF7D5310},
                             new float[]{0f, 0.38f, 0.72f, 1f}, Shader.TileMode.CLAMP));
-                    c.drawRoundRect(r, rad, rad, p);
+                    c.drawPath(arm, p);
                     p.setShader(null);
                     p.setStyle(Paint.Style.STROKE);
                     p.setStrokeWidth(Math.max(1f, w * 0.0022f));
-                    p.setColor(Color.argb(140, 255, 248, 220));
-                    c.drawRoundRect(new RectF(r.left + r.width() * 0.08f, r.top + r.height() * 0.16f, r.right - r.width() * 0.08f, r.bottom - r.height() * 0.16f), rad * 0.7f, rad * 0.7f, p);
+                    p.setColor(Color.argb(150, 255, 248, 220));
+                    c.drawPath(arm, p);
                     break;
-                case "aluminium": // machined billet titanium-champagne clamp with dual hex rivets
+                case "aluminium":
                     p.setShader(new LinearGradient(r.left, r.top, r.left, r.bottom,
                             new int[]{0xFFF8FAFC, 0xFFD6B88C, 0xFF475569, 0xFFCBD5E1},
                             new float[]{0f, 0.42f, 0.78f, 1f}, Shader.TileMode.CLAMP));
-                    c.drawRoundRect(r, rad * 0.35f, rad * 0.35f, p);
-                    p.setShader(null);
-                    p.setColor(0xFF1E293B);
-                    c.drawCircle(r.left + r.width() * 0.28f, r.centerY(), r.height() * 0.14f, p);
-                    c.drawCircle(r.right - r.width() * 0.28f, r.centerY(), r.height() * 0.14f, p);
-                    break;
-                case "neon": // dark anodized obsidian architectural clip with crisp dual-tone rose/cyan edge rim
-                    p.setShader(new LinearGradient(r.left, r.top, r.right, r.bottom,
-                            new int[]{0xFF221C3A, 0xFF121024, 0xFF0A1422}, null, Shader.TileMode.CLAMP));
-                    c.drawRoundRect(r, rad * 0.65f, rad * 0.65f, p);
+                    c.drawPath(arm, p);
                     p.setShader(null);
                     p.setStyle(Paint.Style.STROKE);
-                    p.setStrokeWidth(Math.max(1.5f, w * 0.0032f));
+                    p.setStrokeWidth(Math.max(1f, w * 0.0022f));
+                    p.setColor(Color.argb(140, 255, 255, 255));
+                    c.drawPath(arm, p);
+                    break;
+                case "neon":
+                    p.setShader(new LinearGradient(r.left, r.top, r.right, r.bottom,
+                            new int[]{0xFF231D3C, 0xFF131126, 0xFF0A1422}, null, Shader.TileMode.CLAMP));
+                    c.drawPath(arm, p);
+                    p.setShader(null);
+                    p.setStyle(Paint.Style.STROKE);
+                    p.setStrokeWidth(Math.max(1.4f, w * 0.003f));
                     p.setShader(new LinearGradient(r.left, r.top, r.right, r.bottom, 0xFFF43F5E, 0xFF22D3EE, Shader.TileMode.CLAMP));
-                    c.drawRoundRect(r, rad * 0.65f, rad * 0.65f, p);
+                    c.drawPath(arm, p);
                     p.setShader(null);
                     break;
                 case "acrylic":
-                default: // refractive clear crystal polycarbonate tab with polished sapphire bevel
+                default:
                     p.setShader(new LinearGradient(r.left, r.top, r.right, r.bottom,
-                            new int[]{Color.argb(135, 240, 250, 255), Color.argb(62, 148, 210, 252), Color.argb(105, 195, 232, 255)},
+                            new int[]{Color.argb(148, 240, 250, 255), Color.argb(72, 148, 210, 252), Color.argb(115, 195, 232, 255)},
                             null, Shader.TileMode.CLAMP));
-                    c.drawRoundRect(r, rad, rad, p);
+                    c.drawPath(arm, p);
                     p.setShader(null);
                     p.setStyle(Paint.Style.STROKE);
-                    p.setStrokeWidth(Math.max(1.5f, w * 0.003f));
-                    p.setColor(Color.argb(225, 125, 211, 252));
-                    c.drawRoundRect(r, rad, rad, p);
+                    p.setStrokeWidth(Math.max(1.3f, w * 0.0028f));
+                    p.setColor(Color.argb(215, 147, 222, 255));
+                    c.drawPath(arm, p);
                     break;
             }
+
+            // 4. Molded structural center stiffening spine rib running along the cantilever arm
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeWidth(Math.max(1.2f, r.height() * 0.11f));
+            p.setColor(Color.argb(85, 0, 0, 0));
+            c.drawLine(r.left + tipR * 1.15f, tipCY + 1f, r.right - r.width() * 0.16f, tipCY + 1f, p);
+            p.setStrokeWidth(Math.max(0.9f, r.height() * 0.075f));
+            p.setColor(Color.argb(115, 255, 255, 255));
+            c.drawLine(r.left + tipR * 1.15f, tipCY - 0.5f, r.right - r.width() * 0.16f, tipCY - 0.5f, p);
         }
 
         void decorate(Canvas c, RectF paper, int w) {
@@ -2349,7 +2503,13 @@ public class DvdOpeningView extends View {
         float r = size / 2f;
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
 
-        // Zone 1 & 2: Silkscreen Printed Art Label (from r * 0.37f to r * 0.965f)
+        // Zone 0: Unprinted Exposed Outer Metallic Aluminum Rim (r * 0.960f .. r * 0.990f)
+        Paint outerMetal = new Paint(Paint.ANTI_ALIAS_FLAG);
+        outerMetal.setShader(new SweepGradient(r, r,
+                new int[]{0xFFD8E0EA, 0xFF7B8798, 0xFFF8FAFC, 0xFF526074, 0xFFE2E8F0, 0xFF8A96A8, 0xFFD8E0EA}, null));
+        c.drawCircle(r, r, r * 0.988f, outerMetal);
+
+        // Zone 1 & 2: Matte-Satin UV Silkscreen Printed Label (from r * 0.378f to r * 0.962f)
         if (art != null) {
             BitmapShader bs = new BitmapShader(art, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
             float s = Math.max(size / (float) art.getWidth(), size / (float) art.getHeight());
@@ -2358,146 +2518,211 @@ public class DvdOpeningView extends View {
             mm.postTranslate((size - art.getWidth() * s) / 2f, (size - art.getHeight() * s) / 2f);
             bs.setLocalMatrix(mm);
             p.setShader(bs);
-            c.drawCircle(r, r, r * 0.965f, p);
-            // Radial depth: darkens subtly towards outer rim and inner hub
-            p.setShader(new RadialGradient(r, r, r * 0.965f,
-                    new int[]{Color.argb(40, 0, 0, 0), Color.TRANSPARENT, Color.argb(140, 0, 0, 0)},
-                    new float[]{0.35f, 0.65f, 1f}, Shader.TileMode.CLAMP));
-            c.drawCircle(r, r, r * 0.965f, p);
+            c.drawCircle(r, r, r * 0.962f, p);
+            // Subtle silkscreen ink tonal vignette (outer label edge & inner metallic step)
+            p.setShader(new RadialGradient(r, r, r * 0.962f,
+                    new int[]{Color.argb(52, 0, 0, 0), Color.TRANSPARENT, Color.argb(30, 0, 0, 0), Color.argb(145, 0, 0, 0)},
+                    new float[]{0.36f, 0.56f, 0.86f, 1f}, Shader.TileMode.CLAMP));
+            c.drawCircle(r, r, r * 0.962f, p);
             p.setShader(null);
 
-            // Fine concentric optical micro-groove tracks over silkscreen
-            Paint groove = new Paint(Paint.ANTI_ALIAS_FLAG);
-            groove.setStyle(Paint.Style.STROKE);
-            groove.setStrokeWidth(Math.max(1f, size * 0.0018f));
-            for (float gr = r * 0.40f; gr < r * 0.95f; gr += size * 0.024f) {
-                groove.setColor(Color.argb(14, 255, 255, 255));
-                c.drawCircle(r, r, gr, groove);
-                groove.setColor(Color.argb(10, 0, 0, 0));
-                c.drawCircle(r, r, gr + size * 0.003f, groove);
+            // Micro-screen halftone matte UV-ink grain over the printed label
+            Paint inkGrain = new Paint(Paint.ANTI_ALIAS_FLAG);
+            java.util.Random grnd = new java.util.Random(title != null ? title.hashCode() : 42);
+            int speckles = Math.min(900, Math.max(260, size * 2));
+            for (int i = 0; i < speckles; i++) {
+                double ang = grnd.nextDouble() * Math.PI * 2.0;
+                float rad = r * (0.40f + grnd.nextFloat() * 0.54f);
+                inkGrain.setColor((i & 1) == 0 ? Color.argb(14, 255, 255, 255) : Color.argb(16, 0, 0, 0));
+                c.drawCircle(r + (float) Math.cos(ang) * rad, r + (float) Math.sin(ang) * rad, Math.max(0.6f, size * 0.0014f), inkGrain);
             }
         }
 
-        // Title along lower arc
+        // Crisp thin silver metallic registration hairlines framing the silkscreen art
+        Paint regLine = new Paint(Paint.ANTI_ALIAS_FLAG);
+        regLine.setStyle(Paint.Style.STROKE);
+        regLine.setStrokeWidth(Math.max(1f, size * 0.0026f));
+        regLine.setColor(Color.argb(165, 236, 242, 250));
+        c.drawCircle(r, r, r * 0.960f, regLine);
+        c.drawCircle(r, r, r * 0.382f, regLine);
+
+        // Perimeter copyright & legal micro-typography ring (authentic boutique Blu-ray/DVD pressing cue)
+        Paint legalP = new Paint(Paint.ANTI_ALIAS_FLAG);
+        legalP.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL));
+        legalP.setTextSize(Math.max(5.8f, size * 0.0175f));
+        legalP.setLetterSpacing(0.14f);
+        legalP.setColor(Color.argb(175, 242, 246, 252));
+        legalP.setTextAlign(Paint.Align.CENTER);
+        Path legalArc = new Path();
+        float legalR = r * 0.916f;
+        legalArc.addArc(new RectF(r - legalR, r - legalR, r + legalR, r + legalR), 185, 350);
+        c.drawTextOnPath("CINETV ARCHIVE EDITION  ·  ALL RIGHTS RESERVED  ·  4K MASTER DISC  ·  DOLBY AUDIO  ·  REGION ALL", legalArc, 0, 0, legalP);
+
+        // Title along lower arc (clean crisp silkscreen ink with restrained shadow for legibility)
         Paint tp = new Paint(Paint.ANTI_ALIAS_FLAG);
         tp.setTypeface(FontManager.getBold(ctx));
-        tp.setColor(Color.WHITE);
-        tp.setShadowLayer(size * 0.014f, 0, size * 0.003f, Color.argb(220, 0, 0, 0));
+        tp.setColor(Color.argb(246, 252, 253, 255));
+        tp.setShadowLayer(size * 0.009f, 0, size * 0.0025f, Color.argb(195, 0, 0, 0));
         tp.setTextAlign(Paint.Align.CENTER);
-        tp.setLetterSpacing(0.12f);
-        tp.setTextSize(size * 0.056f);
+        tp.setLetterSpacing(0.13f);
+        tp.setTextSize(size * 0.052f);
         Path arc = new Path();
-        float ar = r * 0.79f;
-        arc.addArc(new RectF(r - ar, r - ar, r + ar, r + ar), 160, -140);
+        float ar = r * 0.78f;
+        arc.addArc(new RectF(r - ar, r - ar, r + ar, r + ar), 158, -136);
         String t = title == null ? "" : title.toUpperCase(java.util.Locale.getDefault());
-        if (t.length() > 34) t = t.substring(0, 33) + "…";
+        if (t.length() > 32) t = t.substring(0, 31) + "…";
         c.drawTextOnPath(t, arc, 0, 0, tp);
 
         // Top arc branding: "CINETV · DVD VIDEO · ALL REGIONS"
-        tp.setTextSize(size * 0.034f);
-        tp.setColor(Color.argb(220, 255, 255, 255));
+        tp.setTextSize(size * 0.030f);
+        tp.setColor(Color.argb(215, 248, 250, 255));
         Path top = new Path();
-        top.addArc(new RectF(r - ar, r - ar, r + ar, r + ar), 205, 130);
-        c.drawTextOnPath("CINETV  ·  DVD VIDEO  ·  ALL REGIONS", top, 0, size * 0.028f, tp);
+        top.addArc(new RectF(r - ar, r - ar, r + ar, r + ar), 208, 124);
+        c.drawTextOnPath("CINETV  ·  DVD VIDEO  ·  COLLECTOR DISC", top, 0, size * 0.024f, tp);
 
         // Alptuğ Dağ signature stamp in upper ring
-        Bitmap sig = Brand.tinted(ctx, Color.WHITE, Math.round(size * 0.15f));
-        Bitmap shade = Brand.tinted(ctx, Color.argb(160, 0, 0, 0), Math.round(size * 0.15f));
+        Bitmap sig = Brand.tinted(ctx, Color.WHITE, Math.round(size * 0.145f));
+        Bitmap shade = Brand.tinted(ctx, Color.argb(150, 0, 0, 0), Math.round(size * 0.145f));
         float sx = r - sig.getWidth() / 2f, sy = r - r * 0.54f - sig.getHeight() / 2f;
-        c.drawBitmap(shade, sx + size * 0.003f, sy + size * 0.005f, null);
+        c.drawBitmap(shade, sx + size * 0.0025f, sy + size * 0.004f, null);
         c.drawBitmap(sig, sx, sy, null);
 
-        // Subtle matte-over-metallic silkscreen print sheen & fine registration ink ring around mirror band
+        // Subtle matte-satin radial varnish sheen across the silkscreened face
         Paint silkSheen = new Paint(Paint.ANTI_ALIAS_FLAG);
         silkSheen.setShader(new SweepGradient(r, r,
-                new int[]{Color.argb(26, 255, 255, 255), Color.TRANSPARENT, Color.argb(34, 255, 255, 255), Color.TRANSPARENT, Color.argb(26, 255, 255, 255)},
+                new int[]{Color.argb(22, 255, 255, 255), Color.TRANSPARENT, Color.argb(28, 255, 255, 255), Color.TRANSPARENT, Color.argb(22, 255, 255, 255)},
                 new float[]{0f, 0.25f, 0.50f, 0.75f, 1f}));
-        c.drawCircle(r, r, r * 0.962f, silkSheen);
+        c.drawCircle(r, r, r * 0.960f, silkSheen);
 
-        // Zone 3: Mirror Lead-In Band (from r * 0.32f to r * 0.37f)
-        // High-reflectivity metallized mirror track with laser matrix micro-text
+        // Zone 3: Exposed Metallized Aluminum Mirror Lead-In Band (r * 0.318f .. r * 0.378f)
         Paint mirror = new Paint(Paint.ANTI_ALIAS_FLAG);
         mirror.setShader(new SweepGradient(r, r,
-                new int[]{0xFFE2E8F0, 0xFF94A3B8, 0xFFF8FAFC, 0xFF64748B, 0xFFE2E8F0}, null));
-        c.drawCircle(r, r, r * 0.37f, mirror);
+                new int[]{0xFFE6ECF4, 0xFF7E8C9E, 0xFFFFFFFF, 0xFF56657A, 0xFFDCE4EE, 0xFF8A97A8, 0xFFE6ECF4}, null));
+        c.drawCircle(r, r, r * 0.378f, mirror);
         mirror.setShader(null);
         mirror.setStyle(Paint.Style.STROKE);
-        mirror.setStrokeWidth(Math.max(1f, size * 0.0032f));
-        mirror.setColor(Color.argb(150, 15, 23, 42));
-        c.drawCircle(r, r, r * 0.372f, mirror);
+        mirror.setStrokeWidth(Math.max(1f, size * 0.0030f));
+        mirror.setColor(Color.argb(160, 15, 23, 42));
+        c.drawCircle(r, r, r * 0.378f, mirror);
 
-        // Laser IFPI matrix barcode code along lead-in track
+        // Fine optical BCA laser barcode radial ticks etched into the metallic lead-in mirror band
+        Paint bca = new Paint(Paint.ANTI_ALIAS_FLAG);
+        bca.setStyle(Paint.Style.STROKE);
+        bca.setStrokeWidth(Math.max(0.8f, size * 0.0022f));
+        java.util.Random bcaRnd = new java.util.Random(0xC1AE70);
+        for (int i = 0; i < 42; i++) {
+            double ang = (Math.PI * 2.0 * i) / 42.0;
+            if (bcaRnd.nextInt(3) == 0) continue;
+            bca.setColor(bcaRnd.nextBoolean() ? Color.argb(95, 15, 23, 42) : Color.argb(85, 255, 255, 255));
+            c.drawLine(
+                    r + (float) Math.cos(ang) * (r * 0.328f), r + (float) Math.sin(ang) * (r * 0.328f),
+                    r + (float) Math.cos(ang) * (r * 0.366f), r + (float) Math.sin(ang) * (r * 0.366f),
+                    bca);
+        }
+
+        // Laser IFPI matrix code etched along lead-in mirror track
         Paint matrixP = new Paint(Paint.ANTI_ALIAS_FLAG);
         matrixP.setTypeface(android.graphics.Typeface.MONOSPACE);
-        matrixP.setTextSize(size * 0.016f);
-        matrixP.setColor(Color.argb(120, 255, 255, 255));
+        matrixP.setTextSize(Math.max(5.5f, size * 0.0155f));
+        matrixP.setColor(Color.argb(145, 255, 255, 255));
         matrixP.setTextAlign(Paint.Align.CENTER);
         Path matrixArc = new Path();
-        float mar = r * 0.345f;
+        float mar = r * 0.348f;
         matrixArc.addArc(new RectF(r - mar, r - mar, r + mar, r + mar), 180, -360);
         c.drawTextOnPath("IFPI L011 · CINETV MASTER DISC · 443706-01 · DVD-9", matrixArc, 0, 0, matrixP);
 
-        // Zone 4: Translucent Polycarbonate Clamping Hub (from r * 0.145f to r * 0.32f)
-        // Clear out the center first, then fill 0.145..0.32 with semi-transparent refractive polycarbonate
-        // so the tray's 12-petal rosette teeth are visible underneath real clear plastic!
+        // Zone 4: Translucent Refractive Polycarbonate Clamping Hub (from r * 0.145f to r * 0.318f)
+        // Clear out center first so the tray's 12-petal rosette peeks naturally through clear polycarbonate
         Paint clearHub = new Paint(Paint.ANTI_ALIAS_FLAG);
         clearHub.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR));
-        c.drawCircle(r, r, r * 0.32f, clearHub);
+        c.drawCircle(r, r, r * 0.318f, clearHub);
 
         Paint polyFill = new Paint(Paint.ANTI_ALIAS_FLAG);
         polyFill.setStyle(Paint.Style.FILL);
         polyFill.setShader(new SweepGradient(r, r,
                 new int[]{
-                        Color.argb(85, 225, 238, 255),
-                        Color.argb(42, 160, 180, 205),
-                        Color.argb(95, 245, 250, 255),
-                        Color.argb(48, 140, 160, 185),
-                        Color.argb(85, 225, 238, 255)
+                        Color.argb(82, 228, 240, 255),
+                        Color.argb(38, 152, 174, 200),
+                        Color.argb(102, 248, 252, 255),
+                        Color.argb(44, 134, 156, 182),
+                        Color.argb(82, 228, 240, 255)
                 }, null));
-        c.drawCircle(r, r, r * 0.32f, polyFill);
+        c.drawCircle(r, r, r * 0.318f, polyFill);
         polyFill.setShader(null);
 
         // Molded clear plastic concentric clamping rings & stamper groove
         Paint plastic = new Paint(Paint.ANTI_ALIAS_FLAG);
         plastic.setStyle(Paint.Style.STROKE);
         plastic.setStrokeWidth(Math.max(1f, size * 0.0032f));
-        plastic.setColor(Color.argb(115, 255, 255, 255));
-        c.drawCircle(r, r, r * 0.315f, plastic);
-        plastic.setColor(Color.argb(75, 0, 0, 0));
+        plastic.setColor(Color.argb(128, 255, 255, 255));
+        c.drawCircle(r, r, r * 0.314f, plastic);
+        plastic.setColor(Color.argb(85, 0, 0, 0));
         c.drawCircle(r, r, r * 0.285f, plastic);
 
-        // Raised 3D stacking ring at r * 0.242f (top light catch, bottom shadow)
+        // Raised 3D molded stacking ring at r * 0.242f (top specular catchlight, bottom shadow)
         plastic.setStrokeWidth(Math.max(1.6f, size * 0.0055f));
-        plastic.setColor(Color.argb(135, 255, 255, 255));
+        plastic.setColor(Color.argb(150, 255, 255, 255));
         c.drawArc(new RectF(r - r * 0.242f, r - r * 0.242f, r + r * 0.242f, r + r * 0.242f), 190, 160, false, plastic);
-        plastic.setColor(Color.argb(95, 0, 0, 0));
+        plastic.setColor(Color.argb(105, 0, 0, 0));
         c.drawArc(new RectF(r - r * 0.242f, r - r * 0.242f, r + r * 0.242f, r + r * 0.242f), 10, 160, false, plastic);
 
         // Inner clamping collar bevel at r * 0.195f
         plastic.setStrokeWidth(Math.max(1f, size * 0.0028f));
-        plastic.setColor(Color.argb(95, 255, 255, 255));
+        plastic.setColor(Color.argb(105, 255, 255, 255));
         c.drawCircle(r, r, r * 0.195f, plastic);
 
-        // Zone 5: Center Spindle Hole (15mm standard, r * 0.145f) where the tray's PUSH button pokes through
+        // Zone 5: Center Spindle Hole (15mm standard, r * 0.145f) where the tray's PUSH rosette pokes through
         c.drawCircle(r, r, r * 0.145f, clearHub);
 
-        // High-gloss beveled inner rim catching specular point highlight
+        // High-gloss beveled inner spindle rim catching directional point specular highlight
         Paint innerBevel = new Paint(Paint.ANTI_ALIAS_FLAG);
         innerBevel.setStyle(Paint.Style.STROKE);
-        innerBevel.setStrokeWidth(Math.max(1.6f, size * 0.0045f));
+        innerBevel.setStrokeWidth(Math.max(1.6f, size * 0.0048f));
         innerBevel.setShader(new SweepGradient(r, r,
-                new int[]{0xFFFFFFFF, 0x45FFFFFF, 0xAA000000, 0x90FFFFFF, 0xFFFFFFFF}, null));
+                new int[]{0xFFFFFFFF, 0x45FFFFFF, 0xB8000000, 0x98FFFFFF, 0xFFFFFFFF}, null));
         c.drawCircle(r, r, r * 0.147f, innerBevel);
 
-        // Outer clear polycarbonate rim bevel (r - size * 0.005f)
+        // Outer 1.2mm clear polycarbonate beveled edge refraction rim
         Paint outerRim = new Paint(Paint.ANTI_ALIAS_FLAG);
         outerRim.setStyle(Paint.Style.STROKE);
-        outerRim.setStrokeWidth(Math.max(1.6f, size * 0.0065f));
+        outerRim.setStrokeWidth(Math.max(1.8f, size * 0.0070f));
         outerRim.setShader(new SweepGradient(r, r,
-                new int[]{0xFFF1F5F9, 0xFF64748B, 0xFFFFFFFF, 0xFF334155, 0xFFF1F5F9}, null));
+                new int[]{0xFFF8FAFC, 0xFF64748B, 0xFFFFFFFF, 0xFF334155, 0xFFF8FAFC}, null));
         c.drawCircle(r, r, r - size * 0.004f, outerRim);
 
         return out;
+    }
+
+    /** Deterministic 3-digit collector edition number (100..998) for the printed archival booklet. */
+    public static int computeEditionNumber(String title, int year) {
+        int h = (title != null ? title.hashCode() : 17) ^ (year * 31);
+        return Math.floorMod(h, 899) + 100;
+    }
+
+    /**
+     * Physically calibrated opacity for optical disc specular layers:
+     * printed silkscreen top labels stay subtle/matte-satin, while exposed metallic mirror rings
+     * exhibit vivid prismatic diffraction.
+     */
+    public static int computeDiscDiffractionAlpha(boolean spinning, boolean mirrorRing) {
+        if (mirrorRing) return spinning ? 215 : 155;
+        return spinning ? 72 : 42;
+    }
+
+    /** Angle (radians) of the i-th radial cantilever petal around the 12-petal PUSH hub rosette. */
+    public static float computeHubPetalAngleRad(int index, int totalPetals) {
+        int count = Math.max(1, totalPetals);
+        return (float) (((Math.PI * 2.0 * index) + Math.PI) / count);
+    }
+
+    private static int blendRgb(int c1, int c2, float t) {
+        float k = clamp(t);
+        int r1 = (c1 >> 16) & 0xFF, g1 = (c1 >> 8) & 0xFF, b1 = c1 & 0xFF;
+        int r2 = (c2 >> 16) & 0xFF, g2 = (c2 >> 8) & 0xFF, b2 = c2 & 0xFF;
+        int rr = Math.round(r1 + (r2 - r1) * k);
+        int gg = Math.round(g1 + (g2 - g1) * k);
+        int bb = Math.round(b1 + (b2 - b1) * k);
+        return Color.argb(255, rr, gg, bb);
     }
 
     private static float clamp(float v) {

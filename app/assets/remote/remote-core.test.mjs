@@ -22,7 +22,12 @@ import {
   normalizeTvIdentityKey,
   selectPreferredPeerUrl,
   mergeDiscoveredTvs,
-  parseQrTvTarget
+  parseQrTvTarget,
+  TV_THEMES,
+  normalizeThemeId,
+  getThemeTokens,
+  formatDvdCardMeta,
+  computeBookletEditionCode
 } from "./remote-core.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -498,6 +503,37 @@ test("QR TV Scanner: parses CineTV LAN, HTTPS local-ip.sh, Relay, and JSON QR co
   assert.equal(parseQrTvTarget("WIFI:T:WPA;S:EvWifi;P:123456;;").ok, false);
   assert.equal(parseQrTvTarget("https://example.com/menu").ok, false);
   assert.equal(parseQrTvTarget("Merhaba dünya").ok, false);
+});
+
+test("TV Theme Parity: normalizes all 6 TV room themes, legacy aliases, and unknown fallbacks", () => {
+  for (const id of ["glass", "metal", "cinema", "closet", "neon", "redcarpet"]) {
+    assert.equal(normalizeThemeId(id), id);
+    const tokens = getThemeTokens(id);
+    assert.equal(tokens.id, id);
+    assert.ok(tokens.bg.startsWith("#"));
+    assert.ok(tokens.accent.startsWith("#"));
+    assert.equal(typeof tokens.caseShell, "number");
+  }
+  assert.equal(Object.keys(TV_THEMES).length, 6);
+  assert.equal(normalizeThemeId("cinetv"), "glass");
+  assert.equal(normalizeThemeId("aurora"), "metal");
+  assert.equal(normalizeThemeId("dvdstore"), "closet");
+  assert.equal(normalizeThemeId("oled"), "redcarpet");
+  assert.equal(normalizeThemeId("unknown_theme"), "glass");
+  assert.equal(normalizeThemeId(""), "glass");
+});
+
+test("Mobile 3D DVD Metadata & Booklet Edition: formats clean unboxed metadata and deterministic edition code", () => {
+  assert.equal(formatDvdCardMeta({ type: "movie", year: 2014, rating: 8.7 }), "2014 · ★ 8.7");
+  assert.equal(formatDvdCardMeta({ type: "series", year: 2022, rating: 9.1 }, { series: "Dizi" }), "Dizi · 2022 · ★ 9.1");
+  assert.equal(formatDvdCardMeta({ type: "movie", year: 0, rating: 0 }), "");
+
+  const e1 = computeBookletEditionCode("Yıldızlararası", 2014);
+  const e2 = computeBookletEditionCode("Yıldızlararası", 2014);
+  const e3 = computeBookletEditionCode("Başlangıç", 2010);
+  assert.equal(e1, e2);
+  assert.match(e1, /^N° [1-9]\d{2}$/);
+  assert.notEqual(e1, e3);
 });
 
 

@@ -21,13 +21,63 @@
 <link rel="apple-touch-icon-precomposed" href="apple-touch-icon-precomposed.png?v=20">
 <style>
 :root{
-  --bg:#030408;--ink:#f8fafc;--dim:rgba(226,232,240,.68);--faint:rgba(226,232,240,.32);
-  --glass:linear-gradient(155deg,rgba(255,255,255,.14) 0%,rgba(255,255,255,.04) 50%,rgba(255,255,255,.015) 100%);
+  --bg:#030812;--ink:#f8fafc;--dim:rgba(226,232,240,.72);--faint:rgba(226,232,240,.34);
+  --glass:linear-gradient(155deg,rgba(255,255,255,.13) 0%,rgba(255,255,255,.045) 52%,rgba(255,255,255,.018) 100%);
   --glass-hi:linear-gradient(135deg,rgba(255,255,255,.22),rgba(255,255,255,.08));
-  --edge:rgba(255,255,255,.20);--specular:rgba(255,255,255,.45);
-  --accent:#8b5cf6;--accent2:#c4b5fd;--accent-grad:linear-gradient(135deg,#8b5cf6 0%,#6366f1 50%,#0ea5e9 100%);
+  --edge:rgba(186,230,253,.22);--specular:rgba(255,255,255,.46);
+  --accent:#38bdf8;--accent2:#a5b4fc;--accent-grad:linear-gradient(135deg,#0284c7 0%,#38bdf8 52%,#818cf8 100%);
+  --btn-glow:rgba(56,189,248,.38);
+  --room-g1:rgba(56,189,248,.28);--room-g2:rgba(129,140,248,.24);--room-g3:rgba(14,165,233,.16);
+  --case-shell:linear-gradient(155deg,#183459 0%,#0d1f3a 55%,#071122 100%);
+  --case-spine:linear-gradient(90deg,#060f1e 0%,#1d3d68 46%,#2a5388 68%,#081326 100%);
+  --case-rim:rgba(186,230,253,.38);--case-accent:#7dd3fc;--case-tray:#0d1d34;--case-paper:#eaf5ff;--case-paper-ink:#0c223e;
   --ok:#34d399;--radius:28px;
   --safe-b:env(safe-area-inset-bottom,0px);
+}
+body[data-theme="metal"]{
+  --bg:#0d0f13;--edge:rgba(226,232,240,.22);--specular:rgba(255,255,255,.48);
+  --accent:#d8bc92;--accent2:#e8edf4;--accent-grad:linear-gradient(135deg,#94a3b8 0%,#cbd5e1 48%,#d8bc92 100%);
+  --btn-glow:rgba(216,188,146,.32);
+  --room-g1:rgba(148,163,184,.22);--room-g2:rgba(216,188,146,.18);--room-g3:rgba(51,65,85,.24);
+  --case-shell:linear-gradient(155deg,#3a414d 0%,#232830 55%,#13161c 100%);
+  --case-spine:linear-gradient(90deg,#12151b 0%,#464e5c 48%,#626c7c 70%,#151920 100%);
+  --case-rim:rgba(232,237,244,.38);--case-accent:#d8bc92;--case-tray:#242932;--case-paper:#edf0f5;--case-paper-ink:#181e28;
+}
+body[data-theme="cinema"]{
+  --bg:#120305;--edge:rgba(240,189,94,.24);--specular:rgba(255,244,214,.42);
+  --accent:#f0bd5e;--accent2:#dc2626;--accent-grad:linear-gradient(135deg,#991b1b 0%,#b91c1c 48%,#d97706 100%);
+  --btn-glow:rgba(240,189,94,.34);
+  --room-g1:rgba(185,28,28,.34);--room-g2:rgba(240,189,94,.22);--room-g3:rgba(127,29,29,.28);
+  --case-shell:linear-gradient(155deg,#4b0d17 0%,#2b060c 55%,#140205 100%);
+  --case-spine:linear-gradient(90deg,#120205 0%,#5c121e 48%,#7a1b28 68%,#170307 100%);
+  --case-rim:rgba(240,189,94,.42);--case-accent:#f0bd5e;--case-tray:#360910;--case-paper:#fffbf0;--case-paper-ink:#36080e;
+}
+body[data-theme="closet"]{
+  --bg:#0f0d0b;--edge:rgba(239,226,204,.20);--specular:rgba(255,245,228,.38);
+  --accent:#d6a773;--accent2:#efe2cc;--accent-grad:linear-gradient(135deg,#785332 0%,#b08253 52%,#d6a773 100%);
+  --btn-glow:rgba(201,157,112,.34);
+  --room-g1:rgba(168,118,72,.26);--room-g2:rgba(239,226,204,.14);--room-g3:rgba(92,62,36,.24);
+  --case-shell:linear-gradient(155deg,#382b20 0%,#221a13 55%,#120e0a 100%);
+  --case-spine:linear-gradient(90deg,#110d09 0%,#453528 48%,#5e4836 68%,#15100c 100%);
+  --case-rim:rgba(239,226,204,.34);--case-accent:#d9bc94;--case-tray:#282018;--case-paper:#f7f2e7;--case-paper-ink:#221c16;
+}
+body[data-theme="neon"]{
+  --bg:#04060f;--edge:rgba(56,217,238,.24);--specular:rgba(244,114,182,.38);
+  --accent:#fb5675;--accent2:#38d9ee;--accent-grad:linear-gradient(135deg,#e11d48 0%,#9333ea 52%,#0891b2 100%);
+  --btn-glow:rgba(251,86,117,.36);
+  --room-g1:rgba(251,86,117,.30);--room-g2:rgba(56,217,238,.26);--room-g3:rgba(139,92,246,.22);
+  --case-shell:linear-gradient(155deg,#1d1638 0%,#0f0c22 55%,#070612 100%);
+  --case-spine:linear-gradient(90deg,#070614 0%,#261d4a 48%,#143850 68%,#080716 100%);
+  --case-rim:rgba(56,217,238,.42);--case-accent:#38d9ee;--case-tray:#120e24;--case-paper:#121022;--case-paper-ink:#f2f8ff;
+}
+body[data-theme="redcarpet"]{
+  --bg:#160205;--edge:rgba(247,220,136,.26);--specular:rgba(255,244,210,.44);
+  --accent:#f7dc88;--accent2:#e11d48;--accent-grad:linear-gradient(135deg,#9f1239 0%,#be123c 46%,#ca8a04 100%);
+  --btn-glow:rgba(247,220,136,.34);
+  --room-g1:rgba(200,30,46,.38);--room-g2:rgba(247,220,136,.24);--room-g3:rgba(136,19,55,.28);
+  --case-shell:linear-gradient(155deg,#5a0a16 0%,#35050d 55%,#1a0206 100%);
+  --case-spine:linear-gradient(90deg,#160206 0%,#6f101e 48%,#8f1728 68%,#1d0308 100%);
+  --case-rim:rgba(247,220,136,.44);--case-accent:#f7dc88;--case-tray:#440710;--case-paper:#fcf4e3;--case-paper-ink:#620c16;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
@@ -35,14 +85,14 @@ html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);
   font:15px/1.48 'Poppins',-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;overscroll-behavior:none;-webkit-font-smoothing:antialiased}
 button,input,select,textarea{font-family:'Poppins',-apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif}
 body::before{content:"";position:fixed;inset:-30%;z-index:-1;pointer-events:none;
-  background:radial-gradient(45% 40% at 18% 10%,rgba(139,92,246,.38),transparent 70%),
-             radial-gradient(42% 38% at 84% 22%,rgba(14,165,233,.30),transparent 72%),
-             radial-gradient(50% 45% at 50% 92%,rgba(236,72,153,.20),transparent 75%),
-             radial-gradient(35% 35% at 50% 50%,rgba(30,27,75,.45),transparent 80%);
-  filter:blur(32px)}
+  background:radial-gradient(45% 40% at 18% 10%,var(--room-g1),transparent 70%),
+             radial-gradient(42% 38% at 84% 22%,var(--room-g2),transparent 72%),
+             radial-gradient(50% 45% at 50% 92%,var(--room-g3),transparent 75%),
+             radial-gradient(35% 35% at 50% 50%,rgba(12,16,32,.42),transparent 80%);
+  filter:blur(32px);transition:background .45s ease}
 .glass{position:relative;background:var(--glass);border:1px solid var(--edge);border-radius:var(--radius);
   -webkit-backdrop-filter:blur(38px) saturate(205%) contrast(104%);backdrop-filter:blur(38px) saturate(205%) contrast(104%);
-  box-shadow:inset 0 1.5px 0 var(--specular),inset 1px 0 0 rgba(147,197,253,.20),inset -1px 0 0 rgba(244,114,182,.16),inset 0 -1.5px 0 rgba(255,255,255,.07),0 20px 48px -12px rgba(0,0,0,.64)}
+  box-shadow:inset 0 1.5px 0 var(--specular),inset 1px 0 0 rgba(147,197,253,.18),inset -1px 0 0 rgba(255,255,255,.10),inset 0 -1.5px 0 rgba(255,255,255,.07),0 20px 48px -12px rgba(0,0,0,.64)}
 header{position:sticky;top:0;z-index:45;padding:calc(env(safe-area-inset-top,0px) + 16px) 20px 14px;
   background:linear-gradient(180deg,rgba(3,4,8,.94) 55%,rgba(3,4,8,.72) 85%,transparent);
   -webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px);
@@ -95,18 +145,41 @@ main{padding:2px 20px calc(112px + var(--safe-b));max-width:960px;margin:0 auto}
 section{display:none;animation:fadeIn .26s cubic-bezier(.22,1,.36,1)}section.on{display:block}
 @keyframes fadeIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 h2{font-size:12.5px;font-weight:800;letter-spacing:.11em;text-transform:uppercase;color:rgba(224,242,254,.75);margin:22px 4px 14px}
-.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
-@media(min-width:520px){.grid{grid-template-columns:repeat(4,1fr);gap:16px}}
-@media(min-width:740px){.grid{grid-template-columns:repeat(5,1fr);gap:18px}}
-@media(max-width:350px){.grid{grid-template-columns:repeat(2,1fr);gap:12px}}
-.card{position:relative;border-radius:22px;overflow:hidden;aspect-ratio:2/3;background:var(--glass);
-  border:1px solid rgba(255,255,255,.18);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 16px 36px -8px rgba(0,0,0,.65);transform:translateZ(0);transition:transform .22s cubic-bezier(.22,1,.36,1),box-shadow .22s;contain:layout paint}
-.card:active{transform:scale(.95)}
-.card img{width:100%;height:100%;object-fit:cover;display:block}
-.card .t{position:absolute;inset:auto 0 0 0;padding:32px 12px 11px;font-size:12.5px;font-weight:700;line-height:1.28;
-  background:linear-gradient(transparent,rgba(3,4,8,.92))}
-.card .badge{position:absolute;top:8px;left:8px;font-size:10px;font-weight:800;padding:3px 8px;border-radius:999px;background:rgba(3,4,8,.75);border:1px solid rgba(255,255,255,.2);backdrop-filter:blur(10px)}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 12px;align-items:start}
+@media(min-width:520px){.grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:22px 15px}}
+@media(min-width:740px){.grid{grid-template-columns:repeat(5,minmax(0,1fr));gap:24px 18px}}
+@media(max-width:340px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 12px}}
+/* Physical 3D DVD Keep Cases resting on spatial shelf rails (matching TV DvdCase.java) */
+.card{position:relative;display:flex;flex-direction:column;width:100%;padding:0;margin:0;border:0;background:none;color:var(--ink);text-align:left;cursor:pointer;-webkit-appearance:none;appearance:none;contain:layout style}
+.dvd-wrap{position:relative;width:100%;perspective:680px;padding:2px 2px 9px}
+.dvd-wrap::after{content:"";position:absolute;left:7%;right:4%;bottom:2px;height:10px;border-radius:50%;
+  background:radial-gradient(ellipse at center,rgba(0,0,0,.74) 0%,rgba(0,0,0,.32) 55%,transparent 82%);pointer-events:none}
+.dvd-case{position:relative;width:100%;aspect-ratio:10/14.4;border-radius:3px 9px 9px 3px;padding:3px 3px 3px 9px;
+  background:var(--case-shell);border:1px solid var(--case-rim);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.34),inset -1.5px 0 0 rgba(0,0,0,.55),-4px 10px 22px -6px rgba(0,0,0,.78);
+  transform:rotateY(-11deg) rotateX(1.5deg) translateZ(0);transform-origin:42% 50%;
+  transition:transform .22s cubic-bezier(.22,1,.36,1),box-shadow .22s;overflow:hidden}
+.card:active .dvd-case{transform:rotateY(-2deg) scale(.96) translateZ(0);box-shadow:inset 0 1px 0 rgba(255,255,255,.42),-1px 6px 14px -4px rgba(0,0,0,.8)}
+.dvd-spine{position:absolute;left:0;top:0;bottom:0;width:8px;background:var(--case-spine);
+  box-shadow:inset -1px 0 0 rgba(0,0,0,.65),inset 1px 0 0 rgba(255,255,255,.28);pointer-events:none;z-index:2}
+.dvd-spine::before{content:"";position:absolute;left:2px;right:2px;top:9px;height:12px;border-radius:2px;background:var(--case-accent);opacity:.62}
+.dvd-spine::after{content:"";position:absolute;left:2px;right:2px;bottom:9px;height:5px;border-radius:2px;background:rgba(255,255,255,.32)}
+.dvd-insert{position:relative;width:100%;height:100%;border-radius:1.5px 6px 6px 1.5px;overflow:hidden;background:#080c16;
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.55)}
+.dvd-insert img{width:100%;height:100%;object-fit:cover;display:block}
+.dvd-crease{position:absolute;left:0;top:0;bottom:0;width:8px;pointer-events:none;
+  background:linear-gradient(90deg,rgba(0,0,0,.52) 0%,rgba(255,255,255,.26) 36%,rgba(0,0,0,.22) 66%,transparent 100%)}
+.dvd-sheen{position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(128deg,rgba(255,255,255,.26) 0%,rgba(255,255,255,.06) 24%,transparent 46%,rgba(255,255,255,.09) 64%,transparent 82%)}
+.dvd-notch{position:absolute;right:0;top:41%;height:18%;width:3px;border-radius:3px 0 0 3px;
+  background:linear-gradient(180deg,rgba(0,0,0,.68),rgba(255,255,255,.22),rgba(0,0,0,.68));pointer-events:none;z-index:3}
+.dvd-cap{padding:3px 2px 0 4px}
+.dvd-title{font-size:12px;font-weight:700;line-height:1.25;color:var(--ink);
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;letter-spacing:-.01em}
+.dvd-sub{font-size:10.5px;font-weight:600;color:var(--dim);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.01em}
+.card.skeleton .dvd-insert{background:linear-gradient(90deg,rgba(255,255,255,.04),rgba(255,255,255,.13),rgba(255,255,255,.04));background-size:200% 100%;animation:sk 1.2s infinite}
+.card.skeleton .dvd-title{height:12px;width:82%;border-radius:6px;background:rgba(255,255,255,.09);margin-top:4px}
+.card.skeleton .dvd-sub{height:9px;width:54%;border-radius:5px;background:rgba(255,255,255,.06);margin-top:5px}
 .empty{color:var(--dim);text-align:center;padding:44px 14px;font-size:14px}
 .answer{padding:16px 18px;font-size:15px;line-height:1.5;border-left:3px solid var(--accent2)}
 nav,nav.glass{position:fixed!important;left:14px;right:14px;bottom:calc(12px + var(--safe-b));z-index:50;display:flex;gap:5px;padding:7px;
@@ -177,26 +250,73 @@ nav button.on{color:#fff;background:linear-gradient(155deg,rgba(255,255,255,.22)
 .tv-scan-btn:active{transform:scale(.95)}
 .tv-scan-btn:disabled{opacity:.6;cursor:default}
 .sheet .row{display:flex;gap:18px}
-.sheet img{width:116px;border-radius:18px;box-shadow:0 14px 34px rgba(0,0,0,.65);border:1px solid rgba(255,255,255,.2)}
+.sheet .row img{width:116px;border-radius:18px;box-shadow:0 14px 34px rgba(0,0,0,.65);border:1px solid rgba(255,255,255,.2)}
 .sheet h3{margin:4px 0 6px;font-size:22px;line-height:1.22;font-weight:800;letter-spacing:-.02em}
-.dvd-stage{perspective:1000px;display:flex;flex-direction:column;align-items:center;justify-content:center;margin:4px 0 14px;position:relative;min-height:242px}
+.dvd-stage{perspective:1000px;display:flex;flex-direction:column;align-items:center;justify-content:center;margin:4px 0 12px;position:relative;min-height:242px}
 .dvd-stage-3d{width:240px;height:242px;position:relative;border-radius:24px;touch-action:none;cursor:grab;display:flex;align-items:center;justify-content:center}
 .dvd-stage-3d:active{cursor:grabbing}
 .dvd-stage-3d canvas{width:100%!important;height:100%!important;display:block;border-radius:20px}
-.dvd-3d-hint{font-size:10.5px;font-weight:600;color:var(--dim);letter-spacing:.04em;margin-top:2px;opacity:.76}
+.dvd-stage-bar{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:6px;flex-wrap:wrap}
+.dvd-3d-hint{font-size:11px;font-weight:600;color:var(--dim);letter-spacing:.03em;opacity:.82}
+.dvd-open-btn{min-height:36px;padding:6px 14px;border-radius:999px;border:1px solid var(--edge);
+  background:linear-gradient(145deg,rgba(255,255,255,.16),rgba(255,255,255,.05));
+  box-shadow:inset 0 1px 0 var(--specular),0 6px 18px rgba(0,0,0,.32);color:#fff;font-size:12px;font-weight:700;cursor:pointer;transition:transform .15s,border-color .2s}
+.dvd-open-btn:active{transform:scale(.95)}
+.dvd-open-btn.on{border-color:var(--accent);color:var(--accent)}
+/* Photorealistic Mobile Opened DVD Case Interior Spread (mirrors TV DvdOpeningView.java) */
+.dvd-interior{display:none;width:100%;max-width:348px;aspect-ratio:16/10.5;position:relative;margin:4px auto 4px;
+  border-radius:12px;padding:5px;background:var(--case-shell);border:1px solid var(--case-rim);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.32),0 22px 46px rgba(0,0,0,.78);grid-template-columns:1fr 12px 1fr;gap:0;overflow:hidden}
+.dvd-interior.on{display:grid;animation:fadeIn .28s cubic-bezier(.22,1,.36,1)}
+.dvd-int-left,.dvd-int-right{position:relative;border-radius:7px;overflow:hidden;background:var(--case-tray);
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.65),inset 0 2px 12px rgba(0,0,0,.55)}
+.dvd-int-right{display:grid;place-items:center;padding:8px}
+.dvd-int-hinge{position:relative;background:linear-gradient(90deg,#05060a 0%,rgba(255,255,255,.14) 24%,#090b12 50%,rgba(255,255,255,.12) 76%,#05060a 100%);
+  box-shadow:inset 0 0 8px rgba(0,0,0,.85)}
+.dvd-booklet{position:absolute;inset:6px 10px 6px 6px;border-radius:3px;padding:9px 10px 8px;
+  background:var(--case-paper);color:var(--case-paper-ink);display:flex;flex-direction:column;gap:4px;overflow:hidden;
+  box-shadow:2px 2px 0 rgba(220,214,202,.85),3px 3px 0 rgba(0,0,0,.35),0 6px 14px rgba(0,0,0,.48)}
+.dvd-booklet::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(90deg,rgba(0,0,0,.10) 0%,transparent 16%,rgba(255,255,255,.18) 64%,rgba(0,0,0,.18) 100%)}
+.dvd-bk-colophon{font:700 7.5px/1.1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.09em;opacity:.62;
+  display:flex;justify-content:space-between;padding-bottom:3px;border-bottom:1px solid currentColor}
+.dvd-bk-title{font-size:11.5px;font-weight:800;line-height:1.18;margin-top:2px;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.dvd-bk-meta{font-size:8.5px;font-weight:700;opacity:.76;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dvd-bk-plot{font-size:8.5px;line-height:1.38;opacity:.88;margin:2px 0 0;
+  display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
+.dvd-clip{position:absolute;right:2px;width:16px;height:11px;border-radius:999px 2px 2px 999px;
+  background:linear-gradient(135deg,rgba(255,255,255,.45),rgba(20,28,44,.9));border:1px solid var(--case-rim);
+  box-shadow:-2px 2px 5px rgba(0,0,0,.55);z-index:4;pointer-events:none}
+.dvd-clip.top{top:14%}.dvd-clip.bot{bottom:14%}
+.dvd-tray-well{position:relative;width:90%;aspect-ratio:1/1;border-radius:50%;background:radial-gradient(circle at 40% 35%,rgba(255,255,255,.08),rgba(0,0,0,.68) 85%);
+  box-shadow:inset 0 2px 10px rgba(0,0,0,.82),0 0 0 1px rgba(255,255,255,.14);display:grid;place-items:center}
+.dvd-disc{position:relative;width:93%;height:93%;border-radius:50%;overflow:hidden;
+  box-shadow:0 3px 10px rgba(0,0,0,.78),inset 0 0 0 2px rgba(226,232,240,.65);
+  animation:discSpin 18s linear infinite;will-change:transform}
+@keyframes discSpin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+.dvd-disc img{width:100%;height:100%;object-fit:cover;display:block;border-radius:50%;border:0;box-shadow:none;filter:saturate(.92) contrast(1.04)}
+.dvd-disc::before{content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;
+  background:conic-gradient(from 25deg,rgba(255,255,255,.04),rgba(255,255,255,.20),rgba(186,230,253,.09),rgba(255,255,255,.03),rgba(255,255,255,.18),rgba(255,255,255,.04))}
+.dvd-disc-mirror{position:absolute;left:50%;top:50%;width:38%;height:38%;transform:translate(-50%,-50%);border-radius:50%;
+  background:conic-gradient(from 0deg,#e2e8f0,#64748b,#38bdf8,#f472b6,#facc15,#34d399,#e2e8f0,#64748b,#e2e8f0);
+  box-shadow:0 0 0 1px rgba(15,23,42,.75),inset 0 0 0 5px rgba(226,232,240,.22)}
+.dvd-disc-hub{position:absolute;left:50%;top:50%;width:26%;height:26%;transform:translate(-50%,-50%);border-radius:50%;z-index:5;pointer-events:none;
+  background:radial-gradient(circle at 38% 36%,#475569,#1e293b 58%,#090c14 100%);
+  border:2px solid rgba(255,255,255,.42);box-shadow:0 0 0 3px rgba(186,230,253,.28),inset 0 1px 2px rgba(255,255,255,.45);
+  display:grid;place-items:center;font:800 6px/1 Poppins,sans-serif;letter-spacing:.08em;color:rgba(226,232,240,.88)}
 .dvd-3d{width:142px;height:208px;position:relative;transform-style:preserve-3d;transform:rotateY(-16deg) rotateX(4deg);transition:transform .4s cubic-bezier(.2,.9,.2,1);box-shadow:0 18px 40px rgba(0,0,0,.68)}
 .dvd-3d:active{transform:rotateY(0deg) rotateX(0deg) scale(1.04)}
 .dvd-3d .cover{width:100%;height:100%;border-radius:6px 12px 12px 6px;object-fit:cover;display:block}
 .dvd-3d .sheen{position:absolute;inset:0;border-radius:6px 12px 12px 6px;background:linear-gradient(135deg,rgba(255,255,255,.32) 0%,rgba(255,255,255,.05) 35%,transparent 55%,rgba(255,255,255,.12) 100%);pointer-events:none;box-shadow:inset 2px 0 3px rgba(255,255,255,.4),inset -1px 0 2px rgba(0,0,0,.5)}
-.dvd-3d .spine{position:absolute;left:0;top:0;bottom:0;width:7px;border-radius:6px 0 0 6px;background:linear-gradient(90deg,rgba(255,255,255,.25),rgba(0,0,0,.4));pointer-events:none}
-.dvd-3d .badge-4k{position:absolute;bottom:8px;right:8px;background:rgba(0,0,0,.75);border:1px solid rgba(255,255,255,.3);color:#fff;font-size:9px;font-weight:700;padding:2px 5px;border-radius:4px;letter-spacing:0.5px}
-.hud-meta{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin:10px 0 14px}
-.hud-tag{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);box-shadow:inset 0 1px 0 rgba(255,255,255,.22);padding:5px 12px;border-radius:12px;font-size:12px;color:var(--dim);font-weight:600}
-.hud-tag.rating{background:rgba(245,194,107,.18);border-color:rgba(245,194,107,.5);color:#f5c26b;font-weight:700}
+.dvd-3d .spine{position:absolute;left:0;top:0;bottom:0;width:8px;border-radius:6px 0 0 6px;background:var(--case-spine);pointer-events:none}
+.sheet-meta-line{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;margin:6px 0 12px;font-size:13px;font-weight:600;color:var(--dim)}
+.sheet-meta-line .sep{opacity:.42}
+.sheet-meta-line .rating{color:#f5c26b;font-weight:700}
 .meta{color:var(--dim);font-size:13.5px}
-.ov{color:rgba(240,244,255,.8);font-size:14.5px;line-height:1.58;margin:16px 0}
-.btn{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;border:1px solid rgba(255,255,255,.32);border-radius:20px;padding:15px 20px;font-size:15.5px;font-weight:700;color:#fff;
-  background:linear-gradient(135deg,#8b5cf6 0%,#7c3aed 55%,#6366f1 100%);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.45),0 12px 30px rgba(124,58,237,.45);transition:transform .16s,opacity .2s}
+.ov{color:rgba(240,244,255,.84);font-size:14.5px;line-height:1.58;margin:14px 0}
+.btn{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:48px;border:1px solid rgba(255,255,255,.30);border-radius:20px;padding:14px 20px;font-size:15px;font-weight:700;color:#fff;
+  background:var(--accent-grad);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.42),0 12px 28px var(--btn-glow);transition:transform .16s,opacity .2s}
 .btn:active{transform:scale(.97)}
 a.btn{text-decoration:none}
 label.btn{cursor:pointer}
@@ -1027,6 +1147,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
           $("status").dataset.tv = h.name;
           $("status").textContent = h.name;
         }
+        if (h && h.theme) applyTvTheme(h.theme);
       }).catch(() => {});
       if (!currentList.length && !currentQuery) {
         trending();
@@ -1317,11 +1438,70 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
   };
   document.querySelectorAll("nav button").forEach(b => b.onclick = () => { show(b.dataset.tab); location.hash = b.dataset.tab; });
 
+  // TV Theme Sync (mirrors active CineTV room theme & DVD shell material on mobile)
+  const TV_THEME_SHELLS = {
+    glass:     { id: "glass",     bg: "#030812", body: 0x10223b, hdr0: "#0a172c", hdr1: "#183459", spine0: "#071122", spine1: "#1c3b64", trim: 0x7dd3fc, accent: "#38bdf8" },
+    metal:     { id: "metal",     bg: "#0d0f13", body: 0x262b34, hdr0: "#171b22", hdr1: "#3a414d", spine0: "#12151b", spine1: "#454e5c", trim: 0xd8bc92, accent: "#d8bc92" },
+    cinema:    { id: "cinema",    bg: "#120305", body: 0x30080e, hdr0: "#1d0408", hdr1: "#4e0f1a", spine0: "#140205", spine1: "#5e1420", trim: 0xf0bd5e, accent: "#f0bd5e" },
+    closet:    { id: "closet",    bg: "#0f0d0b", body: 0x241c15, hdr0: "#16100c", hdr1: "#3c2e22", spine0: "#110d09", spine1: "#483729", trim: 0xc99d70, accent: "#d6a773" },
+    neon:      { id: "neon",      bg: "#04060f", body: 0x110e24, hdr0: "#080716", hdr1: "#211942", spine0: "#070614", spine1: "#1a2f4a", trim: 0x38d9ee, accent: "#fb5675" },
+    redcarpet: { id: "redcarpet", bg: "#160205", body: 0x3f0710, hdr0: "#230308", hdr1: "#620c1a", spine0: "#160206", spine1: "#741120", trim: 0xf7dc88, accent: "#f7dc88" }
+  };
+  const LEGACY_THEMES = { cinetv: "glass", default: "glass", aurora: "metal", "six-columns": "cinema", scenes: "closet", dvdstore: "closet", dussehra: "neon", oled: "redcarpet", amoled: "redcarpet" };
+  let activeTvTheme = "glass";
+  const normalizeTvTheme = raw => {
+    const k = String(raw || "").trim().toLowerCase();
+    const mapped = LEGACY_THEMES[k] || k;
+    return TV_THEME_SHELLS[mapped] ? mapped : "glass";
+  };
+  const applyTvTheme = raw => {
+    const id = normalizeTvTheme(raw);
+    activeTvTheme = id;
+    document.body.dataset.theme = id;
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute("content", TV_THEME_SHELLS[id].bg);
+    try { localStorage.setItem("cinetv.theme", id); } catch (_) {}
+    return id;
+  };
+  try { applyTvTheme(localStorage.getItem("cinetv.theme") || "glass"); } catch (_) { applyTvTheme("glass"); }
+
   // discover & infinite scroll
   let currentList = [], currentPage = 1, currentQuery = "", currentAi = false, isLoadingMore = false, hasMore = true, isSimilarMode = false;
   let kind = "movie", freshMode = false, freshSeed = 0;
-  const card = (m, i) => `<div class="card" data-i="${i}"><img loading="lazy" decoding="async" src="${esc(m.poster)}" alt="">
-      ${m.type === "series" ? `<span class="badge">${t("series")}</span>` : ""}<div class="t">${esc(m.title)}</div></div>`;
+  const formatDvdSub = m => {
+    const parts = [];
+    if (m.type === "series") parts.push(t("series"));
+    if (m.year) parts.push(String(m.year));
+    if (m.rating && +m.rating > 0) parts.push("★ " + (+m.rating).toFixed(1));
+    return parts.join(" · ");
+  };
+  const computeEditionTag = (title, year) => {
+    const str = String(title || "CineTV");
+    let h = 17;
+    for (let i = 0; i < str.length; i++) h = ((h * 31) + str.charCodeAt(i)) | 0;
+    h = (h ^ ((Number(year) || 0) * 31)) | 0;
+    return "N° " + String((((h % 899) + 899) % 899) + 100).padStart(3, "0");
+  };
+  const card = (m, i) => {
+    const sub = formatDvdSub(m);
+    return `<button type="button" class="card" data-i="${i}" aria-label="${esc(m.title || "")}">
+      <div class="dvd-wrap">
+        <div class="dvd-case">
+          <div class="dvd-spine"></div>
+          <div class="dvd-insert">
+            <img loading="lazy" decoding="async" src="${esc(m.poster)}" alt="${esc(m.title || "")}">
+            <div class="dvd-crease"></div>
+            <div class="dvd-sheen"></div>
+          </div>
+          <div class="dvd-notch"></div>
+        </div>
+      </div>
+      <div class="dvd-cap">
+        <div class="dvd-title">${esc(m.title)}</div>
+        ${sub ? `<div class="dvd-sub">${esc(sub)}</div>` : ""}
+      </div>
+    </button>`;
+  };
   const ofKind = list => list.filter(m => !m.type || m.type === kind || (kind === "movie" && m.type !== "series"));
   const render = (list, title, append = false, keepPersonBanner = false) => {
     const box = $("results");
@@ -1349,7 +1529,8 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
     }
     box.querySelectorAll(".card:not([data-b])").forEach(c => { c.dataset.b = 1; c.onclick = () => openSheet(currentList[+c.dataset.i]); });
   };
-  const skeleton = () => $("results").innerHTML = Array.from({length: 9}, () => '<div class="card skeleton"></div>').join("");
+  const skeleton = () => $("results").innerHTML = Array.from({length: 9}, () =>
+    '<div class="card skeleton" aria-hidden="true"><div class="dvd-wrap"><div class="dvd-case"><div class="dvd-spine"></div><div class="dvd-insert"></div></div></div><div class="dvd-cap"><div class="dvd-title"></div><div class="dvd-sub"></div></div></div>').join("");
   const trending = async (fresh = false) => {
     if (!token) return;
     isSimilarMode = false;
@@ -1592,17 +1773,18 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
     const disposables = [];
     const track = obj => { disposables.push(obj); return obj; };
 
-    // Procedural studio cover fallback + 4K UHD top header + spine textures
+    const th = TV_THEME_SHELLS[activeTvTheme] || TV_THEME_SHELLS.glass;
+    // Procedural studio cover fallback + theme-matched 4K UHD top header + spine textures
     const makeHeaderTex = () => {
       const c = document.createElement("canvas");
       c.width = 512; c.height = 64;
       const g = c.getContext("2d");
       const gr = g.createLinearGradient(0, 0, 512, 64);
-      gr.addColorStop(0, "#0b1224"); gr.addColorStop(0.5, "#172544"); gr.addColorStop(1, "#090d1a");
+      gr.addColorStop(0, th.hdr0); gr.addColorStop(0.5, th.hdr1); gr.addColorStop(1, th.hdr0);
       g.fillStyle = gr; g.fillRect(0, 0, 512, 64);
-      g.fillStyle = "rgba(255,255,255,0.22)"; g.fillRect(0, 0, 512, 3);
-      g.fillStyle = "#e2e8f0"; g.font = "800 22px Poppins, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
-      g.fillText("4K ULTRA HD  ·  BLU-RAY", 256, 33);
+      g.fillStyle = "rgba(255,255,255,0.26)"; g.fillRect(0, 0, 512, 3);
+      g.fillStyle = "#f1f5f9"; g.font = "800 21px Poppins, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillText("4K ULTRA HD  ·  CINETV COLLECTOR", 256, 33);
       const tx = track(new THREE.CanvasTexture(c));
       tx.colorSpace = THREE.SRGBColorSpace;
       tx.anisotropy = renderer.capabilities.getMaxAnisotropy();
@@ -1613,7 +1795,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       c.width = 96; c.height = 512;
       const g = c.getContext("2d");
       const gr = g.createLinearGradient(0, 0, 96, 0);
-      gr.addColorStop(0, "#070b14"); gr.addColorStop(0.5, "#172038"); gr.addColorStop(1, "#06080f");
+      gr.addColorStop(0, th.spine0); gr.addColorStop(0.5, th.spine1); gr.addColorStop(1, th.spine0);
       g.fillStyle = gr; g.fillRect(0, 0, 96, 512);
       g.save();
       g.translate(48, 270);
@@ -1622,7 +1804,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       const label = String(m.title || "CineTV").slice(0, 26).toUpperCase();
       g.fillText(label, 0, 0);
       g.restore();
-      g.fillStyle = "#38bdf8"; g.font = "800 16px Poppins, sans-serif"; g.textAlign = "center";
+      g.fillStyle = th.accent; g.font = "800 16px Poppins, sans-serif"; g.textAlign = "center";
       g.fillText("4K", 48, 46);
       g.fillStyle = "#f43f5e"; g.fillText("CTV", 48, 474);
       const tx = track(new THREE.CanvasTexture(c));
@@ -1635,7 +1817,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       c.width = 512; c.height = 768;
       const g = c.getContext("2d");
       const gr = g.createLinearGradient(0, 0, 512, 768);
-      gr.addColorStop(0, "#1e1b4b"); gr.addColorStop(0.55, "#0f172a"); gr.addColorStop(1, "#020617");
+      gr.addColorStop(0, th.hdr1); gr.addColorStop(0.55, th.hdr0); gr.addColorStop(1, "#020617");
       g.fillStyle = gr; g.fillRect(0, 0, 512, 768);
       g.fillStyle = "#f8fafc"; g.font = "800 40px Poppins, sans-serif"; g.textAlign = "center";
       g.fillText(String(m.title || "CineTV").slice(0, 18), 256, 380);
@@ -1648,26 +1830,26 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       c.width = 256; c.height = 256;
       const g = c.getContext("2d");
       const rg = g.createRadialGradient(128, 128, 12, 128, 128, 124);
-      rg.addColorStop(0, "rgba(0,0,0,0.58)");
-      rg.addColorStop(0.55, "rgba(0,0,0,0.22)");
+      rg.addColorStop(0, "rgba(0,0,0,0.62)");
+      rg.addColorStop(0.55, "rgba(0,0,0,0.24)");
       rg.addColorStop(1, "rgba(0,0,0,0)");
       g.fillStyle = rg; g.fillRect(0, 0, 256, 256);
       return track(new THREE.CanvasTexture(c));
     };
 
-    // Composite 6-part Collector's 4K UHD Blu-ray Case Group
+    // Composite 6-part Collector's 4K UHD Blu-ray Case Group (theme-synced to TV room)
     const caseGroup = new THREE.Group();
     const cw = 1.38, ch = 1.98, cd = 0.16;
 
-    // 1. Primary Polypropylene Case Body (smoked 4K UHD obsidian polymer)
+    // 1. Primary Polypropylene Case Body
     const bodyMat = track(new THREE.MeshPhysicalMaterial({
-      color: 0x0c1324, roughness: 0.24, metalness: 0.12, clearcoat: 0.9, clearcoatRoughness: 0.12
+      color: th.body, roughness: 0.24, metalness: 0.14, clearcoat: 0.9, clearcoatRoughness: 0.12
     }));
     const bodyGeo = track(new THREE.BoxGeometry(cw, ch, cd));
     const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
     caseGroup.add(bodyMesh);
 
-    // 2. Molded 4K UHD Header Cap (glossy sapphire-obsidian bar at top)
+    // 2. Molded 4K UHD Header Cap
     const hdrH = 0.175;
     const hdrMat = track(new THREE.MeshPhysicalMaterial({
       map: makeHeaderTex(), roughness: 0.10, metalness: 0.28, clearcoat: 1.0, clearcoatRoughness: 0.05
@@ -1676,7 +1858,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
     hdrMesh.position.set(0, ch / 2 - hdrH / 2 + 0.008, 0);
     caseGroup.add(hdrMesh);
 
-    // 3. Curved Spine Hinge Cylinder (left side, higher roughness contrast)
+    // 3. Curved Spine Hinge Cylinder
     const spineMat = track(new THREE.MeshPhysicalMaterial({
       map: makeSpineTex(), roughness: 0.34, metalness: 0.08, clearcoat: 0.65, clearcoatRoughness: 0.18
     }));
@@ -1684,7 +1866,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
     spineMesh.position.set(-cw / 2, 0, 0);
     caseGroup.add(spineMesh);
 
-    // 4. Front Poster Insert (inset slightly beneath clear plastic sleeve)
+    // 4. Front Poster Insert (inset beneath clear plastic sleeve)
     const coverH = ch - hdrH - 0.03;
     const coverMat = track(new THREE.MeshStandardMaterial({
       map: makeFallbackCoverTex(), roughness: 0.28, metalness: 0.04
@@ -1717,8 +1899,8 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
     sleeveMesh.renderOrder = 2;
     caseGroup.add(sleeveMesh);
 
-    // 6. Metallic Edge Trim & Clasp Accent (right opening edge)
-    const trimMat = track(new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.22, metalness: 0.88 }));
+    // 6. Theme-Matched Metallic Edge Trim & Clasp Accent (right opening edge)
+    const trimMat = track(new THREE.MeshStandardMaterial({ color: th.trim, roughness: 0.22, metalness: 0.88 }));
     const trimMesh = new THREE.Mesh(track(new THREE.BoxGeometry(0.014, ch * 0.28, cd * 0.42)), trimMat);
     trimMesh.position.set(cw / 2 + 0.004, 0, 0);
     caseGroup.add(trimMesh);
@@ -1947,6 +2129,11 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
   const openSheet = m => {
     const mySheet = ++sheetSeq;
     const ratingStr = m.rating ? (+m.rating).toFixed(1) : "";
+    const editionTag = computeEditionTag(m.title, m.year);
+    const metaPieces = [];
+    if (m.year) metaPieces.push(`<span>${esc(String(m.year))}</span>`);
+    metaPieces.push(`<span>${esc(m.type === "series" ? t("series") : t("movie"))}</span>`);
+    if (ratingStr) metaPieces.push(`<span class="rating">★ ${esc(ratingStr)}/10</span>`);
     sheet.innerHTML = `
       <div class="sheet-hdr">
         <div class="sheet-handle"></div>
@@ -1957,21 +2144,41 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       <div class="dvd-stage">
         <div class="dvd-stage-3d" id="dvdThreeStage">
           <div class="dvd-3d">
-            <img class="cover" src="${esc(m.poster)}" alt="">
+            <img class="cover" src="${esc(m.poster)}" alt="${esc(m.title || "")}">
             <div class="sheen"></div>
             <div class="spine"></div>
-            <div class="badge-4k">4K HDR</div>
           </div>
         </div>
-        <div class="dvd-3d-hint">360° 3D Kutu · Çevirmek için sürükleyin</div>
+        <div class="dvd-interior" id="dvdInteriorStage" aria-hidden="true">
+          <div class="dvd-int-left">
+            <div class="dvd-booklet">
+              <div class="dvd-bk-colophon"><span>${esc(editionTag)} · CINETV</span><span>4K ALL</span></div>
+              <div class="dvd-bk-title">${esc(m.title || "")}</div>
+              <div class="dvd-bk-meta" id="bkMeta">${esc([m.year, ratingStr ? "★ " + ratingStr : ""].filter(Boolean).join(" · "))}</div>
+              <p class="dvd-bk-plot" id="bkPlot">${esc(m.overview || "")}</p>
+            </div>
+            <div class="dvd-clip top"></div>
+            <div class="dvd-clip bot"></div>
+          </div>
+          <div class="dvd-int-hinge"></div>
+          <div class="dvd-int-right">
+            <div class="dvd-tray-well">
+              <div class="dvd-disc">
+                <img src="${esc(m.poster)}" alt="">
+                <div class="dvd-disc-mirror"></div>
+              </div>
+              <div class="dvd-disc-hub">PUSH</div>
+            </div>
+          </div>
+        </div>
+        <div class="dvd-stage-bar">
+          <div class="dvd-3d-hint" id="dvdStageHint">360° 3D Kutu · Sürükle</div>
+          <button type="button" class="dvd-open-btn" id="dvdToggleInteriorBtn" aria-pressed="false">Kutuyu Aç</button>
+        </div>
       </div>
       <div style="text-align:center">
         <h3>${esc(m.title)}</h3>
-        <div class="hud-meta" style="justify-content:center">
-          ${m.year ? `<span class="hud-tag">${m.year}</span>` : ""}
-          <span class="hud-tag">${m.type === "series" ? t("series") : t("movie")}</span>
-          ${ratingStr ? `<span class="hud-tag rating">★ ${ratingStr}/10</span>` : ""}
-        </div>
+        <div class="sheet-meta-line">${metaPieces.join('<span class="sep">·</span>')}</div>
       </div>
       <p class="ov" id="shPlot" style="text-align:center;line-height:1.55">${esc(m.overview || "")}</p>
       <div class="sh-credits" id="shCredits">
@@ -1979,12 +2186,32 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
         <div style="font-size:12px;color:var(--dim);padding:4px 0">Kadro bilgileri yükleniyor…</div>
       </div>
       <div style="display:flex;gap:10px;margin-top:14px">
-        <button class="btn" id="go" style="flex:1;margin:0">▶︎ ${t("openTv") || "TV'de Aç"}</button>
-        <button class="btn ghost" id="similarBtn" style="flex:1;margin:0;background:rgba(56,189,248,.15);border:1px solid rgba(56,189,248,.4);color:#38bdf8">${t("similarMovies") || "Benzerleri"}</button>
+        <button type="button" class="btn" id="go" style="flex:1;margin:0">▶︎ ${t("openTv") || "TV'de Aç"}</button>
+        <button type="button" class="btn ghost" id="similarBtn" style="flex:1;margin:0;background:rgba(56,189,248,.14);border:1px solid rgba(56,189,248,.38);color:#7dd3fc">${t("similarMovies") || "Benzerleri"}</button>
       </div>
-      <button class="btn ghost" id="suggestBtn" style="width:100%;margin-top:8px;background:rgba(245,158,11,.15);color:#f59e0b;border:1px solid rgba(245,158,11,.4)">Bunu İzleyelim! (TV'ye Öner)</button>`;
+      <button type="button" class="btn ghost" id="suggestBtn" style="width:100%;margin-top:8px;background:rgba(245,158,11,.14);color:#fbbf24;border:1px solid rgba(245,158,11,.38)">Bunu İzleyelim! (TV'ye Öner)</button>`;
     showSheetSurface();
     mountThreeDvdCase($("dvdThreeStage"), m, mySheet);
+    let interiorOpen = false;
+    const toggleBtn = $("dvdToggleInteriorBtn");
+    if (toggleBtn) {
+      toggleBtn.onclick = () => {
+        interiorOpen = !interiorOpen;
+        const threeEl = $("dvdThreeStage");
+        const intEl = $("dvdInteriorStage");
+        const hintEl = $("dvdStageHint");
+        if (threeEl) threeEl.hidden = interiorOpen;
+        if (intEl) {
+          intEl.classList.toggle("on", interiorOpen);
+          intEl.setAttribute("aria-hidden", String(!interiorOpen));
+        }
+        toggleBtn.classList.toggle("on", interiorOpen);
+        toggleBtn.setAttribute("aria-pressed", String(interiorOpen));
+        toggleBtn.textContent = interiorOpen ? "Kutuyu Kapat" : "Kutuyu Aç";
+        if (hintEl) hintEl.textContent = interiorOpen ? "Koleksiyoner İç Tasarım · Kitapçık & Disk" : "360° 3D Kutu · Sürükle";
+        navigator.vibrate && navigator.vibrate(8);
+      };
+    }
     if ($("shBackBtn")) $("shBackBtn").onclick = () => closeSheet(false);
     if ($("shCloseBtn")) $("shCloseBtn").onclick = () => closeSheet(false);
 
@@ -1997,10 +2224,14 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       if (mySheet !== sheetSeq) return;
       if (det && det.overview && (!$("shPlot").textContent || $("shPlot").textContent.length < 20)) {
         $("shPlot").textContent = det.overview;
+        if ($("bkPlot")) $("bkPlot").textContent = det.overview;
       }
       const creditsEl = $("shCredits");
       if (!creditsEl) return;
       const dirs = (det && Array.isArray(det.directors)) ? det.directors : [];
+      if (dirs.length && dirs[0] && dirs[0].name && $("bkMeta")) {
+        $("bkMeta").textContent = [dirs[0].name, m.year, ratingStr ? "★ " + ratingStr : ""].filter(Boolean).join(" · ");
+      }
       const cast = (det && Array.isArray(det.cast)) ? det.cast : [];
       const people = [];
       dirs.forEach(d => {
@@ -2660,15 +2891,39 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
   // the ads and presses the film's play; the film's stream (3 minutes or more) then plays on the TV.
   let browsing = false, opened = false, frameT = null;
   const bImg = $("bImg"), bView = $("bView");
+  const extractUrl = s => {
+    const t = String(s || "").trim();
+    const m = t.match(/https?:\/\/[^\s<>"'\])]+/i);
+    if (m) return m[0].replace(/[.,;!\])]+$/, "");
+    if (t && !/\s/.test(t) && /^(?:www\.)?[a-z0-9-]+\.[a-z]{2,}(?:\/[^\s]*)?$/i.test(t)) return "https://" + t;
+    return "";
+  };
   const direct = u => /\.(m3u8|mp4|m4v|webm|mkv|mpd)(\?|#|$)/i.test(u) || /youtube\.com\/|youtu\.be\//i.test(u);
-  $("castPaste").onclick = async () => { try { $("castUrl").value = await navigator.clipboard.readText(); } catch (e) { $("castUrl").focus(); } };
+  const smartLink = s => /imdb\.com\/(?:[a-z]{2}\/)?title\/tt\d+|themoviedb\.org\/(?:movie|tv)\/\d+|^tt\d{6,10}$/i.test(s);
+  $("castPaste").onclick = async () => { try { const clip = await navigator.clipboard.readText(); $("castUrl").value = clip; if (clip && (direct(extractUrl(clip)) || smartLink(clip))) $("bForm").dispatchEvent(new Event("submit", {cancelable: true})); } catch (e) { $("castUrl").focus(); } };
   const castPlay = async (u, ref) => {
     try { const r = await api("cast/play", {url: u, ref: ref || ""}); toast(r.ok ? t("castPlaying") : t("castNone")); } catch (e) {}
   };
   $("bForm").addEventListener("submit", async () => {
-    let u = $("castUrl").value.trim(); if (!u) return;
+    const raw = $("castUrl").value.trim(); if (!raw) return;
     $("castUrl").blur();
-    if (direct(u)) return castPlay(/^https?:/i.test(u) ? u : "https://" + u);
+    const cleanUrl = extractUrl(raw);
+    if (cleanUrl && direct(cleanUrl)) return castPlay(cleanUrl);
+    if (smartLink(raw) || !cleanUrl) {
+      try {
+        $("bStatus").className = "bstatus";
+        $("bStatus").textContent = t("castFinding");
+        const sm = await api("cast/smart", {url: raw});
+        if (sm.ok && sm.mode === "title") {
+          $("bStatus").className = "bstatus ok";
+          $("bStatus").textContent = "▶ " + (sm.title || t("castPlaying"));
+          return toast("▶ " + (sm.title || t("castPlaying")));
+        }
+        if (sm.ok && sm.mode === "play") return toast(t("castPlaying"));
+        if (sm.ok && sm.mode === "search") return toast("TV'de aranıyor: " + (sm.query || raw));
+      } catch (e) { return toast(t("offline")); }
+    }
+    const u = cleanUrl || raw;
     try {
       const vr = bView.getBoundingClientRect();
       const r = await api("browse/open", {url: u, ar: (vr.height / Math.max(1, vr.width)).toFixed(3)});
@@ -3850,6 +4105,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       }
       if (info && info.ip) latestTvInfo.ip = info.ip;
       if (info && info.secure) latestTvInfo.secure = info.secure;
+      if (info && info.theme) applyTvTheme(info.theme);
       if (info && info.name) {
         saveTvEntry(info.name, currentTvBaseUrl(), { ip: latestTvInfo.ip, secureUrl: latestTvInfo.secure });
       }
@@ -4212,6 +4468,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
         $("status").dataset.tv = h.name;
         saveTvEntry(h.name, currentTvBaseUrl());
       }
+      if (h && h.theme) applyTvTheme(h.theme);
       if (h && Array.isArray(h.peers)) {
         latestTvInfo.peers = h.peers;
         h.peers.forEach(p => { if (p && p.url) saveTvEntry(p.name, p.url); });

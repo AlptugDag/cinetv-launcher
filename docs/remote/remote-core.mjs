@@ -1,0 +1,930 @@
+// CineTV Remote Control Haptics & Service Worker Caching Core Logic
+// Pure, zero-dependency module testable in Node.js (node:test) and usable in browser/SW contexts.
+
+export const HAPTIC_PROFILES = Object.freeze({
+  "ok-sharp": Object.freeze([22, 18, 10]),
+  "ok-hold": Object.freeze([28, 30, 42]),
+  "airmouse-hum": Object.freeze([4, 14, 4]),
+  "airmouse-hum-fast": Object.freeze([6, 12, 5]),
+  "scroll-hum": Object.freeze([5, 16, 6]),
+  "scroll-step": Object.freeze([8, 14, 6]),
+  "repeat-hum": Object.freeze([5, 18, 5]),
+  "dpad-step": Object.freeze([11]),
+  "dpad-hum": Object.freeze([6, 16, 5]),
+  "nav-action": Object.freeze([12, 20, 8]),
+  "rocker-detent": Object.freeze([9, 14, 12]),
+  "media-transport": Object.freeze([15, 18, 12]),
+  "mode-toggle-on": Object.freeze([10, 22, 18]),
+  "mode-toggle-off": Object.freeze([16, 20, 8]),
+  "numpad-tap": Object.freeze([7]),
+  "utility-tap": Object.freeze([8, 12, 6]),
+  "power-arm": Object.freeze([26, 36, 26]),
+  "power-off": Object.freeze([40, 45, 65]),
+  "voice-start": Object.freeze([14, 24, 22])
+});
+
+/**
+ * Maps an Android TV keycode and interaction context to a nuanced haptic profile.
+ */
+export function resolveKeyHapticProfile(keyCode, options = {}) {
+  const code = Number(keyCode);
+  const { isHold = false, isRepeat = false } = options;
+
+  if (code === 23 || code === 66) {
+    const type = isHold ? "ok-hold" : "ok-sharp";
+    return { type, pattern: Array.from(HAPTIC_PROFILES[type]) };
+  }
+  if (code >= 19 && code <= 22) {
+    const type = isRepeat ? "dpad-hum" : "dpad-step";
+    return { type, pattern: Array.from(HAPTIC_PROFILES[type]) };
+  }
+  if (code === 24 || code === 25 || code === 164 || code === 166 || code === 167) {
+    const type = isRepeat ? "repeat-hum" : "rocker-detent";
+    return { type, pattern: Array.from(HAPTIC_PROFILES[type]) };
+  }
+  if (code === 85 || code === 86 || code === 87 || code === 88 || code === 89 || code === 90) {
+    const type = isRepeat ? "repeat-hum" : "media-transport";
+    return { type, pattern: Array.from(HAPTIC_PROFILES[type]) };
+  }
+  if (code === 3 || code === 4 || code === 82 || code === 165 || code === 172 || code === 178) {
+    return { type: "nav-action", pattern: Array.from(HAPTIC_PROFILES["nav-action"]) };
+  }
+  if ((code >= 7 && code <= 16) || code === 67) {
+    return { type: "numpad-tap", pattern: Array.from(HAPTIC_PROFILES["numpad-tap"]) };
+  }
+  return { type: "utility-tap", pattern: Array.from(HAPTIC_PROFILES["utility-tap"]) };
+}
+
+/**
+ * Computes a velocity-modulated continuous soft hum pattern for the air mouse.
+ */
+export function computeAirMouseHumPattern(dx = 0, dy = 0) {
+  const mag = Math.hypot(Number(dx) || 0, Number(dy) || 0);
+  if (mag < 0.35) {
+    return { type: "airmouse-hum", pattern: [3, 16, 3], intensity: "subtle" };
+  }
+  if (mag > 14) {
+    return { type: "airmouse-hum", pattern: Array.from(HAPTIC_PROFILES["airmouse-hum-fast"]), intensity: "vivid" };
+  }
+  return { type: "airmouse-hum", pattern: Array.from(HAPTIC_PROFILES["airmouse-hum"]), intensity: "smooth" };
+}
+
+/**
+ * Computes a continuous soft hum pattern when scrolling (two-finger scroll, touchpad drag scroll, or deck scroll).
+ */
+export function computeScrollHumPattern(delta = 0, stepped = false) {
+  if (stepped) {
+    return { type: "scroll-step", pattern: Array.from(HAPTIC_PROFILES["scroll-step"]) };
+  }
+  const abs = Math.abs(Number(delta) || 0);
+  if (abs > 16) {
+    return { type: "scroll-hum", pattern: [6, 14, 6] };
+  }
+  return { type: "scroll-hum", pattern: Array.from(HAPTIC_PROFILES["scroll-hum"]) };
+}
+
+/**
+ * Creates a stateful haptic controller that manages discrete pulses and continuous soft hums
+ * with cadence throttling so hums feel smooth and never cancel sharp OK pulses.
+ */
+export function createHapticController(options = {}) {
+  const vibrateFn = typeof options.vibrate === "function" ? options.vibrate : () => false;
+  const onStateChange = typeof options.onStateChange === "function" ? options.onStateChange : () => {};
+  const humIntervalMs = Number(options.humIntervalMs) > 0 ? Number(options.humIntervalMs) : 52;
+
+  let lastHumAt = -Infinity;
+  let lastDiscreteAt = -Infinity;
+  let humActive = false;
+  let lastType = "idle";
+  let lastPattern = [];
+
+  function emit(type, pattern, nowMs = Date.now(), isHum = false) {
+    const cleanPattern = Array.isArray(pattern) ? pattern.map(n => Math.max(1, Math.round(Number(n) || 1))) : [10];
+    lastType = type;
+    lastPattern = cleanPattern;
+    if (isHum) {
+      humActive = true;
+      lastHumAt = nowMs;
+    } else {
+      humActive = false;
+      lastDiscreteAt = nowMs;
+    }
+    try {
+      vibrateFn(cleanPattern);
+    } catch (_) {}
+    onStateChange({
+      type: lastType,
+      pattern: lastPattern,
+      humActive
+    });
+    return { type: lastType, pattern: lastPattern, humActive, triggered: true };
+  }
+
+  return {
+    okTap(nowMs = Date.now()) {
+      return emit("ok-sharp", HAPTIC_PROFILES["ok-sharp"], nowMs, false);
+    },
+    okHold(nowMs = Date.now()) {
+      return emit("ok-hold", HAPTIC_PROFILES["ok-hold"], nowMs, false);
+    },
+    keyPress(keyCode, opts = {}, nowMs = Date.now()) {
+      const prof = resolveKeyHapticProfile(keyCode, opts);
+      if (opts && opts.isRepeat) {
+        if (nowMs - lastHumAt < humIntervalMs) {
+          return { type: prof.type, pattern: prof.pattern, humActive: true, triggered: false };
+        }
+        return emit(prof.type, prof.pattern, nowMs, true);
+      }
+      return emit(prof.type, prof.pattern, nowMs, false);
+    },
+    airMouseMove(dx, dy, nowMs = Date.now()) {
+      if (nowMs - lastHumAt < humIntervalMs) {
+        return { type: "airmouse-hum", pattern: lastPattern, humActive: true, triggered: false };
+      }
+      const hum = computeAirMouseHumPattern(dx, dy);
+      return emit(hum.type, hum.pattern, nowMs, true);
+    },
+    scrollMove(delta, stepped = false, nowMs = Date.now()) {
+      if (!stepped && nowMs - lastHumAt < humIntervalMs) {
+        return { type: "scroll-hum", pattern: lastPattern, humActive: true, triggered: false };
+      }
+      const hum = computeScrollHumPattern(delta, stepped);
+      return emit(hum.type, hum.pattern, nowMs, !stepped);
+    },
+    modeToggle(enabled, nowMs = Date.now()) {
+      const type = enabled ? "mode-toggle-on" : "mode-toggle-off";
+      return emit(type, HAPTIC_PROFILES[type], nowMs, false);
+    },
+    powerTap(armed, nowMs = Date.now()) {
+      const type = armed ? "power-off" : "power-arm";
+      return emit(type, HAPTIC_PROFILES[type], nowMs, false);
+    },
+    voiceTap(nowMs = Date.now()) {
+      return emit("voice-start", HAPTIC_PROFILES["voice-start"], nowMs, false);
+    },
+    stopHum(nowMs = Date.now()) {
+      const wasHum = humActive;
+      humActive = false;
+      // Only send a 0 cancellation if a hum was active and we did not just fire a discrete pulse
+      if (wasHum && nowMs - lastDiscreteAt > 90) {
+        try {
+          vibrateFn(0);
+        } catch (_) {}
+      }
+      onStateChange({
+        type: lastType,
+        pattern: lastPattern,
+        humActive: false
+      });
+      return { wasHum, humActive: false };
+    },
+    getState() {
+      return {
+        type: lastType,
+        pattern: lastPattern.slice(),
+        humActive
+      };
+    }
+  };
+}
+
+// ============================================================================
+// Service Worker Caching Strategy Pure Helpers
+// ============================================================================
+
+const LIVE_BYPASS_PATHS = [
+  "/api/key",
+  "/api/mouse",
+  "/api/text",
+  "/api/power",
+  "/api/sleep",
+  "/api/open",
+  "/api/cast/",
+  "/api/peers",
+  "/api/tv/",
+  "/api/browse/",
+  "/api/shot",
+  "/api/pair/",
+  "/api/party/",
+  "/api/files/upload",
+  "/api/files/upload64",
+  "/api/files/delete",
+  "/api/files/rename",
+  "/api/files/mkdir",
+  "/api/wallpaper",
+  "/api/apk/install"
+];
+
+const METADATA_PATH_PREFIXES = [
+  "/api/catalog/trending",
+  "/api/catalog/details",
+  "/api/catalog/similar",
+  "/api/catalog/person",
+  "/api/watchlist",
+  "/api/info",
+  "/api/hello"
+];
+
+/**
+ * Classifies an incoming request into 'poster', 'metadata', 'shell', or 'bypass'.
+ */
+export function classifyCacheRequest(reqInfo) {
+  if (!reqInfo || !reqInfo.url) return "bypass";
+  const method = String(reqInfo.method || "GET").toUpperCase();
+  if (method !== "GET") return "bypass";
+
+  let parsed;
+  try {
+    parsed = new URL(reqInfo.url, "http://localhost:3000");
+  } catch (_) {
+    return "bypass";
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  const pathname = parsed.pathname;
+
+  for (const prefix of LIVE_BYPASS_PATHS) {
+    if (pathname === prefix || pathname.startsWith(prefix)) {
+      return "bypass";
+    }
+  }
+
+  // 1. Movie Posters, Backdrops & Cast Photos
+  if (
+    host === "image.tmdb.org" ||
+    host === "media.themoviedb.org" ||
+    host.endsWith(".metahub.space") ||
+    pathname === "/api/poster" ||
+    pathname.startsWith("/api/poster/")
+  ) {
+    return "poster";
+  }
+
+  // 2. Movie Metadata & Catalog Endpoints (Local TV API + TMDB + Cinemeta)
+  for (const metaPrefix of METADATA_PATH_PREFIXES) {
+    if (pathname === metaPrefix || pathname.startsWith(metaPrefix + "/")) {
+      return "metadata";
+    }
+  }
+  if (
+    host === "api.themoviedb.org" ||
+    host === "v3-cinemeta.strem.io" ||
+    host === "cinemeta-catalogs.strem.io"
+  ) {
+    return "metadata";
+  }
+
+  // 3. Static Poster/Image Assets (excluding icons which belong to shell or poster)
+  if (
+    reqInfo.destination === "image" ||
+    /\.(jpe?g|webp|avif)(\?.*)?$/i.test(pathname)
+  ) {
+    return "poster";
+  }
+
+  // 4. App Shell (HTML navigation, manifest, icons, fonts, core scripts)
+  if (
+    reqInfo.mode === "navigate" ||
+    pathname === "/" ||
+    pathname === "/index.html" ||
+    pathname === "/remote" ||
+    pathname === "/remote/" ||
+    pathname === "/windows" ||
+    pathname === "/windows/" ||
+    pathname === "/windows/index.html" ||
+    pathname.endsWith("/manifest.webmanifest") ||
+    pathname.endsWith("/remote-core.mjs") ||
+    /\.(png|svg|ico|css|woff2?)(\?.*)?$/i.test(pathname)
+  ) {
+    return "shell";
+  }
+
+  return "bypass";
+}
+
+/**
+ * Normalizes a poster URL for high-hit-rate cache lookups across sessions.
+ */
+export function normalizePosterCacheKey(rawUrl) {
+  try {
+    const u = new URL(rawUrl, "http://localhost:3000");
+    // Normalize media.themoviedb.org mirror to image.tmdb.org canonical key
+    if (u.hostname === "media.themoviedb.org" && u.pathname.startsWith("/t/p/")) {
+      u.hostname = "image.tmdb.org";
+    }
+    u.searchParams.delete("_t");
+    u.searchParams.delete("v");
+    return u.toString();
+  } catch (_) {
+    return String(rawUrl || "");
+  }
+}
+
+/**
+ * Returns alternative mirror URLs for a TMDB poster when the primary CDN is unstable.
+ */
+export function getPosterMirrorFallbacks(rawUrl) {
+  const out = [];
+  const s = String(rawUrl || "");
+  if (!s) return out;
+  if (s.includes("image.tmdb.org/t/p/")) {
+    out.push(s.replace("image.tmdb.org/t/p/", "media.themoviedb.org/t/p/"));
+    if (s.includes("/w500/")) {
+      out.push(s.replace("/w500/", "/w342/"));
+      out.push(s.replace("image.tmdb.org/t/p/w500/", "media.themoviedb.org/t/p/w342/"));
+    }
+  } else if (s.includes("media.themoviedb.org/t/p/")) {
+    out.push(s.replace("media.themoviedb.org/t/p/", "image.tmdb.org/t/p/"));
+    if (s.includes("/w500/")) {
+      out.push(s.replace("/w500/", "/w342/"));
+    }
+  }
+  return out;
+}
+
+/**
+ * Normalizes a metadata request URL by removing ephemeral pairing/auth keys ('k', 'api_key', '_t')
+ * and sorting semantic query parameters so identical catalog requests always hit the same cache entry.
+ */
+export function normalizeMetadataCacheKey(rawUrl) {
+  try {
+    const u = new URL(rawUrl, "http://localhost:3000");
+    const kept = [];
+    for (const [key, val] of u.searchParams.entries()) {
+      if (key === "k" || key === "api_key" || key === "_t" || key === "fresh" || key === "seed") continue;
+      kept.push([key, val]);
+    }
+    kept.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1].localeCompare(b[1])));
+    const canonicalSearch = new URLSearchParams(kept).toString();
+    return `${u.origin}${u.pathname}${canonicalSearch ? "?" + canonicalSearch : ""}`;
+  } catch (_) {
+    return String(rawUrl || "");
+  }
+}
+
+/**
+ * Generates a sleek offline SVG poster placeholder when a poster has never been cached and network is down.
+ */
+export function buildOfflinePosterSvg(title = "CineTV") {
+  const safe = String(title || "CineTV")
+    .replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]))
+    .slice(0, 36);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 600" width="400" height="600">
+    <defs>
+      <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#111526"/>
+        <stop offset="55%" stop-color="#090b14"/>
+        <stop offset="100%" stop-color="#05060b"/>
+      </linearGradient>
+    </defs>
+    <rect width="400" height="600" fill="url(#bg)"/>
+    <rect x="18" y="18" width="364" height="564" rx="20" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="2"/>
+    <circle cx="200" cy="240" r="54" fill="rgba(139,92,246,0.14)" stroke="rgba(196,181,253,0.35)" stroke-width="2"/>
+    <polygon points="188,216 188,264 226,240" fill="rgba(248,250,252,0.78)"/>
+    <text x="200" y="345" text-anchor="middle" fill="#f8fafc" font-family="Poppins,system-ui,sans-serif" font-size="20" font-weight="700">${safe}</text>
+    <text x="200" y="378" text-anchor="middle" fill="rgba(226,232,240,0.55)" font-family="Poppins,system-ui,sans-serif" font-size="13" font-weight="600">CEVRIMDISI ONBELLEK</text>
+  </svg>`;
+}
+
+/**
+ * Synthesizes a fallback metadata response from cached catalog movies when a specific search/detail/person
+ * request fails on an unstable connection and has no exact cache match yet.
+ */
+export function synthesizeMetadataFallback(pathname, searchParams, cachedMovies = []) {
+  const list = Array.isArray(cachedMovies) ? cachedMovies : [];
+  const params = searchParams instanceof URLSearchParams
+    ? Object.fromEntries(searchParams.entries())
+    : (searchParams || {});
+
+  if (pathname.endsWith("/catalog/details")) {
+    const tmdb = Number(params.tmdb || 0);
+    const imdb = String(params.imdb || "").toLowerCase();
+    const title = String(params.title || "").toLowerCase();
+    const found = list.find(m =>
+      (tmdb > 0 && (Number(m.tmdb) === tmdb || Number(m.tmdbId) === tmdb || Number(m.id) === tmdb)) ||
+      (imdb && (String(m.imdb || m.imdbId || "").toLowerCase() === imdb)) ||
+      (title && String(m.title || "").toLowerCase() === title)
+    ) || list[0] || {
+      tmdb: tmdb || 0,
+      title: params.title || "CineTV",
+      overview: "İnternet bağlantısı kararsız; önbellekteki film bilgileri gösteriliyor.",
+      directors: [],
+      cast: []
+    };
+    return {
+      ok: true,
+      offlineCached: true,
+      tmdb: found.tmdb || found.tmdbId || found.id || tmdb,
+      imdb: found.imdb || found.imdbId || imdb,
+      title: found.title || params.title || "",
+      year: found.year || 2024,
+      rating: found.rating || 8.0,
+      type: found.type || params.type || "movie",
+      poster: found.poster || "",
+      backdrop: found.backdrop || "",
+      overview: found.overview || "",
+      directors: Array.isArray(found.directors) ? found.directors : [],
+      cast: Array.isArray(found.cast) ? found.cast : []
+    };
+  }
+
+  if (pathname.endsWith("/catalog/search")) {
+    return null;
+  }
+
+  return {
+    ok: true,
+    offlineCached: true,
+    results: list
+  };
+}
+
+/**
+ * Automated resilient background reconnection controller for CineTV Remote.
+ * Manages connection states (connected, reconnecting, offline),
+ * exponential backoff with jitter, battery-optimized background throttling,
+ * and seamless background recovery without user intervention.
+ */
+export class ReconnectionController {
+  constructor(options = {}) {
+    this.probeFn = options.probeFn || (async () => true);
+    this.onStateChange = options.onStateChange || (() => {});
+    this.onRecovered = options.onRecovered || (() => {});
+    this.minBackoffMs = options.minBackoffMs || 400;
+    this.maxBackoffMs = options.maxBackoffMs || 8000;
+    this.backgroundBackoffMs = options.backgroundBackoffMs || 15000;
+    this.failureThreshold = options.failureThreshold || 1;
+    this.jitterRatio = typeof options.jitterRatio === "number" ? options.jitterRatio : 0.2;
+
+    this.isOnline = true;
+    this.isReconnecting = false;
+    this.consecutiveFailures = 0;
+    this.currentBackoffMs = this.minBackoffMs;
+    this.timer = null;
+    this.probing = false;
+    this.destroyed = false;
+  }
+
+  notifySuccess(metadata = {}) {
+    if (this.destroyed) return;
+    const wasOffline = !this.isOnline || this.isReconnecting;
+    this.isOnline = true;
+    this.isReconnecting = false;
+    this.consecutiveFailures = 0;
+    this.currentBackoffMs = this.minBackoffMs;
+    if (this.timer) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
+    if (wasOffline) {
+      this.onStateChange({ status: "connected", isOnline: true, isReconnecting: false });
+      try {
+        this.onRecovered(metadata);
+      } catch (_) {}
+    }
+  }
+
+  notifyFailure(error = null, options = {}) {
+    if (this.destroyed) return;
+    this.consecutiveFailures++;
+    const isFatal = options.fatal || this.consecutiveFailures >= this.failureThreshold;
+    if (isFatal && (this.isOnline || !this.isReconnecting)) {
+      this.isOnline = false;
+      this.isReconnecting = true;
+      this.onStateChange({
+        status: "reconnecting",
+        isOnline: false,
+        isReconnecting: true,
+        consecutiveFailures: this.consecutiveFailures,
+        error
+      });
+    }
+    this.scheduleProbe(false, options.isBackground);
+  }
+
+  calculateBackoff(isBackground = false) {
+    if (isBackground) {
+      return this.backgroundBackoffMs;
+    }
+    const base = Math.min(this.maxBackoffMs, this.currentBackoffMs);
+    const jitter = Math.floor(Math.random() * (base * this.jitterRatio));
+    return base + jitter;
+  }
+
+  scheduleProbe(immediate = false, isBackground = false) {
+    if (this.destroyed) return;
+    if (this.timer) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
+    const delay = immediate ? 50 : this.calculateBackoff(isBackground);
+    if (!immediate && !isBackground) {
+      this.currentBackoffMs = Math.min(this.maxBackoffMs, Math.round(this.currentBackoffMs * 1.5));
+    }
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      this.triggerProbe(isBackground);
+    }, delay);
+  }
+
+  async triggerProbe(isBackground = false) {
+    if (this.destroyed || this.probing) return;
+    this.probing = true;
+    if (!this.isOnline && !this.isReconnecting) {
+      this.isReconnecting = true;
+      this.onStateChange({ status: "reconnecting", isOnline: false, isReconnecting: true });
+    }
+    try {
+      const res = await this.probeFn();
+      if (res) {
+        this.notifySuccess(typeof res === "object" ? res : {});
+      } else {
+        this.notifyFailure(new Error("probe_returned_false"), { isBackground });
+      }
+    } catch (err) {
+      this.notifyFailure(err, { isBackground });
+    } finally {
+      this.probing = false;
+    }
+  }
+
+  destroy() {
+    this.destroyed = true;
+    if (this.timer) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
+  }
+}
+
+// ============================================================================
+// Smart Phone-to-TV Film & Link Casting Pure Helpers
+// ============================================================================
+
+/**
+ * Extracts a clean HTTP(S) URL from shared phone text (e.g., "Watch this! https://imdb.com/title/tt0816692/.").
+ * Automatically prepends https:// for bare domains; returns "" for plain movie titles.
+ */
+export function extractCastUrl(rawInput) {
+  const s = String(rawInput || "").trim();
+  if (!s) return "";
+  const m = s.match(/https?:\/\/[^\s<>"'\])]+/i);
+  if (m) {
+    return m[0].replace(/[.,;!\])]+$/, "");
+  }
+  if (!/\s/.test(s) && /^(?:www\.)?[a-z0-9-]+\.[a-z]{2,}(?:\/[^\s]*)?$/i.test(s)) {
+    return "https://" + s;
+  }
+  return "";
+}
+
+/**
+ * Classifies pasted phone input into a structured cast action:
+ * imdb_title | tmdb_title | youtube | direct_stream | web_page | search_query
+ */
+export function classifyCastInput(rawInput) {
+  const trimmed = String(rawInput || "").trim();
+  if (!trimmed) return { kind: "empty", url: "", imdbId: "", tmdbId: 0, mediaType: "movie", query: "" };
+  if (/^tt\d{6,10}$/i.test(trimmed)) {
+    return { kind: "imdb_title", url: "", imdbId: trimmed.toLowerCase(), tmdbId: 0, mediaType: "movie", query: trimmed };
+  }
+  const url = extractCastUrl(trimmed);
+  if (!url) {
+    return { kind: "search_query", url: "", imdbId: "", tmdbId: 0, mediaType: "movie", query: trimmed };
+  }
+  const imdb = url.match(/imdb\.com\/(?:[a-z]{2}\/)?title\/(tt\d{6,10})/i);
+  if (imdb) {
+    return { kind: "imdb_title", url, imdbId: imdb[1].toLowerCase(), tmdbId: 0, mediaType: "movie", query: "" };
+  }
+  const tmdb = url.match(/themoviedb\.org\/(movie|tv)\/(\d{1,10})/i);
+  if (tmdb) {
+    return {
+      kind: "tmdb_title",
+      url,
+      imdbId: "",
+      tmdbId: Number(tmdb[2]) || 0,
+      mediaType: tmdb[1].toLowerCase() === "tv" ? "series" : "movie",
+      query: ""
+    };
+  }
+  if (/youtube\.com\/|youtu\.be\//i.test(url)) {
+    return { kind: "youtube", url, imdbId: "", tmdbId: 0, mediaType: "movie", query: "" };
+  }
+  if (/\.(m3u8|mp4|m4v|mov|webm|mkv|mpd|ts)(\?|#|$)/i.test(url)) {
+    return { kind: "direct_stream", url, imdbId: "", tmdbId: 0, mediaType: "movie", query: "" };
+  }
+  return { kind: "web_page", url, imdbId: "", tmdbId: 0, mediaType: "movie", query: "" };
+}
+
+// ============================================================================
+// Multi-TV Discovery & QR Code Scanner Pure Helpers
+// ============================================================================
+
+/**
+ * Extracts a canonical TV identity key (IPv4 or relay peer id) so HTTP and HTTPS
+ * (.local-ip.sh) URLs for the same TV never appear as duplicates.
+ */
+export function normalizeTvIdentityKey(rawUrl, fallbackIp = "") {
+  const fb = String(fallbackIp || "").trim();
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(fb)) return fb;
+  const s = String(rawUrl || "").trim();
+  if (!s) return "";
+  try {
+    const u = new URL(s);
+    const hash = u.hash || "";
+    const relayMatch = hash.match(/(?:^|[#&?])p=([^&]+)/i);
+    if (relayMatch && relayMatch[1]) {
+      return "relay:" + decodeURIComponent(relayMatch[1]).trim().toLowerCase();
+    }
+    const host = u.hostname.toLowerCase();
+    if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return host;
+    const localIpMatch = host.match(/^(\d{1,3})-(\d{1,3})-(\d{1,3})-(\d{1,3})\.local-ip\.sh$/i);
+    if (localIpMatch) {
+      return `${localIpMatch[1]}.${localIpMatch[2]}.${localIpMatch[3]}.${localIpMatch[4]}`;
+    }
+    return `${host}:${u.port || (u.protocol === "https:" ? "443" : "80")}`;
+  } catch (_) {
+    if (/^\d{1,3}(\.\d{1,3}){3}$/.test(s)) return s;
+    return s.replace(/\/+$/, "").toLowerCase();
+  }
+}
+
+/**
+ * Picks the best target URL for switching to a discovered peer TV.
+ * Preserves HTTPS (required for camera/mic/PWA) when the phone is on HTTPS and the peer supports it.
+ */
+export function selectPreferredPeerUrl(peer, currentProtocol = "http:") {
+  if (!peer || typeof peer !== "object") return "";
+  const secure = typeof peer.secureUrl === "string" ? peer.secureUrl.trim()
+    : (typeof peer.secure === "string" ? peer.secure.trim() : "");
+  const plain = typeof peer.url === "string" ? peer.url.trim()
+    : (peer.ip ? `http://${peer.ip}:${peer.port || 8080}/` : "");
+  if (currentProtocol === "https:" && /^https:\/\//i.test(secure)) {
+    return secure;
+  }
+  return plain || secure;
+}
+
+/**
+ * Merges live discovered LAN peers and saved TVs, removes the currently connected TV
+ * (matching by URL or canonical IPv4), deduplicates, and sorts live peers first.
+ */
+export function mergeDiscoveredTvs({
+  currentUrl = "",
+  currentIp = "",
+  livePeers = [],
+  savedTvs = [],
+  currentProtocol = "http:"
+} = {}) {
+  const currentKeys = new Set();
+  const curClean = String(currentUrl || "").replace(/\/+$/, "").toLowerCase();
+  if (curClean) currentKeys.add(curClean);
+  const curId = normalizeTvIdentityKey(currentUrl, currentIp);
+  if (curId) currentKeys.add(curId);
+  if (currentIp) currentKeys.add(String(currentIp).trim());
+
+  const seen = new Set(currentKeys);
+  const out = [];
+
+  for (const p of (Array.isArray(livePeers) ? livePeers : [])) {
+    if (!p) continue;
+    const url = selectPreferredPeerUrl(p, currentProtocol);
+    if (!url) continue;
+    const idKey = normalizeTvIdentityKey(url, p.ip);
+    const urlKey = url.replace(/\/+$/, "").toLowerCase();
+    if (seen.has(idKey) || seen.has(urlKey)) continue;
+    seen.add(idKey);
+    seen.add(urlKey);
+    out.push({
+      name: (p.name && String(p.name).trim()) || p.ip || url.replace(/^https?:\/\//, ""),
+      url,
+      ip: p.ip || ( /^\d{1,3}(\.\d{1,3}){3}$/.test(idKey) ? idKey : "" ),
+      secureUrl: p.secureUrl || p.secure || "",
+      live: true,
+      method: p.method || "lan"
+    });
+  }
+
+  for (const s of (Array.isArray(savedTvs) ? savedTvs : [])) {
+    if (!s || !s.url) continue;
+    const url = selectPreferredPeerUrl(s, currentProtocol);
+    if (!url) continue;
+    const idKey = normalizeTvIdentityKey(url, s.ip);
+    const urlKey = url.replace(/\/+$/, "").toLowerCase();
+    if (seen.has(idKey) || seen.has(urlKey)) continue;
+    seen.add(idKey);
+    seen.add(urlKey);
+    out.push({
+      name: (s.name && String(s.name).trim()) || s.ip || url.replace(/^https?:\/\//, ""),
+      url,
+      ip: s.ip || ( /^\d{1,3}(\.\d{1,3}){3}$/.test(idKey) ? idKey : "" ),
+      secureUrl: s.secureUrl || "",
+      live: false,
+      method: "saved"
+    });
+  }
+
+  return out;
+}
+
+/**
+ * Parses a scanned QR code payload into a safe CineTV navigation target.
+ * Accepts CineTV LAN URLs, local-ip.sh HTTPS URLs, Relay URLs (#p=...), bare LAN IPv4,
+ * cinetv:// links, or JSON {url, name}. Rejects non-TV or unsafe payloads (e.g. javascript:).
+ */
+export function parseQrTvTarget(rawPayload, currentOrigin = "http://localhost:8080", currentPathname = "/") {
+  let s = String(rawPayload || "").trim();
+  if (!s) return { ok: false, reason: "empty", url: "", label: "" };
+
+  // Reject unsafe schemes immediately
+  if (/^(javascript|data|vbscript|file|tel|mailto|sms|wifi):/i.test(s)) {
+    return { ok: false, reason: "unsupported_scheme", url: "", label: "" };
+  }
+
+  // Optional JSON QR payload: {"url":"http://192.168.1.50:8080/?k=...","name":"Salon TV"}
+  if (s.startsWith("{") && s.endsWith("}")) {
+    try {
+      const obj = JSON.parse(s);
+      if (obj && typeof obj.url === "string") {
+        const inner = parseQrTvTarget(obj.url, currentOrigin, currentPathname);
+        if (inner.ok && obj.name) inner.label = String(obj.name).trim();
+        return inner;
+      }
+    } catch (_) {
+      return { ok: false, reason: "invalid_json", url: "", label: "" };
+    }
+  }
+
+  // Optional cinetv:// deep link
+  if (/^cinetv:\/\//i.test(s)) {
+    s = "http://" + s.slice("cinetv://".length);
+  }
+
+  // Bare LAN IPv4 with optional port/path (e.g. 192.168.1.50 or 192.168.1.50:8080/?k=abc)
+  if (/^(?:10|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.\d{1,3}\.\d{1,3}(?::\d{1,5})?(?:\/[^\s]*)?$/i.test(s)) {
+    const hasPort = /^[^/]+:\d+/.test(s);
+    const hasSlash = s.includes("/");
+    const normalized = hasPort
+      ? `http://${s}${hasSlash ? "" : "/"}`
+      : `http://${s.replace(/^([^/]+)/, "$1:8080")}${hasSlash ? "" : "/"}`;
+    const hostLabel = s.split("/")[0];
+    return { ok: true, kind: "lan", url: normalized, label: hostLabel };
+  }
+
+  // Full HTTP/HTTPS URL
+  if (/^https?:\/\//i.test(s)) {
+    let u;
+    try {
+      u = new URL(s);
+    } catch (_) {
+      return { ok: false, reason: "invalid_url", url: "", label: "" };
+    }
+    const host = u.hostname.toLowerCase();
+    const isLanIp = /^(?:10|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.\d{1,3}\.\d{1,3}$/.test(host);
+    const isLocalIpDomain = /^\d{1,3}-\d{1,3}-\d{1,3}-\d{1,3}\.local-ip\.sh$/.test(host) || host.endsWith(".local");
+    const isRelay = /(?:^|[#&?])p=[^&]+/i.test(u.hash || "") || u.searchParams.has("p");
+    const hasPairingKey = u.searchParams.has("k") || /(?:^|[#&?])k=[^&]+/i.test(u.hash || "");
+    const isCineTvPort = ["8080", "8081", "8765", "9443", "7443", "10443"].includes(u.port);
+
+    if (isLanIp || isLocalIpDomain || isRelay || hasPairingKey || isCineTvPort) {
+      const label = isRelay ? "CineTV Relay" : u.host;
+      return {
+        ok: true,
+        kind: isRelay ? "relay" : (isLocalIpDomain ? "https_lan" : "lan"),
+        url: u.toString(),
+        label
+      };
+    }
+    return { ok: false, reason: "not_cinetv", url: "", label: "" };
+  }
+
+  // Bare CineTV Relay peer token (e.g., "ctv_8f9a2b...")
+  if (/^ctv[_-][a-z0-9_-]{4,64}$/i.test(s)) {
+    const base = `${String(currentOrigin || "").replace(/\/+$/, "")}${currentPathname || "/"}`;
+    return { ok: true, kind: "relay", url: `${base}#p=${encodeURIComponent(s)}`, label: s };
+  }
+
+  return { ok: false, reason: "not_cinetv", url: "", label: "" };
+}
+
+// ============================================================================
+// TV Room Theme Parity & Physical DVD Case Metadata Helpers
+// ============================================================================
+
+const LEGACY_THEME_MAP = Object.freeze({
+  cinetv: "glass",
+  default: "glass",
+  aurora: "metal",
+  "six-columns": "cinema",
+  scenes: "closet",
+  dvdstore: "closet",
+  dussehra: "neon",
+  oled: "redcarpet",
+  amoled: "redcarpet"
+});
+
+export const TV_THEMES = Object.freeze({
+  glass: Object.freeze({
+    id: "glass",
+    name: "Liquid Glass",
+    bg: "#030812",
+    accent: "#8AD8FF",
+    accent2: "#A5B4FC",
+    caseShell: 0x10223b,
+    caseHeader: "#0d1f3a",
+    caseSpine: "#0a172c",
+    caseTrim: 0x7dd3fc
+  }),
+  metal: Object.freeze({
+    id: "metal",
+    name: "Metallic",
+    bg: "#0D0F13",
+    accent: "#E8EDF4",
+    accent2: "#D8BC92",
+    caseShell: 0x262b34,
+    caseHeader: "#1e232c",
+    caseSpine: "#171b22",
+    caseTrim: 0xd8bc92
+  }),
+  cinema: Object.freeze({
+    id: "cinema",
+    name: "Cinema Hall",
+    bg: "#120305",
+    accent: "#F0BD5E",
+    accent2: "#B91C1C",
+    caseShell: 0x30080e,
+    caseHeader: "#26060b",
+    caseSpine: "#1d0408",
+    caseTrim: 0xf0bd5e
+  }),
+  closet: Object.freeze({
+    id: "closet",
+    name: "Film Closet",
+    bg: "#0F0D0B",
+    accent: "#EFE2CC",
+    accent2: "#C99D70",
+    caseShell: 0x241c15,
+    caseHeader: "#1c1510",
+    caseSpine: "#16100c",
+    caseTrim: 0xc99d70
+  }),
+  neon: Object.freeze({
+    id: "neon",
+    name: "Neon Night",
+    bg: "#04060F",
+    accent: "#FB5675",
+    accent2: "#38D9EE",
+    caseShell: 0x110e24,
+    caseHeader: "#0c0a1c",
+    caseSpine: "#080716",
+    caseTrim: 0x38d9ee
+  }),
+  redcarpet: Object.freeze({
+    id: "redcarpet",
+    name: "Red Carpet",
+    bg: "#160205",
+    accent: "#F7DC88",
+    accent2: "#C81E2E",
+    caseShell: 0x3f0710,
+    caseHeader: "#30050c",
+    caseSpine: "#230308",
+    caseTrim: 0xf7dc88
+  })
+});
+
+export function normalizeThemeId(rawId) {
+  const key = String(rawId || "").trim().toLowerCase();
+  if (!key) return "glass";
+  const mapped = LEGACY_THEME_MAP[key] || key;
+  return TV_THEMES[mapped] ? mapped : "glass";
+}
+
+export function getThemeTokens(rawId) {
+  return TV_THEMES[normalizeThemeId(rawId)];
+}
+
+export function formatDvdCardMeta(movie = {}, labels = {}) {
+  const parts = [];
+  const seriesLabel = labels.series || "Dizi";
+  if (movie.type === "series") parts.push(seriesLabel);
+  const year = Number(movie.year);
+  if (Number.isFinite(year) && year > 1880 && year < 2100) parts.push(String(Math.round(year)));
+  const rating = Number(movie.rating);
+  if (Number.isFinite(rating) && rating > 0) parts.push(`★ ${rating.toFixed(1)}`);
+  return parts.join(" · ");
+}
+
+export function computeBookletEditionCode(title, year) {
+  const str = String(title || "CineTV");
+  let hash = 17;
+  for (let i = 0; i < str.length; i++) {
+    hash = ((hash * 31) + str.charCodeAt(i)) | 0;
+  }
+  hash = (hash ^ ((Number(year) || 0) * 31)) | 0;
+  const num = (((hash % 899) + 899) % 899) + 100;
+  return `N° ${String(num).padStart(3, "0")}`;
+}
+
+
+
+

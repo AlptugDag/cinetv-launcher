@@ -1,5 +1,6 @@
 package com.cinetv.launcher;
 
+import com.cinetv.launcher.ui.DvdOpeningView;
 import com.cinetv.launcher.ui.PosterShelf;
 import com.cinetv.launcher.ui.SpatialOptics;
 
@@ -149,6 +150,45 @@ public class SpatialAndGuardTest {
             assertEquals(0xFFA855F7, SpatialOptics.focusAccent());
         } finally {
             SpatialOptics.unregisterListener(listener);
+        }
+    }
+
+    // ---- 4. Photorealistic DVD Case Interior Math -----------------------------------------------
+
+    @Test
+    public void dvdInterior_editionNumberIsDeterministicAndThreeDigit() {
+        int a = DvdOpeningView.computeEditionNumber("Interstellar", 2014);
+        int b = DvdOpeningView.computeEditionNumber("Interstellar", 2014);
+        int c = DvdOpeningView.computeEditionNumber("The Godfather", 1972);
+        assertEquals(a, b);
+        assertTrue(a >= 100 && a <= 998);
+        assertTrue(c >= 100 && c <= 998);
+        assertNotEquals(a, c);
+        int nul = DvdOpeningView.computeEditionNumber(null, 0);
+        assertTrue(nul >= 100 && nul <= 998);
+    }
+
+    @Test
+    public void dvdInterior_discDiffractionKeepsSilkscreenSubtleAndMirrorRingVivid() {
+        int silkIdle = DvdOpeningView.computeDiscDiffractionAlpha(false, false);
+        int silkSpin = DvdOpeningView.computeDiscDiffractionAlpha(true, false);
+        int mirrorIdle = DvdOpeningView.computeDiscDiffractionAlpha(false, true);
+        int mirrorSpin = DvdOpeningView.computeDiscDiffractionAlpha(true, true);
+
+        assertTrue(silkIdle < silkSpin);
+        assertTrue(mirrorIdle < mirrorSpin);
+        assertTrue("Printed silkscreen label must be much more subtle than exposed metallic mirror ring",
+                silkSpin < mirrorIdle);
+    }
+
+    @Test
+    public void dvdInterior_hubRosettePetalsAreEvenlySpacedAcrossFullCircle() {
+        int total = 12;
+        float step = (float) (Math.PI * 2.0 / total);
+        for (int i = 1; i < total; i++) {
+            float prev = DvdOpeningView.computeHubPetalAngleRad(i - 1, total);
+            float curr = DvdOpeningView.computeHubPetalAngleRad(i, total);
+            assertEquals(step, curr - prev, 1e-4f);
         }
     }
 }
