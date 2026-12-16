@@ -484,22 +484,32 @@ public class AppGrid {
             }
         }
         pushNeighbours(frame, has, ms);
-        if (has && !MotionChoreographer.reduced(ctx) && !PerformanceProfile.lowProfile(ctx)
-                && (android.os.SystemClock.uptimeMillis() - lastNavAt) < 420L) {
-            // tvOS tactile parallax impulse: plaque leans subtly into the D-pad vector then settles upright with spring physics
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            if (has) {
+                frame.setOutlineSpotShadowColor(SpatialOptics.tintedShadowColor(item.neonColor, 235));
+                frame.setOutlineAmbientShadowColor(SpatialOptics.tintedShadowColor(item.neonColor, 180));
+            } else {
+                frame.setOutlineSpotShadowColor(Color.argb(150, 0, 0, 0));
+                frame.setOutlineAmbientShadowColor(Color.argb(95, 0, 0, 0));
+            }
+        }
+        if (has && !MotionChoreographer.reduced(ctx)
+                && (android.os.SystemClock.uptimeMillis() - lastNavAt) < 480L) {
+            // Spatial tactile parallax impulse: plaque leans subtly into the D-pad vector then settles with spring physics
+            float amp = PerformanceProfile.lowProfile(ctx) ? 0.65f : 1.0f;
             float impulseY = 0f, impulseX = 0f;
-            if (lastNavKey == KeyEvent.KEYCODE_DPAD_RIGHT) impulseY = 4.2f;
-            else if (lastNavKey == KeyEvent.KEYCODE_DPAD_LEFT) impulseY = -4.2f;
-            else if (lastNavKey == KeyEvent.KEYCODE_DPAD_DOWN) impulseX = -3.2f;
-            else if (lastNavKey == KeyEvent.KEYCODE_DPAD_UP) impulseX = 3.2f;
+            if (lastNavKey == KeyEvent.KEYCODE_DPAD_RIGHT) impulseY = 4.6f * amp;
+            else if (lastNavKey == KeyEvent.KEYCODE_DPAD_LEFT) impulseY = -4.6f * amp;
+            else if (lastNavKey == KeyEvent.KEYCODE_DPAD_DOWN) impulseX = -3.6f * amp;
+            else if (lastNavKey == KeyEvent.KEYCODE_DPAD_UP) impulseX = 3.6f * amp;
             if (impulseY != 0f || impulseX != 0f) {
                 frame.setRotationY(impulseY);
                 frame.setRotationX(impulseX);
             }
         }
-        frame.animate().scaleX(has ? 1.075f : 1f).scaleY(has ? 1.075f : 1f)
+        frame.animate().scaleX(has ? 1.08f : 1f).scaleY(has ? 1.08f : 1f)
                 .rotationY(has ? 0f : rest[0]).rotationX(has ? 0f : rest[1])
-                .translationY(has ? -UiKit.pxf(10) : rest[3]).translationZ(has ? UiKit.pxf(48) : rest[2])
+                .translationY(has ? -UiKit.pxf(12) : rest[3]).translationZ(has ? UiKit.pxf(52) : rest[2])
                 .setDuration(has ? Math.max(ms, 240) : ms)
                 .setInterpolator(has ? MotionChoreographer.SPRING_SNAPPY : UiKit.EASE_IN_OUT).start();
     }

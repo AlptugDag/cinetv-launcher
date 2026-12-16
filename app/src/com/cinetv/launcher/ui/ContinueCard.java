@@ -82,9 +82,13 @@ public final class ContinueCard extends FrameLayout {
 
         setOnFocusChangeListener((v, has) -> {
             glass.setStyle(has ? Glass.Style.FOCUSED : Glass.Style.PANEL);
-            title.setTextColor(has ? UiKit.INK_DARK : Color.WHITE);
-            left.setTextColor(has ? UiKit.withAlpha(UiKit.INK_DARK, 185) : UiKit.INK_DIM);
-            UiKit.lift(this, has, 1.04f, 175);
+            title.setTextColor(has ? UiKit.INK_FOCUSED : Color.WHITE);
+            left.setTextColor(has ? UiKit.INK_FOCUSED_DIM : UiKit.INK_DIM);
+            UiKit.lift(this, has, 1.045f, 185);
+            if (has) {
+                SpatialEnvironment env = SpatialEnvironment.current();
+                if (env != null) env.focusOn(this, bar.accent);
+            }
             updateLeftText(has);
         });
         setVisibility(GONE);

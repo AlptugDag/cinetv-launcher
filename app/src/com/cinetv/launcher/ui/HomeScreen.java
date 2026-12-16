@@ -327,7 +327,7 @@ public class HomeScreen {
         search.setShowSoftInputOnFocus(false);
         search.setPadding(UiKit.px(14), 0, 0, 0);
         searchRow.addView(search, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        // Voice search: calm monochrome icon at rest, crisp white tvOS platter on focus.
+        // Voice search: spatial frosted crystal disc with live focus glow, specular sweep & bevel.
         micButton = new FrameLayout(ctx);
         micButton.setFocusable(true);
         micButton.setClickable(true);
@@ -342,21 +342,30 @@ public class HomeScreen {
         micGlowView.setAlpha(0f);
         micButton.addView(micGlowView, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
-        final android.graphics.drawable.GradientDrawable micDisc = new android.graphics.drawable.GradientDrawable();
-        micDisc.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-        micDisc.setColor(Color.TRANSPARENT);
-        micButton.setBackground(micDisc);
+        final Glass micGlass = new Glass(micButton, UiKit.pxf(21), Glass.Style.CONTROL);
+        micButton.setBackground(null);
         micIcon = new ImageView(ctx);
         final android.graphics.drawable.Drawable md = ctx.getDrawable(R.drawable.ic_mic).mutate();
         md.setTint(Controls.REST_ICON_TINT);
         micIcon.setImageDrawable(md);
         micButton.addView(micIcon, new FrameLayout.LayoutParams(UiKit.px(22), UiKit.px(22), Gravity.CENTER));
+        final GlassBevelView micBevel = new GlassBevelView(ctx, UiKit.pxf(21), true);
+        micBevel.setAlpha(0f);
+        micButton.addView(micBevel, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         micButton.setOnFocusChangeListener((v, has) -> {
-            micGlowView.animate().alpha(has ? 0.16f : 0f).setDuration(170).start();
+            micGlowView.animate().alpha(has ? 0.30f : 0f).setDuration(170).start();
+            micBevel.animate().alpha(has ? 1f : 0f).setDuration(170).start();
+            micBevel.setFocusedState(has);
             int accent = currentTheme != null ? currentTheme.accent : Color.parseColor("#8AD8FF");
-            micDisc.setColor(has ? Color.WHITE : Color.TRANSPARENT);
-            md.setTint(has ? UiKit.INK_DARK : Controls.REST_ICON_TINT);
-            v.animate().scaleX(has ? 1.07f : 1f).scaleY(has ? 1.07f : 1f).setDuration(170).start();
+            if (has) {
+                micGlass.setStyle(Glass.Style.FOCUSED);
+                micButton.setBackground(micGlass);
+            } else {
+                micGlass.setStyle(Glass.Style.CONTROL);
+                micButton.setBackground(null);
+            }
+            md.setTint(has ? UiKit.INK_FOCUSED : Controls.REST_ICON_TINT);
+            UiKit.lift(v, has, 1.09f, 170);
             if (has) {
                 com.cinetv.launcher.device.SystemAudio.tick(ctx);
                 listener.onFocusLight(v, accent);
@@ -384,12 +393,8 @@ public class HomeScreen {
         searchBox.addView(searchBevel, match());
         search.setOnFocusChangeListener((v, has) -> {
             searchBevel.setFocusedState(has);
-            searchBox.animate()
-                    .scaleX(has ? 1.028f : 1f)
-                    .scaleY(has ? 1.028f : 1f)
-                    .setDuration(190)
-                    .setInterpolator(UiKit.EASE_IN_OUT)
-                    .start();
+            searchGlass.setStyle(has ? Glass.Style.FOCUSED : Glass.Style.CONTROL);
+            UiKit.lift(searchBox, has, 1.032f, 190);
             searchBox.setAlpha(has ? 1f : 0.94f);
             if (has) {
                 com.cinetv.launcher.device.SystemAudio.tick(ctx);
@@ -477,7 +482,7 @@ public class HomeScreen {
         nuvioSearchBtn.setBackground(nuvioBtnGlass);
         nuvioSearchBtn.setOnFocusChangeListener((v, has) -> {
             nuvioBtnGlass.setStyle(has ? Glass.Style.FOCUSED : Glass.Style.CONTROL);
-            nuvioSearchBtn.setTextColor(has ? UiKit.INK_DARK : UiKit.INK);
+            nuvioSearchBtn.setTextColor(has ? UiKit.INK_FOCUSED : UiKit.INK);
             UiKit.lift(v, has, 1.055f, 140);
             if (has) {
                 com.cinetv.launcher.device.SystemAudio.tick(ctx);
@@ -1814,49 +1819,78 @@ public class HomeScreen {
     }
 
     private float lastParallaxNx = Float.NaN, lastParallaxNy = Float.NaN;
+    private final float[] parallaxTmp = new float[2];
 
-    /** Multi-plane 3D optical parallax on the curved HUD visor as focus moves across the screen (does not affect showcase). */
+    /**
+     * Multi-plane 3D optical parallax across the entire Home stage as focus moves.
+     * Active by default (subtle depth shift + gentle perspective tilt) and amplified when Spatial 3D HUD is enabled.
+     */
     public void updateVisorParallax(float focusX, float focusY) {
-        if (!spatialOn || root.getWidth() <= 0 || root.getHeight() <= 0) return;
-        float nx = Math.max(-1f, Math.min(1f, (focusX / root.getWidth() - 0.5f) * 2f));
-        float ny = Math.max(-1f, Math.min(1f, (focusY / root.getHeight() - 0.5f) * 2f));
+        if (root.getWidth() <= 0 || root.getHeight() <= 0 || MotionChoreographer.reduced(ctx)) return;
+        float nx = SpatialOptics.normalizeCoord(focusX, root.getWidth());
+        float ny = SpatialOptics.normalizeCoord(focusY, root.getHeight());
         if (!Float.isNaN(lastParallaxNx) && Math.abs(nx - lastParallaxNx) < 0.02f && Math.abs(ny - lastParallaxNy) < 0.02f) {
             return;
         }
         lastParallaxNx = nx;
         lastParallaxNy = ny;
-        int ms = PerformanceProfile.animationMs(ctx, 220);
-        float pitch = 11f - ny * 3.5f;
+        int ms = PerformanceProfile.animationMs(ctx, 240);
+        boolean lowProf = PerformanceProfile.lowProfile(ctx);
+        float cam = ctx.getResources().getDisplayMetrics().density * (spatialOn ? 3200f : 5600f);
 
-        // Multi-plane cinematic optical parallax: foreground layers slide slightly in counter-perspective
-        float tX = -nx * UiKit.pxf(16);
-        float tY = -ny * UiKit.pxf(10);
+        float baseDepth = UiKit.pxf(spatialOn ? 16f : (lowProf ? 6.5f : 10.5f));
+        SpatialOptics.parallaxOffset(nx, ny, baseDepth, parallaxTmp);
+        float tX = parallaxTmp[0];
+        float tY = parallaxTmp[1];
+
+        float basePitch = spatialOn ? (11f - ny * 3.5f) : (-ny * (lowProf ? 1.4f : 2.3f));
+        float leftBaseYaw = spatialOn ? 24f : 0f;
+        float rightBaseYaw = spatialOn ? -24f : 0f;
+        float yawAmp = spatialOn ? 4.4f : (lowProf ? 1.6f : 2.6f);
+
+        leftGroup.setCameraDistance(cam);
+        searchBox.setCameraDistance(cam);
+        rightGroup.setCameraDistance(cam);
 
         leftGroup.animate()
-                .rotationY(24f - nx * 4.2f)
-                .rotationX(pitch)
-                .translationX(tX * 0.75f)
+                .rotationY(leftBaseYaw - nx * yawAmp)
+                .rotationX(basePitch)
+                .translationX(tX * 0.78f)
                 .translationY(tY * 0.75f)
-                .setDuration(ms).start();
+                .setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
 
         searchBox.animate()
-                .rotationY(-nx * 4.8f)
-                .rotationX(pitch)
-                .translationX(tX * 1.15f)
-                .translationY(tY * 1.0f)
-                .setDuration(ms).start();
+                .rotationY(-nx * (yawAmp * 1.15f))
+                .rotationX(basePitch)
+                .translationX(tX * 1.12f)
+                .translationY(tY * 0.95f)
+                .setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
 
         rightGroup.animate()
-                .rotationY(-24f - nx * 4.2f)
-                .rotationX(pitch)
-                .translationX(tX * 0.75f)
+                .rotationY(rightBaseYaw - nx * yawAmp)
+                .rotationX(basePitch)
+                .translationX(tX * 0.78f)
                 .translationY(tY * 0.75f)
-                .setDuration(ms).start();
+                .setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
 
+        if (rail != null) {
+            rail.animate()
+                    .translationX(tX * 0.45f)
+                    .translationY(tY * 0.35f)
+                    .setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
+        }
+        if (continueCard != null && continueCard.getVisibility() == View.VISIBLE) {
+            continueCard.animate()
+                    .translationX(tX * 0.60f)
+                    .setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
+        }
         if (buttonHint != null && buttonHint.getVisibility() == View.VISIBLE) {
             float hintCenterX = buttonHint.getTranslationX() + buttonHint.getWidth() / 2f;
-            float hnx = Math.max(-1f, Math.min(1f, (hintCenterX / (float) Math.max(1, root.getWidth()) - 0.5f) * 2f));
-            buttonHint.animate().rotationY(-hnx * 24f - nx * 2.4f).rotationX(11f - ny * 1.6f).setDuration(ms).start();
+            float hnx = SpatialOptics.normalizeCoord(hintCenterX, Math.max(1, root.getWidth()));
+            buttonHint.animate()
+                    .rotationY((spatialOn ? -hnx * 24f : 0f) - nx * 2.4f)
+                    .rotationX((spatialOn ? 11f : 0f) - ny * 1.6f)
+                    .setDuration(ms).start();
         }
     }
 
@@ -1957,7 +1991,7 @@ public class HomeScreen {
         }
         if (micIcon != null) {
             android.graphics.drawable.Drawable md = ctx.getDrawable(R.drawable.ic_mic).mutate();
-            md.setTint(micButton != null && micButton.hasFocus() ? UiKit.INK_DARK : Controls.REST_ICON_TINT);
+            md.setTint(micButton != null && micButton.hasFocus() ? UiKit.INK_FOCUSED : Controls.REST_ICON_TINT);
             micIcon.setImageDrawable(md);
         }
         View micGlow = micButton != null ? micButton.findViewWithTag("mic_glow") : null;
@@ -1975,7 +2009,7 @@ public class HomeScreen {
                 View icon = btn.findViewWithTag("hdr_icon");
                 if (icon instanceof ImageView) {
                     android.graphics.drawable.Drawable drawable = ((ImageView) icon).getDrawable();
-                    if (drawable != null) drawable.setTint(btn.hasFocus() ? UiKit.INK_DARK : Controls.REST_ICON_TINT);
+                    if (drawable != null) drawable.setTint(btn.hasFocus() ? UiKit.INK_FOCUSED : Controls.REST_ICON_TINT);
                 }
             }
         }

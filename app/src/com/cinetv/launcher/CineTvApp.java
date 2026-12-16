@@ -50,7 +50,7 @@ public class CineTvApp extends Application {
             // If Android restarted CineTV's process in the background while the user is inside Nuvio or YouTube,
             // do NOT spawn heavy daemons (KeyBridge app_process JVM, SoundPool, ADB shell) during stream scraping!
             boolean inMedia = !MainActivity.isInFront()
-                    && (TvKeyInterceptorService.wasMediaAppRecentlyActive(this, 600_000L)
+                    && (TvKeyInterceptorService.wasMediaAppRecentlyActive(this, TvKeyInterceptorService.MEDIA_ACTIVE_WINDOW_MS)
                     || DeviceTweaks.isMediaPlaying(this));
             if (inMedia) {
                 return;
@@ -65,7 +65,7 @@ public class CineTvApp extends Application {
         }, booting ? 35_000L : 0L);
         if (SystemClock.elapsedRealtime() > DeviceTweaks.BOOT_GUARD_MS
                 || com.cinetv.launcher.device.Uninstaller.isRemoving(this)
-                || TvKeyInterceptorService.wasMediaAppRecentlyActive(this, 300_000L)) {
+                || TvKeyInterceptorService.wasMediaAppRecentlyActive(this, TvKeyInterceptorService.MEDIA_ACTIVE_WINDOW_MS)) {
             return;
         }
         Handler h = new Handler(Looper.getMainLooper());
@@ -73,7 +73,7 @@ public class CineTvApp extends Application {
             h.postDelayed(() -> {
                 DeviceTweaks.ensureKeyService(this);
                 if (!DeviceTweaks.isUnwantedBootTuner() || MainActivity.isInFront()) return;
-                if (TvKeyInterceptorService.wasMediaAppRecentlyActive(this, 300_000L)) return;
+                if (TvKeyInterceptorService.wasMediaAppRecentlyActive(this, TvKeyInterceptorService.MEDIA_ACTIVE_WINDOW_MS)) return;
                 TvKeyInterceptorService svc = TvKeyInterceptorService.getInstance();
                 if (svc != null && svc.isInMediaOrThirdPartyApp()) return;
                 if (DeviceTweaks.isMediaPlaying(this)) return;

@@ -197,12 +197,21 @@ const server = http.createServer((req, res) => {
         route: ''
       });
     }
-    if (urlPath === '/api/peers') {
+    if (urlPath === '/api/peers' || urlPath === '/api/peers/scan') {
       return sendJson(res, {
         ok: true,
+        scanned: urlPath === '/api/peers/scan' || q.scan === '1',
+        selfName: 'CineTV Salon',
+        selfIp: '192.168.1.50',
         peers: [
-          { name: 'CineTV Salon', ip: '192.168.1.50', port: 8080, securePort: 9443, self: true },
-          { name: 'CineTV Yatak Odası', ip: '192.168.1.64', port: 8080, securePort: 9443, self: false }
+          {
+            name: 'CineTV Yatak Odası',
+            ip: '192.168.1.64',
+            port: 8080,
+            url: 'http://192.168.1.64:8080/',
+            secureUrl: 'https://192-168-1-64.local-ip.sh:9443/',
+            method: 'udp'
+          }
         ]
       });
     }

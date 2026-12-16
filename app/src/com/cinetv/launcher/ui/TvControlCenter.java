@@ -431,10 +431,14 @@ public class TvControlCenter extends FrameLayout {
 
         card.setOnFocusChangeListener((v, has) -> {
             glass.setStyle(has ? Glass.Style.FOCUSED : Glass.Style.CONTROL);
-            title.setTextColor(has ? UiKit.INK_DARK : UiKit.INK);
-            hint.setTextColor(has ? Color.argb(190, 18, 24, 38) : UiKit.INK_FAINT);
-            UiKit.lift(v, has, 1.03f, 150);
-            if (has) SystemAudio.tick(ctx);
+            title.setTextColor(has ? UiKit.INK_FOCUSED : UiKit.INK);
+            hint.setTextColor(has ? UiKit.INK_FOCUSED_DIM : UiKit.INK_FAINT);
+            UiKit.lift(v, has, 1.032f, 160);
+            if (has) {
+                SystemAudio.tick(ctx);
+                SpatialEnvironment env = SpatialEnvironment.current();
+                if (env != null) env.focusOn(v, accent);
+            }
         });
         card.setOnClickListener(v -> {
             SystemAudio.click(ctx);
@@ -501,11 +505,15 @@ public class TvControlCenter extends FrameLayout {
 
         box.setOnFocusChangeListener((v, has) -> {
             glass.setStyle(has ? Glass.Style.FOCUSED : (active ? Glass.Style.PANEL : Glass.Style.CONTROL));
-            barBg.setColor(has ? UiKit.INK_DARK : accent);
-            tv.setTextColor(has ? UiKit.INK_DARK : UiKit.INK);
-            sv.setTextColor(has ? Color.argb(190, 14, 18, 28) : UiKit.INK_DIM);
-            UiKit.lift(v, has, 1.04f, 150);
-            if (has) SystemAudio.tick(ctx);
+            barBg.setColor(has ? Color.WHITE : accent);
+            tv.setTextColor(has ? UiKit.INK_FOCUSED : UiKit.INK);
+            sv.setTextColor(has ? UiKit.INK_FOCUSED_DIM : UiKit.INK_DIM);
+            UiKit.lift(v, has, 1.045f, 160);
+            if (has) {
+                SystemAudio.tick(ctx);
+                SpatialEnvironment env = SpatialEnvironment.current();
+                if (env != null) env.focusOn(v, accent);
+            }
         });
         box.setOnClickListener(v -> {
             SystemAudio.click(ctx);

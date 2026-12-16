@@ -200,6 +200,7 @@ const LIVE_BYPASS_PATHS = [
   "/api/sleep",
   "/api/open",
   "/api/cast/",
+  "/api/peers",
   "/api/tv/",
   "/api/browse/",
   "/api/shot",
@@ -614,5 +615,197 @@ export function classifyCastInput(rawInput) {
   }
   return { kind: "web_page", url, imdbId: "", tmdbId: 0, mediaType: "movie", query: "" };
 }
+
+// ============================================================================
+// Multi-TV Discovery & QR Code Scanner Pure Helpers
+// ============================================================================
+
+/**
+ * Extracts a canonical TV identity key (IPv4 or relay peer id) so HTTP and HTTPS
+ * (.local-ip.sh) URLs for the same TV never appear as duplicates.
+ */
+export function normalizeTvIdentityKey(rawUrl, fallbackIp = "") {
+  const fb = String(fallbackIp || "").trim();
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(fb)) return fb;
+  const s = String(rawUrl || "").trim();
+  if (!s) return "";
+  try {
+    const u = new URL(s);
+    const hash = u.hash || "";
+    const relayMatch = hash.match(/(?:^|[#&?])p=([^&]+)/i);
+    if (relayMatch && relayMatch[1]) {
+      return "relay:" + decodeURIComponent(relayMatch[1]).trim().toLowerCase();
+    }
+    const host = u.hostname.toLowerCase();
+    if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return host;
+    const localIpMatch = host.match(/^(\d{1,3})-(\d{1,3})-(\d{1,3})-(\d{1,3})\.local-ip\.sh$/i);
+    if (localIpMatch) {
+      return `${localIpMatch[1]}.${localIpMatch[2]}.${localIpMatch[3]}.${localIpMatch[4]}`;
+    }
+    return `${host}:${u.port || (u.protocol === "https:" ? "443" : "80")}`;
+  } catch (_) {
+    if (/^\d{1,3}(\.\d{1,3}){3}$/.test(s)) return s;
+    return s.replace(/\/+$/, "").toLowerCase();
+  }
+}
+
+/**
+ * Picks the best target URL for switching to a discovered peer TV.
+ * Preserves HTTPS (required for camera/mic/PWA) when the phone is on HTTPS and the peer supports it.
+ */
+export function selectPreferredPeerUrl(peer, currentProtocol = "http:") {
+  if (!peer || typeof peer !== "object") return "";
+  const secure = typeof peer.secureUrl === "string" ? peer.secureUrl.trim()
+    : (typeof peer.secure === "string" ? peer.secure.trim() : "");
+  const plain = typeof peer.url === "string" ? peer.url.trim()
+    : (peer.ip ? `http://${peer.ip}:${peer.port || 8080}/` : "");
+  if (currentProtocol === "https:" && /^https:\/\//i.test(secure)) {
+    return secure;
+  }
+  return plain || secure;
+}
+
+/**
+ * Merges live discovered LAN peers and saved TVs, removes the currently connected TV
+ * (matching by URL or canonical IPv4), deduplicates, and sorts live peers first.
+ */
+export function mergeDiscoveredTvs({
+  currentUrl = "",
+  currentIp = "",
+  livePeers = [],
+  savedTvs = [],
+  currentProtocol = "http:"
+} = {}) {
+  const currentKeys = new Set();
+  const curClean = String(currentUrl || "").replace(/\/+$/, "").toLowerCase();
+  if (curClean) currentKeys.add(curClean);
+  const curId = normalizeTvIdentityKey(currentUrl, currentIp);
+  if (curId) currentKeys.add(curId);
+  if (currentIp) currentKeys.add(String(currentIp).trim());
+
+  const seen = new Set(currentKeys);
+  const out = [];
+
+  for (const p of (Array.isArray(livePeers) ? livePeers : [])) {
+    if (!p) continue;
+    const url = selectPreferredPeerUrl(p, currentProtocol);
+    if (!url) continue;
+    const idKey = normalizeTvIdentityKey(url, p.ip);
+    const urlKey = url.replace(/\/+$/, "").toLowerCase();
+    if (seen.has(idKey) || seen.has(urlKey)) continue;
+    seen.add(idKey);
+    seen.add(urlKey);
+    out.push({
+      name: (p.name && String(p.name).trim()) || p.ip || url.replace(/^https?:\/\//, ""),
+      url,
+      ip: p.ip || ( /^\d{1,3}(\.\d{1,3}){3}$/.test(idKey) ? idKey : "" ),
+      secureUrl: p.secureUrl || p.secure || "",
+      live: true,
+      method: p.method || "lan"
+    });
+  }
+
+  for (const s of (Array.isArray(savedTvs) ? savedTvs : [])) {
+    if (!s || !s.url) continue;
+    const url = selectPreferredPeerUrl(s, currentProtocol);
+    if (!url) continue;
+    const idKey = normalizeTvIdentityKey(url, s.ip);
+    const urlKey = url.replace(/\/+$/, "").toLowerCase();
+    if (seen.has(idKey) || seen.has(urlKey)) continue;
+    seen.add(idKey);
+    seen.add(urlKey);
+    out.push({
+      name: (s.name && String(s.name).trim()) || s.ip || url.replace(/^https?:\/\//, ""),
+      url,
+      ip: s.ip || ( /^\d{1,3}(\.\d{1,3}){3}$/.test(idKey) ? idKey : "" ),
+      secureUrl: s.secureUrl || "",
+      live: false,
+      method: "saved"
+    });
+  }
+
+  return out;
+}
+
+/**
+ * Parses a scanned QR code payload into a safe CineTV navigation target.
+ * Accepts CineTV LAN URLs, local-ip.sh HTTPS URLs, Relay URLs (#p=...), bare LAN IPv4,
+ * cinetv:// links, or JSON {url, name}. Rejects non-TV or unsafe payloads (e.g. javascript:).
+ */
+export function parseQrTvTarget(rawPayload, currentOrigin = "http://localhost:8080", currentPathname = "/") {
+  let s = String(rawPayload || "").trim();
+  if (!s) return { ok: false, reason: "empty", url: "", label: "" };
+
+  // Reject unsafe schemes immediately
+  if (/^(javascript|data|vbscript|file|tel|mailto|sms|wifi):/i.test(s)) {
+    return { ok: false, reason: "unsupported_scheme", url: "", label: "" };
+  }
+
+  // Optional JSON QR payload: {"url":"http://192.168.1.50:8080/?k=...","name":"Salon TV"}
+  if (s.startsWith("{") && s.endsWith("}")) {
+    try {
+      const obj = JSON.parse(s);
+      if (obj && typeof obj.url === "string") {
+        const inner = parseQrTvTarget(obj.url, currentOrigin, currentPathname);
+        if (inner.ok && obj.name) inner.label = String(obj.name).trim();
+        return inner;
+      }
+    } catch (_) {
+      return { ok: false, reason: "invalid_json", url: "", label: "" };
+    }
+  }
+
+  // Optional cinetv:// deep link
+  if (/^cinetv:\/\//i.test(s)) {
+    s = "http://" + s.slice("cinetv://".length);
+  }
+
+  // Bare LAN IPv4 with optional port/path (e.g. 192.168.1.50 or 192.168.1.50:8080/?k=abc)
+  if (/^(?:10|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.\d{1,3}\.\d{1,3}(?::\d{1,5})?(?:\/[^\s]*)?$/i.test(s)) {
+    const hasPort = /^[^/]+:\d+/.test(s);
+    const hasSlash = s.includes("/");
+    const normalized = hasPort
+      ? `http://${s}${hasSlash ? "" : "/"}`
+      : `http://${s.replace(/^([^/]+)/, "$1:8080")}${hasSlash ? "" : "/"}`;
+    const hostLabel = s.split("/")[0];
+    return { ok: true, kind: "lan", url: normalized, label: hostLabel };
+  }
+
+  // Full HTTP/HTTPS URL
+  if (/^https?:\/\//i.test(s)) {
+    let u;
+    try {
+      u = new URL(s);
+    } catch (_) {
+      return { ok: false, reason: "invalid_url", url: "", label: "" };
+    }
+    const host = u.hostname.toLowerCase();
+    const isLanIp = /^(?:10|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.\d{1,3}\.\d{1,3}$/.test(host);
+    const isLocalIpDomain = /^\d{1,3}-\d{1,3}-\d{1,3}-\d{1,3}\.local-ip\.sh$/.test(host) || host.endsWith(".local");
+    const isRelay = /(?:^|[#&?])p=[^&]+/i.test(u.hash || "") || u.searchParams.has("p");
+    const hasPairingKey = u.searchParams.has("k") || /(?:^|[#&?])k=[^&]+/i.test(u.hash || "");
+    const isCineTvPort = ["8080", "8081", "8765", "9443", "7443", "10443"].includes(u.port);
+
+    if (isLanIp || isLocalIpDomain || isRelay || hasPairingKey || isCineTvPort) {
+      const label = isRelay ? "CineTV Relay" : u.host;
+      return {
+        ok: true,
+        kind: isRelay ? "relay" : (isLocalIpDomain ? "https_lan" : "lan"),
+        url: u.toString(),
+        label
+      };
+    }
+    return { ok: false, reason: "not_cinetv", url: "", label: "" };
+  }
+
+  // Bare CineTV Relay peer token (e.g., "ctv_8f9a2b...")
+  if (/^ctv[_-][a-z0-9_-]{4,64}$/i.test(s)) {
+    const base = `${String(currentOrigin || "").replace(/\/+$/, "")}${currentPathname || "/"}`;
+    return { ok: true, kind: "relay", url: `${base}#p=${encodeURIComponent(s)}`, label: s };
+  }
+
+  return { ok: false, reason: "not_cinetv", url: "", label: "" };
+}
+
 
 

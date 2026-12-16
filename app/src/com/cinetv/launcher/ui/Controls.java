@@ -54,7 +54,8 @@ public final class Controls {
             ensureParentUnclipped(v);
             if (has) com.cinetv.launcher.device.SystemAudio.tick(ctx);
             g.setStyle(has ? Glass.Style.FOCUSED : Glass.Style.CONTROL);
-            b.setTextColor(has ? UiKit.INK_DARK : UiKit.INK);
+            b.setTextColor(has ? UiKit.INK_FOCUSED : UiKit.INK);
+            b.setShadowLayer(has ? UiKit.pxf(6) : 0f, 0f, UiKit.pxf(1), Color.argb(180, 0, 0, 0));
             UiKit.lift(v, has, 1.045f, PerformanceProfile.animationMs(ctx, 150));
         });
         b.setOnClickListener(v -> {
@@ -239,9 +240,9 @@ public final class Controls {
             ensureParentUnclipped(v);
             if (has) com.cinetv.launcher.device.SystemAudio.tick(ctx);
             g.setStyle(has ? Glass.Style.FOCUSED : Glass.Style.CONTROL);
-            t.setTextColor(has ? UiKit.INK_DARK : UiKit.INK);
-            s.setTextColor(has ? UiKit.withAlpha(UiKit.INK_DARK, 175) : UiKit.INK_DIM);
-            UiKit.lift(v, has, 1.024f, PerformanceProfile.animationMs(ctx, 160));
+            t.setTextColor(has ? UiKit.INK_FOCUSED : UiKit.INK);
+            s.setTextColor(has ? UiKit.INK_FOCUSED_DIM : UiKit.INK_DIM);
+            UiKit.lift(v, has, 1.026f, PerformanceProfile.animationMs(ctx, 160));
         });
         box.setOnClickListener(v -> {
             com.cinetv.launcher.device.SystemAudio.toggle(ctx);
@@ -308,9 +309,9 @@ public final class Controls {
             ensureParentUnclipped(v);
             if (has) com.cinetv.launcher.device.SystemAudio.tick(ctx);
             g.setStyle(has ? Glass.Style.FOCUSED : Glass.Style.CONTROL);
-            t.setTextColor(has ? UiKit.INK_DARK : UiKit.INK);
-            s.setTextColor(has ? UiKit.withAlpha(UiKit.INK_DARK, 175) : UiKit.INK_DIM);
-            UiKit.lift(v, has, 1.024f, PerformanceProfile.animationMs(ctx, 160));
+            t.setTextColor(has ? UiKit.INK_FOCUSED : UiKit.INK);
+            s.setTextColor(has ? UiKit.INK_FOCUSED_DIM : UiKit.INK_DIM);
+            UiKit.lift(v, has, 1.026f, PerformanceProfile.animationMs(ctx, 160));
         });
         box.setOnClickListener(v -> {
             com.cinetv.launcher.device.SystemAudio.click(ctx);
@@ -331,7 +332,7 @@ public final class Controls {
         final View.OnFocusChangeListener inner = box.getOnFocusChangeListener();
         box.setOnFocusChangeListener((v, has) -> {
             inner.onFocusChange(v, has);
-            t.setTextColor(has ? android.graphics.Color.parseColor("#B91C1C") : Brand.TV_RED);
+            t.setTextColor(has ? Color.parseColor("#FCA5A5") : Brand.TV_RED);
         });
         return box;
     }
@@ -343,7 +344,7 @@ public final class Controls {
         final View.OnFocusChangeListener inner = b.getOnFocusChangeListener();
         b.setOnFocusChangeListener((v, has) -> {
             inner.onFocusChange(v, has);
-            b.setTextColor(has ? android.graphics.Color.parseColor("#B91C1C") : Brand.TV_RED);
+            b.setTextColor(has ? Color.parseColor("#FCA5A5") : Brand.TV_RED);
         });
         return b;
     }
@@ -386,9 +387,9 @@ public final class Controls {
         f.setOnFocusChangeListener((v, has) -> {
             bevel.setFocusedState(has);
             g.setStyle(has ? Glass.Style.FOCUSED : Glass.Style.CONTROL);
-            d.setTint(has ? UiKit.INK_DARK : REST_ICON_TINT);
-            UiKit.lift(v, has, 1.08f, PerformanceProfile.animationMs(ctx, 175));
-            glowView.animate().alpha(has ? 0.18f : 0f).setDuration(PerformanceProfile.animationMs(ctx, 175)).start();
+            d.setTint(has ? UiKit.INK_FOCUSED : REST_ICON_TINT);
+            UiKit.lift(v, has, 1.09f, PerformanceProfile.animationMs(ctx, 175));
+            glowView.animate().alpha(has ? 0.30f : 0f).setDuration(PerformanceProfile.animationMs(ctx, 175)).start();
             if (has) com.cinetv.launcher.device.SystemAudio.tick(ctx);
         });
 

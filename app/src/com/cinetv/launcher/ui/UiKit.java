@@ -87,14 +87,49 @@ public final class UiKit {
     /** Physics-based Remotion spring interpolator for focused cards and tiles. */
     public static final android.view.animation.Interpolator FLOW_SPRING = MotionChoreographer.SPRING_SNAPPY;
 
-    /** Physics-driven focus lift: rises smoothly toward the viewer with damped harmonic spring settle. */
+    /** Focused foreground ink on luminous spatial frosted crystal. */
+    public static final int INK_FOCUSED = Color.WHITE;
+    public static final int INK_FOCUSED_DIM = Color.argb(226, 234, 242, 255);
+
+    private static final int[] LIFT_LOC = new int[2];
+    private static final float[] LIFT_TILT = new float[2];
+
+    /**
+     * Physics-driven spatial focus lift: rises toward the viewer with Z-depth elevation,
+     * accent-tinted shadow on API 28+, subtle focus-tracked 3D attitude tilt, and spring settle.
+     */
     public static void lift(View v, boolean focused, float scaleTo, int durationMs) {
         if (v == null) return;
-        int d = MotionChoreographer.scaledDuration(v.getContext(), Math.max(190, durationMs));
+        Context ctx = v.getContext();
+        int d = MotionChoreographer.scaledDuration(ctx, Math.max(190, durationMs));
+        float targetRotX = 0f, targetRotY = 0f;
+        if (focused && !MotionChoreographer.reduced(ctx)) {
+            android.util.DisplayMetrics dm = ctx.getResources().getDisplayMetrics();
+            v.setCameraDistance(dm.density * 3400f);
+            v.getLocationOnScreen(LIFT_LOC);
+            float cx = LIFT_LOC[0] + v.getWidth() * 0.5f;
+            float cy = LIFT_LOC[1] + v.getHeight() * 0.5f;
+            SpatialEnvironment env = SpatialEnvironment.current();
+            int accent = env != null ? env.glowColor() : SpatialOptics.focusAccent();
+            SpatialOptics.updateFocus(cx, cy, dm.widthPixels, dm.heightPixels, accent);
+            SpatialOptics.focusTiltDegrees(SpatialOptics.focusNx(), SpatialOptics.focusNy(), 3.2f, LIFT_TILT);
+            targetRotX = LIFT_TILT[0];
+            targetRotY = LIFT_TILT[1];
+            if (android.os.Build.VERSION.SDK_INT >= 28) {
+                v.setOutlineSpotShadowColor(SpatialOptics.tintedShadowColor(accent, 230));
+                v.setOutlineAmbientShadowColor(SpatialOptics.tintedShadowColor(accent, 175));
+            }
+        } else if (android.os.Build.VERSION.SDK_INT >= 28) {
+            v.setOutlineSpotShadowColor(Color.argb(150, 0, 0, 0));
+            v.setOutlineAmbientShadowColor(Color.argb(95, 0, 0, 0));
+        }
         v.animate()
                 .scaleX(focused ? scaleTo : 1f)
                 .scaleY(focused ? scaleTo : 1f)
-                .translationZ(focused ? pxf(22) : 0f)
+                .rotationX(targetRotX)
+                .rotationY(targetRotY)
+                .translationY(focused ? -pxf(2.2f) : 0f)
+                .translationZ(focused ? pxf(28) : 0f)
                 .setDuration(d)
                 .setInterpolator(focused ? MotionChoreographer.SPRING_SNAPPY : MotionChoreographer.EASE_OUT_EXPO)
                 .start();
@@ -164,12 +199,12 @@ public final class UiKit {
             box.setGravity(Gravity.CENTER_VERTICAL);
             box.setPadding(px(18), px(14), px(26), px(14));
 
-            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-            bg.setCornerRadius(pxf(22));
-            bg.setColor(light ? Color.argb(244, 244, 246, 252) : Color.argb(242, 10, 14, 22));
-            bg.setStroke(Math.max(1, px(1.1f)), light ? Color.argb(38, 0, 0, 0) : Color.argb(52, 255, 255, 255));
-            box.setBackground(bg);
-            box.setElevation(pxf(32));
+            box.setBackground(new Glass(box, pxf(22), Glass.Style.FOCUSED));
+            box.setElevation(pxf(34));
+            if (android.os.Build.VERSION.SDK_INT >= 28) {
+                box.setOutlineSpotShadowColor(SpatialOptics.tintedShadowColor(accent, 220));
+                box.setOutlineAmbientShadowColor(SpatialOptics.tintedShadowColor(accent, 160));
+            }
 
             View accentBar = new View(ctx);
             android.graphics.drawable.GradientDrawable barBg = new android.graphics.drawable.GradientDrawable();

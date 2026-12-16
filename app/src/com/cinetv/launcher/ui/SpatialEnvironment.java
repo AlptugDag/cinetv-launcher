@@ -98,7 +98,7 @@ public class SpatialEnvironment extends View {
         this.theme = theme;
         this.light = light;
         composited = PerformanceProfile.compositedBackdrop(getContext());
-        focusLight = PerformanceProfile.focusLight(getContext()) && theme.wash && !theme.pureBlack;
+        focusLight = theme.wash && !theme.pureBlack;
         Glass.material = theme.material;
         wallpaper = null;
         pattern = null;
@@ -259,22 +259,32 @@ public class SpatialEnvironment extends View {
         this.parallaxListener = l;
     }
 
-    /** Glides the light field behind the focused view, in the view's colour. */
+    /** Glides the light field behind the focused view, in the view's colour, and updates global SpatialOptics. */
     public void focusOn(View v, int rawColor) {
         if (v == null) return;
         v.getLocationOnScreen(focusLoc);
         final float tx = focusLoc[0] + v.getWidth() * v.getScaleX() * 0.5f;
         final float ty = focusLoc[1] + v.getHeight() * v.getScaleY() * 0.5f;
+        final int color = neon(rawColor);
+        SpatialOptics.updateFocus(tx, ty,
+                getWidth() > 0 ? getWidth() : getResources().getDisplayMetrics().widthPixels,
+                getHeight() > 0 ? getHeight() : getResources().getDisplayMetrics().heightPixels,
+                color);
         if (parallaxListener != null) {
             parallaxListener.onFocusParallax(tx, ty);
         }
-        final int color = neon(rawColor);
-        if (!focusLight) return;
+        if (!focusLight) {
+            glowX = tx;
+            glowY = ty;
+            glowColor = color;
+            invalidate();
+            return;
+        }
         final float sx = glowX, sy = glowY;
         final int sc = glowColor;
         if (focusAnimator != null) focusAnimator.cancel();
         focusAnimator = ValueAnimator.ofFloat(0f, 1f);
-        focusAnimator.setDuration(PerformanceProfile.animationMs(getContext(), 220));
+        focusAnimator.setDuration(PerformanceProfile.animationMs(getContext(), 240));
         focusAnimator.setInterpolator(new DecelerateInterpolator(2f));
         focusAnimator.addUpdateListener(a -> {
             float f = (float) a.getAnimatedValue();
@@ -337,7 +347,7 @@ public class SpatialEnvironment extends View {
         int w = getWidth(), h = getHeight();
         boolean customWp = ThemeManager.usesCustomWallpaper(getContext());
         if (composited && baseCache != null && !baseCache.isRecycled() && !customWp) {
-            float px = (glowX - w / 2f) * -0.035f, py = (glowY - h / 2f) * -0.025f;
+            float px = (glowX - w / 2f) * -0.048f, py = (glowY - h / 2f) * -0.034f;
             float ow = w * OVERSIZE, oh = h * OVERSIZE;
             dst.set((w - ow) / 2f + px, (h - oh) / 2f + py, (w + ow) / 2f + px, (h + oh) / 2f + py);
             paint.setShader(null);
@@ -346,8 +356,8 @@ public class SpatialEnvironment extends View {
             paint.setDither(true);
             canvas.drawBitmap(baseCache, null, dst, paint);
             if (pattern != null && !pattern.isRecycled()) {
-                patternPaint.setAlpha(light ? 18 : 28);
-                canvas.drawBitmap(pattern, px - pxPad(), py - pxPad(), patternPaint);
+                patternPaint.setAlpha(light ? 18 : 30);
+                canvas.drawBitmap(pattern, px * 1.35f - pxPad(), py * 1.35f - pxPad(), patternPaint);
             }
         } else {
             drawBase(canvas, w, h, true);
@@ -356,26 +366,27 @@ public class SpatialEnvironment extends View {
         if (focusLight) {
             int r = Color.red(glowColor), g = Color.green(glowColor), b = Color.blue(glowColor);
             // Wide atmospheric cinema wall bounce
-            float rx = Math.max(w, h) * 0.54f, ry = rx * 0.76f;
-            lightPaint.setColorFilter(filter(Color.argb(light ? 24 : 36, r, g, b)));
+            float rx = Math.max(w, h) * 0.58f, ry = rx * 0.78f;
+            lightPaint.setColorFilter(filter(Color.argb(light ? 26 : 46, r, g, b)));
             dst.set(glowX - rx, glowY - ry, glowX + rx, glowY + ry);
             canvas.drawBitmap(lightSprite, null, dst, lightPaint);
-            // Refined soft core behind focused item (weak GPUs: spill alone)
-            float core = Math.max(w, h) * 0.18f;
+            // Refined soft core behind focused item (weak GPUs: spill + gentle core)
+            float core = Math.max(w, h) * 0.21f;
             if (lite) {
+                lightPaint.setColorFilter(filter(Color.argb(light ? 22 : 34, r, g, b)));
+                dst.set(glowX - core, glowY - core * 0.85f, glowX + core, glowY + core * 0.85f);
+                canvas.drawBitmap(lightSprite, null, dst, lightPaint);
                 if (com.cinetv.launcher.device.NightCare.isVisualActive(getContext())) canvas.drawColor(Color.argb(26, 255, 140, 20), PorterDuff.Mode.SRC_OVER);
                 return;
             }
-            lightPaint.setColorFilter(filter(Color.argb(light ? 28 : 46, r, g, b)));
-            dst.set(glowX - core * 1.25f, glowY - core, glowX + core * 1.25f, glowY + core);
+            lightPaint.setColorFilter(filter(Color.argb(light ? 30 : 54, r, g, b)));
+            dst.set(glowX - core * 1.28f, glowY - core, glowX + core * 1.28f, glowY + core);
             canvas.drawBitmap(lightSprite, null, dst, lightPaint);
-            // Subtle horizontal optical lens bloom when Spatial 3D is active
-            if (com.cinetv.launcher.service.Prefs.spatial3d(getContext())) {
-                float streakW = w * 0.36f, streakH = h * 0.044f;
-                lightPaint.setColorFilter(filter(Color.argb(light ? 14 : 20, Math.min(255, r + 30), Math.min(255, g + 30), Math.min(255, b + 30))));
-                dst.set(glowX - streakW, glowY - streakH, glowX + streakW, glowY + streakH);
-                canvas.drawBitmap(lightSprite, null, dst, lightPaint);
-            }
+            // Subtle horizontal optical anamorphic lens bloom following focus
+            float streakW = w * 0.38f, streakH = h * 0.048f;
+            lightPaint.setColorFilter(filter(Color.argb(light ? 14 : 24, Math.min(255, r + 36), Math.min(255, g + 36), Math.min(255, b + 36))));
+            dst.set(glowX - streakW, glowY - streakH, glowX + streakW, glowY + streakH);
+            canvas.drawBitmap(lightSprite, null, dst, lightPaint);
         }
         if (com.cinetv.launcher.device.NightCare.isVisualActive(getContext())) {
             // Gentle warm amber/sepia eye-care tone for late night movie viewing

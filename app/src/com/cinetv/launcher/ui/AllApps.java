@@ -214,34 +214,30 @@ public final class AllApps {
         tv.setFocusable(true);
         tv.setClickable(true);
         tv.setTag(selected);
+        Glass g = new Glass(tv, UiKit.pxf(22), selected ? Glass.Style.PANEL : Glass.Style.CONTROL);
+        tv.setBackground(g);
         applyTabBg(tv, selected, false);
         tv.setOnFocusChangeListener((v, hasFocus) -> {
             boolean isSel = Boolean.TRUE.equals(tv.getTag());
             applyTabBg(tv, isSel, hasFocus);
-            v.animate().scaleX(hasFocus ? 1.06f : 1f).scaleY(hasFocus ? 1.06f : 1f).setDuration(140).start();
+            UiKit.lift(v, hasFocus, 1.06f, 140);
         });
         return tv;
     }
 
     private static void applyTabBg(TextView tv, boolean selected, boolean focused) {
-        com.cinetv.launcher.service.ThemeManager.Theme theme = com.cinetv.launcher.service.ThemeManager.current(tv.getContext());
-        int accent = theme != null ? theme.accent : Color.parseColor("#8AD8FF");
-        GradientDrawable gd = new GradientDrawable();
-        gd.setCornerRadius(UiKit.pxf(22));
+        Glass g = tv.getBackground() instanceof Glass ? (Glass) tv.getBackground() : new Glass(tv, UiKit.pxf(22), Glass.Style.CONTROL);
+        if (tv.getBackground() != g) tv.setBackground(g);
         if (focused) {
-            gd.setColor(Color.WHITE);
-            gd.setStroke(0, Color.TRANSPARENT);
-            tv.setTextColor(UiKit.INK_DARK);
+            g.setStyle(Glass.Style.FOCUSED);
+            tv.setTextColor(UiKit.INK_FOCUSED);
         } else if (selected) {
-            gd.setColor(UiKit.withAlpha(accent, 34));
-            gd.setStroke(Math.max(1, UiKit.px(1)), UiKit.withAlpha(accent, 110));
+            g.setStyle(Glass.Style.PANEL);
             tv.setTextColor(UiKit.INK);
         } else {
-            gd.setColor(Color.argb(18, 255, 255, 255));
-            gd.setStroke(Math.max(1, UiKit.px(1)), Color.argb(24, 255, 255, 255));
+            g.setStyle(Glass.Style.CONTROL);
             tv.setTextColor(UiKit.INK_DIM);
         }
-        tv.setBackground(gd);
     }
 
     private static void renderGrid(final Context ctx, final FrameLayout container, final ModalHost host,

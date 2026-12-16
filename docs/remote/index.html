@@ -150,10 +150,32 @@ nav button.on{color:#fff;background:linear-gradient(155deg,rgba(255,255,255,.22)
 .tv-item-info b{display:block;font-size:14.5px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tv-item-info small{display:block;font-size:11.5px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
 .tv-badge{font-size:10.5px;font-weight:800;padding:4px 9px;border-radius:999px;background:rgba(52,211,153,.2);border:1px solid rgba(52,211,153,.48);color:#6ee7b7;flex-shrink:0}
-.tv-manual{display:flex;gap:8px;margin-top:8px}
-.tv-manual input{flex:1;min-width:0;border-radius:16px;border:1px solid rgba(255,255,255,.22);background:rgba(0,0,0,.35);color:#fff;padding:12px 14px;font-size:14px;outline:0}
-.tv-manual input:focus{border-color:rgba(196,181,253,.72);box-shadow:0 0 0 3px rgba(139,92,246,.24)}
-.tv-manual button{width:auto;padding:12px 18px;border-radius:16px;flex-shrink:0}
+.tv-qr-card{margin-top:14px;padding:14px;border-radius:22px;border:1px solid rgba(255,255,255,.18);
+  background:linear-gradient(155deg,rgba(255,255,255,.09),rgba(10,14,28,.72));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.24),0 14px 32px rgba(0,0,0,.42)}
+.tv-qr-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.tv-qr-head b{font-size:14.5px;font-weight:700;color:#fff;display:block}
+.tv-qr-head small{font-size:12px;color:var(--dim);display:block;margin-top:2px;line-height:1.35}
+.tv-qr-stage{display:none;position:relative;width:100%;max-width:272px;aspect-ratio:1/1;margin:12px auto 10px;
+  border-radius:22px;overflow:hidden;background:#050811;border:1px solid rgba(255,255,255,.24);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.26),0 18px 40px rgba(0,0,0,.64)}
+.tv-qr-stage.on{display:block}
+.tv-qr-stage video{width:100%;height:100%;object-fit:cover;display:block}
+.tv-qr-reticle{position:absolute;inset:16%;border-radius:18px;border:2px solid rgba(125,211,252,.84);
+  box-shadow:0 0 0 999px rgba(3,6,14,.44),0 0 24px rgba(125,211,252,.32);pointer-events:none;overflow:hidden}
+.tv-qr-laser{position:absolute;left:8%;right:8%;top:8%;height:2px;border-radius:999px;
+  background:linear-gradient(90deg,transparent,#7dd3fc 28%,#fff 50%,#7dd3fc 72%,transparent);
+  box-shadow:0 0 12px rgba(125,211,252,.85);will-change:transform;animation:qrScan 2.1s ease-in-out infinite}
+@keyframes qrScan{0%,100%{transform:translateY(0)}50%{transform:translateY(144px)}}
+.tv-qr-actions{display:flex;gap:9px;margin-top:11px;flex-wrap:wrap}
+.tv-qr-actions .btn{flex:1;min-width:132px;min-height:46px;padding:12px 14px;font-size:13.5px;border-radius:16px}
+.tv-qr-status{font-size:12px;color:var(--dim);line-height:1.45;margin-top:9px;text-align:center}
+.tv-qr-status.err{color:#fca5a5}
+.tv-qr-status.ok{color:#6ee7b7}
+.tv-scan-btn{min-height:36px;padding:6px 12px;border-radius:999px;border:1px solid rgba(125,211,252,.32);
+  background:rgba(125,211,252,.1);color:#7dd3fc;font-size:12px;font-weight:700;cursor:pointer;transition:transform .15s,opacity .2s}
+.tv-scan-btn:active{transform:scale(.95)}
+.tv-scan-btn:disabled{opacity:.6;cursor:default}
 .sheet .row{display:flex;gap:18px}
 .sheet img{width:116px;border-radius:18px;box-shadow:0 14px 34px rgba(0,0,0,.65);border:1px solid rgba(255,255,255,.2)}
 .sheet h3{margin:4px 0 6px;font-size:22px;line-height:1.22;font-weight:800;letter-spacing:-.02em}
@@ -1774,7 +1796,19 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
   let sheetHistoryPushed = false;
   let sheetTouchStartY = 0;
   let sheetDragging = false;
+  let qrScannerCleanup = null;
+  const stopQrScanner = () => {
+    if (typeof qrScannerCleanup === "function") {
+      const fn = qrScannerCleanup;
+      qrScannerCleanup = null;
+      try { fn(); } catch (_) {}
+    }
+  };
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) stopQrScanner();
+  });
   const closeSheet = (fromPopState = false) => {
+    stopQrScanner();
     disposeThreeDvdCase();
     const wasOpen = sheetOpen || sheet.classList.contains("on");
     sheetOpen = false;
@@ -3633,8 +3667,8 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
     }
   };
 
-  // Multi-TV switcher: always accessible even while connected to a TV
-  let latestTvInfo = { name: "", peers: [] };
+  // Multi-TV switcher & QR scanner: always accessible even while connected to a TV
+  let latestTvInfo = { name: "", ip: "", secure: "", peers: [] };
   const SAVED_TVS_KEY = "cinetv.savedTvs";
   const loadSavedTvs = () => {
     try {
@@ -3643,28 +3677,168 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       return Array.isArray(arr) ? arr.filter(x => x && x.url) : [];
     } catch (_) { return []; }
   };
-  const saveTvEntry = (name, url) => {
+  const normalizeTvIdentityKey = (rawUrl, fallbackIp = "") => {
+    const fb = String(fallbackIp || "").trim();
+    if (/^\d{1,3}(\.\d{1,3}){3}$/.test(fb)) return fb;
+    const s = String(rawUrl || "").trim();
+    if (!s) return "";
+    try {
+      const u = new URL(s);
+      const hash = u.hash || "";
+      const relayMatch = hash.match(/(?:^|[#&?])p=([^&]+)/i);
+      if (relayMatch && relayMatch[1]) {
+        return "relay:" + decodeURIComponent(relayMatch[1]).trim().toLowerCase();
+      }
+      const host = u.hostname.toLowerCase();
+      if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return host;
+      const localIpMatch = host.match(/^(\d{1,3})-(\d{1,3})-(\d{1,3})-(\d{1,3})\.local-ip\.sh$/i);
+      if (localIpMatch) {
+        return `${localIpMatch[1]}.${localIpMatch[2]}.${localIpMatch[3]}.${localIpMatch[4]}`;
+      }
+      return `${host}:${u.port || (u.protocol === "https:" ? "443" : "80")}`;
+    } catch (_) {
+      if (/^\d{1,3}(\.\d{1,3}){3}$/.test(s)) return s;
+      return s.replace(/\/+$/, "").toLowerCase();
+    }
+  };
+  const selectPreferredPeerUrl = (peer, currentProtocol = location.protocol) => {
+    if (!peer || typeof peer !== "object") return "";
+    const secure = typeof peer.secureUrl === "string" ? peer.secureUrl.trim()
+      : (typeof peer.secure === "string" ? peer.secure.trim() : "");
+    const plain = typeof peer.url === "string" ? peer.url.trim()
+      : (peer.ip ? `http://${peer.ip}:${peer.port || 8080}/` : "");
+    if (currentProtocol === "https:" && /^https:\/\//i.test(secure)) return secure;
+    return plain || secure;
+  };
+  const mergeDiscoveredTvs = ({ currentUrl = "", currentIp = "", livePeers = [], savedTvs = [], currentProtocol = location.protocol } = {}) => {
+    const currentKeys = new Set();
+    const curClean = String(currentUrl || "").replace(/\/+$/, "").toLowerCase();
+    if (curClean) currentKeys.add(curClean);
+    const curId = normalizeTvIdentityKey(currentUrl, currentIp);
+    if (curId) currentKeys.add(curId);
+    if (currentIp) currentKeys.add(String(currentIp).trim());
+    const seen = new Set(currentKeys);
+    const out = [];
+    for (const p of (Array.isArray(livePeers) ? livePeers : [])) {
+      if (!p) continue;
+      const url = selectPreferredPeerUrl(p, currentProtocol);
+      if (!url) continue;
+      const idKey = normalizeTvIdentityKey(url, p.ip);
+      const urlKey = url.replace(/\/+$/, "").toLowerCase();
+      if (seen.has(idKey) || seen.has(urlKey)) continue;
+      seen.add(idKey);
+      seen.add(urlKey);
+      out.push({
+        name: (p.name && String(p.name).trim()) || p.ip || url.replace(/^https?:\/\//, ""),
+        url,
+        ip: p.ip || (/^\d{1,3}(\.\d{1,3}){3}$/.test(idKey) ? idKey : ""),
+        secureUrl: p.secureUrl || p.secure || "",
+        live: true,
+        method: p.method || "lan"
+      });
+    }
+    for (const s of (Array.isArray(savedTvs) ? savedTvs : [])) {
+      if (!s || !s.url) continue;
+      const url = selectPreferredPeerUrl(s, currentProtocol);
+      if (!url) continue;
+      const idKey = normalizeTvIdentityKey(url, s.ip);
+      const urlKey = url.replace(/\/+$/, "").toLowerCase();
+      if (seen.has(idKey) || seen.has(urlKey)) continue;
+      seen.add(idKey);
+      seen.add(urlKey);
+      out.push({
+        name: (s.name && String(s.name).trim()) || s.ip || url.replace(/^https?:\/\//, ""),
+        url,
+        ip: s.ip || (/^\d{1,3}(\.\d{1,3}){3}$/.test(idKey) ? idKey : ""),
+        secureUrl: s.secureUrl || "",
+        live: false,
+        method: "saved"
+      });
+    }
+    return out;
+  };
+  const parseQrTvTarget = (rawPayload, currentOrigin = location.origin, currentPathname = location.pathname) => {
+    let s = String(rawPayload || "").trim();
+    if (!s) return { ok: false, reason: "empty", url: "", label: "" };
+    if (/^(javascript|data|vbscript|file|tel|mailto|sms|wifi):/i.test(s)) {
+      return { ok: false, reason: "unsupported_scheme", url: "", label: "" };
+    }
+    if (s.startsWith("{") && s.endsWith("}")) {
+      try {
+        const obj = JSON.parse(s);
+        if (obj && typeof obj.url === "string") {
+          const inner = parseQrTvTarget(obj.url, currentOrigin, currentPathname);
+          if (inner.ok && obj.name) inner.label = String(obj.name).trim();
+          return inner;
+        }
+      } catch (_) {
+        return { ok: false, reason: "invalid_json", url: "", label: "" };
+      }
+    }
+    if (/^cinetv:\/\//i.test(s)) s = "http://" + s.slice("cinetv://".length);
+    if (/^(?:10|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.\d{1,3}\.\d{1,3}(?::\d{1,5})?(?:\/[^\s]*)?$/i.test(s)) {
+      const hasPort = /^[^/]+:\d+/.test(s);
+      const hasSlash = s.includes("/");
+      const normalized = hasPort
+        ? `http://${s}${hasSlash ? "" : "/"}`
+        : `http://${s.replace(/^([^/]+)/, "$1:8080")}${hasSlash ? "" : "/"}`;
+      return { ok: true, kind: "lan", url: normalized, label: s.split("/")[0] };
+    }
+    if (/^https?:\/\//i.test(s)) {
+      let u;
+      try { u = new URL(s); } catch (_) { return { ok: false, reason: "invalid_url", url: "", label: "" }; }
+      const host = u.hostname.toLowerCase();
+      const isLanIp = /^(?:10|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.\d{1,3}\.\d{1,3}$/.test(host);
+      const isLocalIpDomain = /^\d{1,3}-\d{1,3}-\d{1,3}-\d{1,3}\.local-ip\.sh$/.test(host) || host.endsWith(".local");
+      const isRelay = /(?:^|[#&?])p=[^&]+/i.test(u.hash || "") || u.searchParams.has("p");
+      const hasPairingKey = u.searchParams.has("k") || /(?:^|[#&?])k=[^&]+/i.test(u.hash || "");
+      const isCineTvPort = ["8080", "8081", "8765", "9443", "7443", "10443"].includes(u.port);
+      if (isLanIp || isLocalIpDomain || isRelay || hasPairingKey || isCineTvPort) {
+        return {
+          ok: true,
+          kind: isRelay ? "relay" : (isLocalIpDomain ? "https_lan" : "lan"),
+          url: u.toString(),
+          label: isRelay ? "CineTV Relay" : u.host
+        };
+      }
+      return { ok: false, reason: "not_cinetv", url: "", label: "" };
+    }
+    if (/^ctv[_-][a-z0-9_-]{4,64}$/i.test(s)) {
+      const base = `${String(currentOrigin || "").replace(/\/+$/, "")}${currentPathname || "/"}`;
+      return { ok: true, kind: "relay", url: `${base}#p=${encodeURIComponent(s)}`, label: s };
+    }
+    return { ok: false, reason: "not_cinetv", url: "", label: "" };
+  };
+  const saveTvEntry = (name, url, extra = {}) => {
     if (!url) return;
     try {
       const cleanUrl = url.replace(/\/+$/, "");
-      const list = loadSavedTvs().filter(x => (x.url || "").replace(/\/+$/, "") !== cleanUrl);
-      list.unshift({ name: name || cleanUrl, url: cleanUrl, lastSeen: Date.now() });
+      const idKey = normalizeTvIdentityKey(cleanUrl, extra.ip || "");
+      const list = loadSavedTvs().filter(x => {
+        const xu = (x.url || "").replace(/\/+$/, "");
+        if (xu === cleanUrl) return false;
+        const xk = normalizeTvIdentityKey(xu, x.ip || "");
+        return !idKey || !xk || xk !== idKey;
+      });
+      list.unshift({
+        name: name || cleanUrl,
+        url: cleanUrl,
+        ip: extra.ip || (/^\d{1,3}(\.\d{1,3}){3}$/.test(idKey) ? idKey : ""),
+        secureUrl: extra.secureUrl || "",
+        lastSeen: Date.now()
+      });
       localStorage.setItem(SAVED_TVS_KEY, JSON.stringify(list.slice(0, 12)));
     } catch (_) {}
   };
   const currentTvBaseUrl = () => RELAY ? (location.origin + location.pathname + "#p=" + encodeURIComponent(PEER || "")) : location.origin;
-  const formatTvInput = raw => {
-    const s = String(raw || "").trim();
-    if (!s) return "";
-    if (/^https?:\/\//i.test(s)) return s;
-    // IPv4 with optional port (e.g. 192.168.1.50 or 192.168.1.50:8080)
-    if (/^\d{1,3}(\.\d{1,3}){3}(:\d+)?(\/.*)?$/.test(s)) {
-      return "http://" + (s.includes(":") ? s : s + ":8080") + "/";
-    }
-    // Hostname / local-ip.sh
-    if (s.includes(".") || s.includes(":")) return "http://" + s;
-    // Otherwise treat as CineTV Relay Peer ID
-    return location.origin + location.pathname + "#p=" + encodeURIComponent(s);
+  const absorbPeers = peers => {
+    if (!Array.isArray(peers)) return;
+    latestTvInfo.peers = peers;
+    peers.forEach(p => {
+      if (!p) return;
+      const pref = selectPreferredPeerUrl(p, location.protocol);
+      if (pref) saveTvEntry(p.name, pref, { ip: p.ip || "", secureUrl: p.secureUrl || p.secure || "" });
+    });
   };
   const refreshTvInfo = async () => {
     try {
@@ -3673,125 +3847,356 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
         latestTvInfo.name = info.name;
         $("status").dataset.tv = info.name;
         if (reconnectCtrl.isOnline) $("status").textContent = info.name;
-        saveTvEntry(info.name, currentTvBaseUrl());
       }
-      if (info && Array.isArray(info.peers)) {
-        latestTvInfo.peers = info.peers;
-        info.peers.forEach(p => { if (p && p.url) saveTvEntry(p.name, p.url); });
+      if (info && info.ip) latestTvInfo.ip = info.ip;
+      if (info && info.secure) latestTvInfo.secure = info.secure;
+      if (info && info.name) {
+        saveTvEntry(info.name, currentTvBaseUrl(), { ip: latestTvInfo.ip, secureUrl: latestTvInfo.secure });
       }
+      if (info && Array.isArray(info.peers)) absorbPeers(info.peers);
       return info;
     } catch (_) {
       return null;
     }
   };
+  const scanNetworkPeers = async (active = true) => {
+    try {
+      const res = await open(active ? "peers?scan=1" : "peers");
+      if (res && Array.isArray(res.peers)) {
+        if (res.self && res.self.name) latestTvInfo.name = res.self.name;
+        if (res.self && res.self.ip) latestTvInfo.ip = res.self.ip;
+        if (res.self && res.self.secureUrl) latestTvInfo.secure = res.self.secureUrl;
+        absorbPeers(res.peers);
+        return res.peers;
+      }
+    } catch (_) {}
+    const info = await refreshTvInfo();
+    return (info && Array.isArray(info.peers)) ? info.peers : (latestTvInfo.peers || []);
+  };
+
+  let jsQrLoadPromise = null;
+  const ensureJsQr = () => {
+    if (typeof window.jsQR === "function") return Promise.resolve(window.jsQR);
+    if (jsQrLoadPromise) return jsQrLoadPromise;
+    jsQrLoadPromise = new Promise(resolve => {
+      const s = document.createElement("script");
+      s.src = "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js";
+      s.async = true;
+      s.onload = () => resolve(typeof window.jsQR === "function" ? window.jsQR : null);
+      s.onerror = () => resolve(null);
+      document.head.appendChild(s);
+    });
+    return jsQrLoadPromise;
+  };
+  let cachedBarcodeDetector = undefined;
+  const getBarcodeDetector = () => {
+    if (cachedBarcodeDetector !== undefined) return cachedBarcodeDetector;
+    try {
+      if ("BarcodeDetector" in window) {
+        cachedBarcodeDetector = new window.BarcodeDetector({ formats: ["qr_code"] });
+      } else {
+        cachedBarcodeDetector = null;
+      }
+    } catch (_) {
+      cachedBarcodeDetector = null;
+    }
+    return cachedBarcodeDetector;
+  };
+  const decodeQrFromSource = async (source, width, height, canvasRef) => {
+    const det = getBarcodeDetector();
+    if (det) {
+      try {
+        const codes = await det.detect(source);
+        if (codes && codes.length && codes[0].rawValue) return codes[0].rawValue;
+      } catch (_) {}
+    }
+    const jsQR = await ensureJsQr();
+    if (!jsQR || !width || !height) return "";
+    const maxDim = 900;
+    const scale = Math.min(1, maxDim / Math.max(width, height));
+    const cw = Math.max(1, Math.round(width * scale));
+    const ch = Math.max(1, Math.round(height * scale));
+    const canvas = canvasRef || document.createElement("canvas");
+    if (canvas.width !== cw) canvas.width = cw;
+    if (canvas.height !== ch) canvas.height = ch;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return "";
+    ctx.drawImage(source, 0, 0, cw, ch);
+    const imgData = ctx.getImageData(0, 0, cw, ch);
+    const hit = jsQR(imgData.data, cw, ch, { inversionAttempts: "attemptBoth" });
+    return hit && hit.data ? hit.data : "";
+  };
+
   const openTvSwitcher = async () => {
-    const renderSwitcher = (scanning = false) => {
-      const curName = latestTvInfo.name || $("status").dataset.tv || "Bağlı TV";
-      const curUrl = currentTvBaseUrl().replace(/\/+$/, "");
-      const seen = new Set([curUrl]);
-      const others = [];
-      for (const p of (latestTvInfo.peers || [])) {
-        if (!p || !p.url) continue;
-        const u = p.url.replace(/\/+$/, "");
-        if (seen.has(u)) continue;
-        seen.add(u);
-        others.push({ name: p.name || u, url: p.url, live: true });
+    stopQrScanner();
+    let isScanningPeers = true;
+    const computeOthers = () => mergeDiscoveredTvs({
+      currentUrl: currentTvBaseUrl(),
+      currentIp: latestTvInfo.ip || "",
+      livePeers: latestTvInfo.peers || [],
+      savedTvs: loadSavedTvs(),
+      currentProtocol: location.protocol
+    });
+    const renderPeerListInto = () => {
+      const others = computeOthers();
+      const cntEl = $("tvOtherCount");
+      const btnEl = $("tvSwScan");
+      const listEl = $("tvOtherList");
+      if (cntEl) cntEl.textContent = `Diğer Televizyonlar (${others.length})`;
+      if (btnEl) {
+        btnEl.disabled = isScanningPeers;
+        btnEl.textContent = isScanningPeers ? "Taranıyor…" : "↻ Yeniden Tara";
       }
-      for (const s of loadSavedTvs()) {
-        const u = (s.url || "").replace(/\/+$/, "");
-        if (!u || seen.has(u)) continue;
-        seen.add(u);
-        others.push({ name: s.name || u, url: s.url, live: false });
+      if (!listEl) return;
+      if (!others.length) {
+        listEl.innerHTML = `<div style="font-size:13px;color:var(--dim);padding:13px 14px;border-radius:16px;background:rgba(255,255,255,.04);border:1px dashed rgba(255,255,255,.14);line-height:1.45">${isScanningPeers ? "Aynı Wi-Fi ağındaki CineTV cihazları taranıyor…" : "Aynı Wi-Fi ağında başka bir CineTV bulunmadı. Aşağıdan QR kod okutarak diğer TV'ye anında bağlanabilirsiniz."}</div>`;
+        return;
       }
-      sheet.innerHTML = `
-        <div class="sheet-hdr">
-          <div class="sheet-handle"></div>
-          <button type="button" class="sheet-back" id="tvSwBack">← Geri</button>
-          <div class="sheet-title">TV Seç &amp; Değiştir</div>
-          <button type="button" class="sheet-close" id="tvSwClose">✕</button>
-        </div>
-        <h3 style="margin:2px 0 6px;font-size:20px">Bağlı Televizyon</h3>
-        <div class="tv-list">
-          <div class="tv-item cur">
-            <span class="dot ${reconnectCtrl.isOnline ? "on" : "reconnecting"}"></span>
+      listEl.innerHTML = others.map(p => {
+        const subtitle = p.ip ? `${p.ip} · ${p.live ? "Aynı Wi-Fi" : "Kayıtlı"}` : p.url.replace(/^https?:\/\//, "");
+        return `
+          <button type="button" class="tv-item" data-tv-url="${esc(p.url)}" data-tv-name="${esc(p.name)}" data-tv-ip="${esc(p.ip || "")}">
+            <span class="dot ${p.live ? "on" : ""}"></span>
             <div class="tv-item-info">
-              <b>${esc(curName)}</b>
-              <small>${esc(RELAY ? ("Relay: " + (PEER || "")) : location.host)}</small>
+              <b>${esc(p.name)}</b>
+              <small>${esc(subtitle)}</small>
             </div>
-            <span class="tv-badge">${reconnectCtrl.isOnline ? "Bağlı" : "Bağlanıyor"}</span>
-          </div>
-        </div>
-        <div style="display:flex;align-items:center;justify-content:space-between;margin:14px 2px 6px">
-          <span style="font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)">Diğer Televizyonlar (${others.length})</span>
-          <button type="button" id="tvSwScan" style="border:0;background:none;color:#7dd3fc;font-size:12.5px;font-weight:700;cursor:pointer">${scanning ? "Taranıyor…" : "↻ Ağda Tara"}</button>
-        </div>
-        <div class="tv-list" id="tvOtherList">
-          ${others.length ? others.map(p => `
-            <button type="button" class="tv-item" data-tv-url="${esc(p.url)}">
-              <span class="dot ${p.live ? "on" : ""}"></span>
-              <div class="tv-item-info">
-                <b>${esc(p.name)}</b>
-                <small>${esc(p.url.replace(/^https?:\/\//, ""))}</small>
-              </div>
-              <span style="font-size:12px;font-weight:700;color:${p.live ? "#7dd3fc" : "var(--dim)"}">${p.live ? "Ağda →" : "Kayıtlı →"}</span>
-            </button>`).join("") : `<div style="font-size:13px;color:var(--dim);padding:12px 14px;border-radius:16px;background:rgba(255,255,255,.04);border:1px dashed rgba(255,255,255,.14)">Aynı Wi-Fi ağında başka bir CineTV otomatik bulunmadı. Aşağıdan IP adresi yazarak doğrudan geçiş yapabilirsiniz.</div>`}
-        </div>
-        <div style="margin-top:14px">
-          <div style="font-size:12px;font-weight:700;color:var(--dim);margin-bottom:4px">IP Adresi veya Adres ile Başka TV'ye Bağlan</div>
-          <form class="tv-manual" id="tvManualForm">
-            <input id="tvManualInput" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Örn: 192.168.1.50 veya http://...">
-            <button type="submit" class="btn">Bağlan</button>
-          </form>
-        </div>
-        <div style="display:flex;gap:10px;margin-top:14px">
-          <button type="button" class="btn ghost" id="tvReconnectBtn" style="flex:1;padding:12px;font-size:13.5px">↻ Bağlantıyı Yenile</button>
-          <button type="button" class="btn ghost" id="tvForgetBtn" style="flex:1;padding:12px;font-size:13.5px;border-color:rgba(248,113,113,.38);color:#fca5a5">Eşleşmeyi Sıfırla</button>
-        </div>`;
-      if ($("tvSwBack")) $("tvSwBack").onclick = () => closeSheet(false);
-      if ($("tvSwClose")) $("tvSwClose").onclick = () => closeSheet(false);
-      if ($("tvSwScan")) $("tvSwScan").onclick = async () => {
-        renderSwitcher(true);
-        await refreshTvInfo();
-        renderSwitcher(false);
-      };
-      sheet.querySelectorAll("[data-tv-url]").forEach(btn => {
+            <span style="font-size:12px;font-weight:700;color:${p.live ? "#7dd3fc" : "var(--dim)"}">${p.live ? "Ağda →" : "Kayıtlı →"}</span>
+          </button>`;
+      }).join("");
+      listEl.querySelectorAll("[data-tv-url]").forEach(btn => {
         btn.onclick = () => {
           const target = btn.dataset.tvUrl;
           if (!target) return;
+          stopQrScanner();
+          saveTvEntry(btn.dataset.tvName || target, target, { ip: btn.dataset.tvIp || "" });
           toast("Diğer TV'ye geçiliyor…");
           location.href = target;
         };
       });
-      if ($("tvManualForm")) $("tvManualForm").onsubmit = e => {
-        e.preventDefault();
-        const url = formatTvInput($("tvManualInput").value);
-        if (!url) { toast("Geçerli bir TV IP adresi girin"); return; }
-        saveTvEntry($("tvManualInput").value.trim(), url);
-        toast("TV'ye bağlanılıyor…");
-        location.href = url;
-      };
-      if ($("tvReconnectBtn")) $("tvReconnectBtn").onclick = () => {
-        closeSheet(false);
-        reconnectCtrl.scheduleProbe(true, false);
-        toast("TV bağlantısı yenileniyor…");
-      };
-      if ($("tvForgetBtn")) $("tvForgetBtn").onclick = () => {
-        token = null;
+    };
+
+    const curName = latestTvInfo.name || $("status").dataset.tv || "Bağlı TV";
+    const curSub = RELAY ? ("Relay · " + (PEER || "")) : (latestTvInfo.ip || location.host);
+    const needHttpsForCam = !window.isSecureContext && location.protocol === "http:" && /^https:\/\//i.test(latestTvInfo.secure || "");
+
+    sheet.innerHTML = `
+      <div class="sheet-hdr">
+        <div class="sheet-handle"></div>
+        <button type="button" class="sheet-back" id="tvSwBack">← Geri</button>
+        <div class="sheet-title">TV Seç &amp; Değiştir</div>
+        <button type="button" class="sheet-close" id="tvSwClose">✕</button>
+      </div>
+      <h3 style="margin:2px 0 6px;font-size:20px">Bağlı Televizyon</h3>
+      <div class="tv-list">
+        <div class="tv-item cur">
+          <span class="dot ${reconnectCtrl.isOnline ? "on" : "reconnecting"}"></span>
+          <div class="tv-item-info">
+            <b>${esc(curName)}</b>
+            <small>${esc(curSub)}</small>
+          </div>
+          <span class="tv-badge">${reconnectCtrl.isOnline ? "Bağlı" : "Bağlanıyor"}</span>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 2px 6px">
+        <span id="tvOtherCount" style="font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)">Diğer Televizyonlar (0)</span>
+        <button type="button" id="tvSwScan" class="tv-scan-btn">Taranıyor…</button>
+      </div>
+      <div class="tv-list" id="tvOtherList"></div>
+      <div class="tv-qr-card">
+        <div class="tv-qr-head">
+          <div>
+            <b>QR Kod ile Başka TV'ye Bağlan</b>
+            <small>Diğer TV'de CineTV telefon bağlantısı QR kodunu okutun</small>
+          </div>
+        </div>
+        <div class="tv-qr-stage" id="tvQrStage">
+          <video id="tvQrVideo" playsinline muted autoplay></video>
+          <div class="tv-qr-reticle"><div class="tv-qr-laser"></div></div>
+        </div>
+        <div class="tv-qr-actions">
+          <button type="button" class="btn" id="tvQrStartBtn">QR Kod Tara</button>
+          <label class="btn ghost" for="tvQrFileInput" style="margin:0">Fotoğraftan Tara</label>
+          <input id="tvQrFileInput" type="file" accept="image/*" capture="environment" style="display:none">
+        </div>
+        ${needHttpsForCam ? `<button type="button" class="btn ghost" id="tvQrHttpsBtn" style="margin-top:8px;min-height:44px;padding:10px 14px;font-size:13px;border-radius:14px;border-color:rgba(125,211,252,.38);color:#7dd3fc">Canlı Kamera için HTTPS Moduna Geç</button>` : ""}
+        <div class="tv-qr-status" id="tvQrStatus">Kamera veya fotoğraf ile QR kod okutabilirsiniz.</div>
+      </div>
+      <div style="display:flex;gap:10px;margin-top:14px">
+        <button type="button" class="btn ghost" id="tvReconnectBtn" style="flex:1;padding:12px;font-size:13.5px">↻ Bağlantıyı Yenile</button>
+        <button type="button" class="btn ghost" id="tvForgetBtn" style="flex:1;padding:12px;font-size:13.5px;border-color:rgba(248,113,113,.38);color:#fca5a5">Eşleşmeyi Sıfırla</button>
+      </div>`;
+
+    const setQrStatus = (msg, kind = "") => {
+      const el = $("tvQrStatus");
+      if (!el) return;
+      el.textContent = msg;
+      el.className = "tv-qr-status" + (kind ? " " + kind : "");
+    };
+    const handleScannedPayload = raw => {
+      const parsed = parseQrTvTarget(raw, location.origin, location.pathname);
+      if (!parsed.ok) {
+        setQrStatus("Bu QR kod bir CineTV bağlantı koduna ait değil.", "err");
+        return false;
+      }
+      try { navigator.vibrate?.([18, 26, 14]); } catch (_) {}
+      stopQrScanner();
+      saveTvEntry(parsed.label || "CineTV", parsed.url);
+      setQrStatus("CineTV bulundu, bağlanılıyor…", "ok");
+      toast("QR kod okundu, TV'ye geçiliyor…");
+      setTimeout(() => { location.href = parsed.url; }, 220);
+      return true;
+    };
+
+    const startLiveQrScanner = async () => {
+      const stage = $("tvQrStage");
+      const video = $("tvQrVideo");
+      const startBtn = $("tvQrStartBtn");
+      if (!stage || !video || !startBtn) return;
+      if (qrScannerCleanup) {
+        stopQrScanner();
+        return;
+      }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        setQrStatus(
+          needHttpsForCam
+            ? "Canlı kamera için HTTPS gerekir. Yukarıdan HTTPS moduna geçin veya Fotoğraftan Tara'yı kullanın."
+            : "Bu tarayıcıda canlı kamera kullanılamıyor. Fotoğraftan Tara ile kameradan fotoğraf çekip okutabilirsiniz.",
+          "err"
+        );
+        return;
+      }
+      setQrStatus("Kamera açılıyor…");
+      startBtn.disabled = true;
+      let stream = null;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" }, width: { ideal: 960 }, height: { ideal: 960 } },
+          audio: false
+        });
+      } catch (err) {
+        startBtn.disabled = false;
+        const msg = (err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError"))
+          ? "Kamera izni verilmedi. Tarayıcı iznini açın veya Fotoğraftan Tara'yı kullanın."
+          : "Kamera başlatılamadı. Fotoğraftan Tara seçeneğini kullanabilirsiniz.";
+        setQrStatus(msg, "err");
+        return;
+      }
+      startBtn.disabled = false;
+      startBtn.textContent = "Kamerayı Kapat";
+      stage.classList.add("on");
+      video.srcObject = stream;
+      try { await video.play(); } catch (_) {}
+      setQrStatus("TV ekranındaki QR kodu çerçevenin içine tutun.");
+
+      let alive = true;
+      let timerId = 0;
+      let lastRejectAt = 0;
+      const workCanvas = document.createElement("canvas");
+      const scanFrame = async () => {
+        if (!alive) return;
         try {
-          localStorage.removeItem("cinetv.k");
-          sessionStorage.removeItem("cinetv.k");
-          localStorage.removeItem("cinetv.p");
-          setCookie("cinetv_k", "");
+          if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
+            const raw = await decodeQrFromSource(video, video.videoWidth, video.videoHeight, workCanvas);
+            if (!alive) return;
+            if (raw) {
+              const now = Date.now();
+              if (handleScannedPayload(raw)) return;
+              if (now - lastRejectAt > 1400) lastRejectAt = now;
+            }
+          }
         } catch (_) {}
-        closeSheet(false);
-        toast("Eşleşme sıfırlandı");
-        pair();
+        if (alive) timerId = window.setTimeout(scanFrame, 190);
+      };
+      timerId = window.setTimeout(scanFrame, 260);
+
+      qrScannerCleanup = () => {
+        alive = false;
+        clearTimeout(timerId);
+        try { stream.getTracks().forEach(tr => tr.stop()); } catch (_) {}
+        try { video.pause(); video.srcObject = null; } catch (_) {}
+        if (stage) stage.classList.remove("on");
+        if (startBtn) {
+          startBtn.disabled = false;
+          startBtn.textContent = "QR Kod Tara";
+        }
       };
     };
-    renderSwitcher(true);
+
+    if ($("tvSwBack")) $("tvSwBack").onclick = () => closeSheet(false);
+    if ($("tvSwClose")) $("tvSwClose").onclick = () => closeSheet(false);
+    if ($("tvSwScan")) $("tvSwScan").onclick = async () => {
+      if (isScanningPeers) return;
+      isScanningPeers = true;
+      renderPeerListInto();
+      await scanNetworkPeers(true);
+      isScanningPeers = false;
+      if (sheetOpen) renderPeerListInto();
+    };
+    if ($("tvQrStartBtn")) $("tvQrStartBtn").onclick = () => startLiveQrScanner();
+    if ($("tvQrHttpsBtn")) $("tvQrHttpsBtn").onclick = () => {
+      stopQrScanner();
+      if (latestTvInfo.secure) location.href = latestTvInfo.secure;
+    };
+    if ($("tvQrFileInput")) $("tvQrFileInput").onchange = async e => {
+      const file = e.target && e.target.files && e.target.files[0];
+      if (!file) return;
+      e.target.value = "";
+      stopQrScanner();
+      setQrStatus("QR kod okunuyor…");
+      try {
+        let bmp = null;
+        let raw = "";
+        if (typeof createImageBitmap === "function") {
+          bmp = await createImageBitmap(file);
+          raw = await decodeQrFromSource(bmp, bmp.width, bmp.height);
+          try { bmp.close(); } catch (_) {}
+        } else {
+          const objUrl = URL.createObjectURL(file);
+          try {
+            const img = await new Promise((res, rej) => {
+              const im = new Image();
+              im.onload = () => res(im);
+              im.onerror = rej;
+              im.src = objUrl;
+            });
+            raw = await decodeQrFromSource(img, img.naturalWidth, img.naturalHeight);
+          } finally {
+            URL.revokeObjectURL(objUrl);
+          }
+        }
+        if (raw) {
+          handleScannedPayload(raw);
+        } else {
+          setQrStatus("Fotoğrafta QR kod algılanamadı. Daha net bir çekimle tekrar deneyin.", "err");
+        }
+      } catch (_) {
+        setQrStatus("Fotoğraf okunamadı. Tekrar deneyin.", "err");
+      }
+    };
+    if ($("tvReconnectBtn")) $("tvReconnectBtn").onclick = () => {
+      closeSheet(false);
+      reconnectCtrl.scheduleProbe(true, false);
+      toast("TV bağlantısı yenileniyor…");
+    };
+    if ($("tvForgetBtn")) $("tvForgetBtn").onclick = () => {
+      token = null;
+      try {
+        localStorage.removeItem("cinetv.k");
+        sessionStorage.removeItem("cinetv.k");
+        localStorage.removeItem("cinetv.p");
+        setCookie("cinetv_k", "");
+      } catch (_) {}
+      closeSheet(false);
+      toast("Eşleşme sıfırlandı");
+      pair();
+    };
+
+    renderPeerListInto();
     showSheetSurface();
-    await refreshTvInfo();
-    if (sheetOpen) renderSwitcher(false);
+    await scanNetworkPeers(true);
+    isScanningPeers = false;
+    if (sheetOpen) renderPeerListInto();
   };
 
   if ($("tvPick")) {

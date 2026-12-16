@@ -5,6 +5,7 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Shader;
@@ -19,23 +20,25 @@ import java.util.Iterator;
 import java.util.List;
 
 /**
- * Photorealistic Liquid Glass 3D bevel contour (Kyant0/AndroidLiquidGlass inspired):
- *  - Crisp optical Fresnel specular rim (top-left primary catchlight + cool sapphire bounce)
- *  - Subtle chromatic dispersion micro-prism along the inner edge (cyan/lavender/rose split)
- *  - Clear volumetric focus halo for unmistakable 10-foot TV focus legibility
- *
- * Shaders are quantized & cached across animation frames and animators are cancelled on detach
- * for zero leaks and zero stutter on low-RAM TVs.
+ * Focus-reactive Liquid Glass 3D bevel contour &amp; specular glint sweep:
+ * <ul>
+ *   <li>Directional Fresnel specular rim whose light angle shifts dynamically with {@link SpatialOptics}.</li>
+ *   <li>Animated diagonal optical glass shine sweep on focus entry.</li>
+ *   <li>Subtle chromatic dispersion micro-prism along the inner edge.</li>
+ *   <li>Soft volumetric focus aura tinted to the room's natural specular light.</li>
+ * </ul>
  */
 public class GlassBevelView extends View {
 
     private static boolean isChromaticAberrationEnabled = true;
-    private static final DecelerateInterpolator DECEL = new DecelerateInterpolator();
+    private static final DecelerateInterpolator DECEL = new DecelerateInterpolator(1.6f);
     private static final List<WeakReference<GlassBevelView>> activeChromaBorders = new ArrayList<>();
 
     private final Paint bevelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint prismPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint auraPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint sweepPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Matrix sweepMatrix = new Matrix();
     private final RectF strokeRect = new RectF();
     private final RectF innerPrismRect = new RectF();
 
@@ -44,14 +47,24 @@ public class GlassBevelView extends View {
     private final boolean lowTier;
     private boolean isFocused = false;
     private float focusProgress = 0.0f;
+    private float sweepProgress = 1.0f;
     private ValueAnimator focusAnimator;
+    private ValueAnimator sweepAnimator;
 
     private int cachedW = -1, cachedH = -1;
     private int cachedFocusBucket = -1;
+    private int cachedLightBucket = Integer.MIN_VALUE;
     private String cachedMaterial = null;
     private Shader cachedBevelShader;
     private Shader cachedPrismShader;
+    private Shader cachedSweepShader;
     private int cachedAuraRgb = 0xFFFFFF;
+
+    private final Runnable opticsListener = () -> {
+        if (isAttachedToWindow() && getVisibility() == VISIBLE) {
+            invalidate();
+        }
+    };
 
     public GlassBevelView(Context ctx, float cornerRadius, boolean isCircle) {
         super(ctx);
@@ -103,10 +116,14 @@ public class GlassBevelView extends View {
         if (focusAnimator != null && focusAnimator.isRunning()) {
             focusAnimator.cancel();
         }
+        if (sweepAnimator != null && sweepAnimator.isRunning()) {
+            sweepAnimator.cancel();
+        }
 
-        final long dur = PerformanceProfile.animationMs(getContext(), 150);
+        final long dur = PerformanceProfile.animationMs(getContext(), 170);
         if (dur <= 0L) {
             focusProgress = focused ? 1.0f : 0.0f;
+            sweepProgress = 1.0f;
             invalidate();
             return;
         }
@@ -122,13 +139,38 @@ public class GlassBevelView extends View {
             invalidate();
         });
         focusAnimator.start();
+
+        if (focused && !MotionChoreographer.reduced(getContext())) {
+            sweepProgress = 0f;
+            sweepAnimator = ValueAnimator.ofFloat(0f, 1f);
+            sweepAnimator.setDuration(PerformanceProfile.animationMs(getContext(), 440));
+            sweepAnimator.setInterpolator(DECEL);
+            sweepAnimator.addUpdateListener(a -> {
+                sweepProgress = (Float) a.getAnimatedValue();
+                invalidate();
+            });
+            sweepAnimator.start();
+        } else {
+            sweepProgress = 1.0f;
+        }
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        SpatialOptics.registerListener(opticsListener);
     }
 
     @Override
     protected void onDetachedFromWindow() {
+        SpatialOptics.unregisterListener(opticsListener);
         if (focusAnimator != null) {
             focusAnimator.cancel();
             focusAnimator = null;
+        }
+        if (sweepAnimator != null) {
+            sweepAnimator.cancel();
+            sweepAnimator = null;
         }
         synchronized (activeChromaBorders) {
             for (Iterator<WeakReference<GlassBevelView>> it = activeChromaBorders.iterator(); it.hasNext(); ) {
@@ -148,36 +190,63 @@ public class GlassBevelView extends View {
         final float pad = 1.2f;
         strokeRect.set(pad, pad, w - pad, h - pad);
 
-        // Quantize focus into 6 buckets & key on room material so shaders aren't reallocated per frame
         final int bucket = Math.round(focusProgress * 5f);
+        final float nx = SpatialOptics.focusNx();
+        final float ny = SpatialOptics.focusNy();
+        final int lightBucket = SpatialOptics.lightBucket(nx, ny);
         final String mat = Glass.material != null ? Glass.material : com.cinetv.launcher.service.ThemeManager.MAT_CLEAR;
-        if (w != cachedW || h != cachedH || bucket != cachedFocusBucket || !mat.equals(cachedMaterial) || cachedBevelShader == null) {
+
+        if (w != cachedW || h != cachedH || bucket != cachedFocusBucket || lightBucket != cachedLightBucket
+                || !mat.equals(cachedMaterial) || cachedBevelShader == null) {
             cachedW = w;
             cachedH = h;
             cachedFocusBucket = bucket;
+            cachedLightBucket = lightBucket;
             cachedMaterial = mat;
             float f = bucket / 5f;
-            int aTop = (int) (88 + f * 160);
-            int aMid = (int) (42 + f * 144);
-            int aBot = (int) (50 + f * 150);
+            int aTop = (int) (96 + f * 154);
+            int aMid = (int) (46 + f * 150);
+            int aBot = (int) (54 + f * 154);
             int[] stops = roomBevelColors(mat, aTop, aMid, aBot);
             cachedAuraRgb = roomAuraRgb(mat);
+            float sx = SpatialOptics.specularShiftX(nx) * w * 0.42f;
+            float sy = SpatialOptics.specularShiftY(ny) * h * 0.30f;
             cachedBevelShader = new LinearGradient(
-                    strokeRect.left, strokeRect.top,
-                    strokeRect.right, strokeRect.bottom,
+                    strokeRect.left + sx, strokeRect.top + sy,
+                    strokeRect.right + sx, strokeRect.bottom + sy,
                     stops,
                     new float[]{0f, 0.32f, 0.68f, 1f},
                     Shader.TileMode.CLAMP
             );
             cachedPrismShader = LiquidGlassEngine.chromaticDispersionGradient(
                     strokeRect.left, strokeRect.top, strokeRect.right, strokeRect.bottom,
-                    (int) (24 + f * 72));
+                    (int) (26 + f * 78));
+            float band = Math.max(UiKit.pxf(60), w * 0.45f);
+            cachedSweepShader = new LinearGradient(
+                    0, 0, band, h * 0.7f,
+                    new int[]{Color.TRANSPARENT, Color.argb(32, 255, 255, 255), Color.argb(82, 255, 255, 255), Color.TRANSPARENT},
+                    new float[]{0f, 0.34f, 0.52f, 1f},
+                    Shader.TileMode.CLAMP);
+            sweepPaint.setShader(cachedSweepShader);
         }
 
-        // 1. Restrained volumetric focus halo tinted to the room's natural specular
+        // 0. Animated diagonal specular glass sheen sweep on focus entry
+        if (cachedSweepShader != null && sweepProgress < 0.99f) {
+            float travel = (w * 1.9f) * sweepProgress - w * 0.55f;
+            sweepMatrix.setTranslate(travel, 0f);
+            cachedSweepShader.setLocalMatrix(sweepMatrix);
+            sweepPaint.setAlpha(Math.round(230f * (1f - Math.abs(sweepProgress * 2f - 1f) * 0.45f)));
+            if (isCircle) {
+                canvas.drawOval(strokeRect, sweepPaint);
+            } else {
+                canvas.drawRoundRect(strokeRect, cornerRadius, cornerRadius, sweepPaint);
+            }
+        }
+
+        // 1. Volumetric focus halo tinted to the room's natural specular
         if (focusProgress > 0.02f) {
-            final float auraWidth = 3.0f + focusProgress * 2.0f;
-            final int auraAlpha = (int) (48 * focusProgress);
+            final float auraWidth = 3.2f + focusProgress * 2.8f;
+            final int auraAlpha = (int) (68 * focusProgress);
             auraPaint.setStrokeWidth(auraWidth);
             auraPaint.setColor(Color.argb(auraAlpha, Color.red(cachedAuraRgb), Color.green(cachedAuraRgb), Color.blue(cachedAuraRgb)));
             if (isCircle) {
@@ -195,7 +264,7 @@ public class GlassBevelView extends View {
         if (showPrism) {
             float innerPad = pad + 1.6f;
             innerPrismRect.set(innerPad, innerPad, w - innerPad, h - innerPad);
-            prismPaint.setStrokeWidth(0.95f + focusProgress * 0.45f);
+            prismPaint.setStrokeWidth(0.95f + focusProgress * 0.5f);
             prismPaint.setShader(cachedPrismShader);
             if (isCircle) {
                 canvas.drawOval(innerPrismRect, prismPaint);
@@ -205,8 +274,8 @@ public class GlassBevelView extends View {
             }
         }
 
-        // 3. Precision room-harmonized Fresnel specular bevel rim (hairline at rest, crisp on focus)
-        final float bevelWidth = 1.05f + focusProgress * 1.15f;
+        // 3. Precision room-harmonized directional Fresnel specular bevel rim
+        final float bevelWidth = 1.05f + focusProgress * 1.25f;
         bevelPaint.setStrokeWidth(bevelWidth);
         bevelPaint.setShader(cachedBevelShader);
         if (isCircle) {

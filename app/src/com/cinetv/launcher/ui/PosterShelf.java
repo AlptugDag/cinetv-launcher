@@ -340,11 +340,15 @@ public class PosterShelf extends FrameLayout {
 
     /** Replaces the films; posters load and bake in the background, cases fill in as they arrive. */
     public void setMovies(List<Movie> list) {
-        setMovies(list, true);
+        setMovies(list, true, false);
     }
 
-    /** Search shelves are linear so appending a page never changes the neighbours at the row's wraparound. */
+    /** Search shelves can start cleanly at index 0; linear shelves never wrap bake/cull indices. */
     public void setMovies(List<Movie> list, boolean circular) {
+        setMovies(list, circular, !circular);
+    }
+
+    public void setMovies(List<Movie> list, boolean circular, boolean resetFocusToFirst) {
         this.circular = circular;
         final int gen = ++generation;
         pendingRevealCases.clear();
@@ -358,7 +362,7 @@ public class PosterShelf extends FrameLayout {
             addView(v, new LayoutParams(v.viewWidth(), v.viewHeight()));
             cases.add(v);
         }
-        index = Math.min(index, Math.max(0, max - 1));
+        index = resetFocusToFirst ? 0 : Math.min(index, Math.max(0, max - 1));
         targetPos = index;
         focusPos = index;
         focusVel = 0f;
@@ -367,8 +371,8 @@ public class PosterShelf extends FrameLayout {
         nextCaseRevealUptimeMs = android.os.SystemClock.uptimeMillis();
         // Layout empty slots immediately so their shelf coordinates are already set before the first case finishes baking
         layoutCases();
-        // nearest the focus first (the middle case, then outward on both sides of the ring): the cases in
-        // view are ready long before the ones off screen
+        // Nearest the focus first (center case, then outward on both visible sides):
+        // every visible case on screen is baked immediately even on low-spec TVs.
         for (java.util.concurrent.Future<Bitmap> prev : posterJobs.values()) {
             try { prev.cancel(false); } catch (Throwable ignored) {}
         }
@@ -376,44 +380,82 @@ public class PosterShelf extends FrameLayout {
         final Context app = getContext().getApplicationContext();
         final int ph = Math.round(caseW / DvdCase.ASPECT);
         final boolean lowProf = PerformanceProfile.lowProfile(app);
-        final int immediateRadius = lowProf ? 3 : (max / 2);
-        for (int d = 0; max > 0 && d <= Math.min(immediateRadius, max / 2); d++) {
-            int right = Math.floorMod(index + d, max), left = Math.floorMod(index - d, max);
-            for (int slot : left != right ? new int[]{right, left} : new int[]{right}) {
-                final String url = movies.get(slot).posterUrl;
-                if (url != null && !url.isEmpty() && !url.startsWith("asset:")) {
-                    posterJobs.put(slot, warmers.submit(() -> gen == generation ? PosterCache.load(app, url, caseW, ph) : null));
-                }
+        final List<Integer> bakeOrder = computeBakeOrder(index, max, circular);
+        final int immediateCount = lowProf ? Math.min(bakeOrder.size(), 11) : bakeOrder.size();
+        for (int k = 0; k < immediateCount; k++) {
+            final int slot = bakeOrder.get(k);
+            final String url = movies.get(slot).posterUrl;
+            if (url != null && !url.isEmpty() && !url.startsWith("asset:")) {
+                posterJobs.put(slot, warmers.submit(() -> gen == generation ? PosterCache.load(app, url, caseW, ph) : null));
             }
         }
-        for (int d = 0; max > 0 && d <= Math.min(immediateRadius, max / 2); d++) {
-            int right = Math.floorMod(index + d, max), left = Math.floorMod(index - d, max);
-            bake(right, gen);
-            if (left != right) bake(left, gen);
+        for (int k = 0; k < immediateCount; k++) {
+            bake(bakeOrder.get(k), gen);
         }
-        if (lowProf && max / 2 > immediateRadius) {
-            // Let the center 7 visible cases finish downloading & baking first without thread contention
+        if (immediateCount < bakeOrder.size()) {
             main.postDelayed(() -> {
                 if (gen != generation || movies.isEmpty()) return;
-                int curMax = movies.size();
-                for (int d = immediateRadius + 1; d <= curMax / 2; d++) {
-                    int right = Math.floorMod(index + d, curMax), left = Math.floorMod(index - d, curMax);
-                    for (int slot : left != right ? new int[]{right, left} : new int[]{right}) {
-                        if (slot < 0 || slot >= movies.size()) continue;
-                        final String url = movies.get(slot).posterUrl;
-                        if (url != null && !url.isEmpty() && !url.startsWith("asset:")) {
-                            posterJobs.put(slot, warmers.submit(() -> gen == generation ? PosterCache.load(app, url, caseW, ph) : null));
-                        }
+                for (int k = immediateCount; k < bakeOrder.size(); k++) {
+                    final int slot = bakeOrder.get(k);
+                    if (slot < 0 || slot >= movies.size()) continue;
+                    final String url = movies.get(slot).posterUrl;
+                    if (url != null && !url.isEmpty() && !url.startsWith("asset:")) {
+                        posterJobs.put(slot, warmers.submit(() -> gen == generation ? PosterCache.load(app, url, caseW, ph) : null));
                     }
-                    bake(right, gen);
-                    if (left != right) bake(left, gen);
+                    bake(slot, gen);
                 }
-            }, 140L);
+            }, 120L);
         }
         post(this::layoutCases);
         if (!movies.isEmpty() && index < movies.size() && !lowProf) {
             MovieCatalog.prefetchTrailer(getContext(), movies.get(index));
         }
+    }
+
+    /**
+     * Pure deterministic slot order expanding outward from {@code focusIndex}.
+     * Circular shelves expand symmetrically around the ring; linear shelves stay strictly within {@code [0, count - 1]}
+     * so off-screen tail slots never steal the immediate bake budget from visible search results.
+     */
+    public static List<Integer> computeBakeOrder(int focusIndex, int count, boolean circular) {
+        List<Integer> order = new ArrayList<>(Math.max(0, count));
+        if (count <= 0) return order;
+        int at = Math.max(0, Math.min(focusIndex, count - 1));
+        if (circular) {
+            boolean[] seen = new boolean[count];
+            for (int d = 0; d <= count / 2; d++) {
+                int right = Math.floorMod(at + d, count);
+                if (!seen[right]) {
+                    seen[right] = true;
+                    order.add(right);
+                }
+                int left = Math.floorMod(at - d, count);
+                if (!seen[left]) {
+                    seen[left] = true;
+                    order.add(left);
+                }
+            }
+        } else {
+            int maxDist = Math.max(at, count - 1 - at);
+            order.add(at);
+            for (int d = 1; d <= maxDist; d++) {
+                int right = at + d;
+                if (right < count) order.add(right);
+                int left = at - d;
+                if (left >= 0) order.add(left);
+            }
+        }
+        return order;
+    }
+
+    /**
+     * Pure visibility cull test for a DVD case on the shelf.
+     * The {@code absDist > count / 2f + 0.5f} wraparound cull only applies to circular rings; on a linear
+     * search shelf it would otherwise hide half of the visible cases when focused near the start.
+     */
+    public static boolean shouldCullCase(float centerX, float halfWidth, float shelfWidth, float absDist, int count, boolean circular) {
+        if (centerX + halfWidth < 0f || centerX - halfWidth > shelfWidth) return true;
+        return circular && absDist > count / 2f + 0.5f;
     }
 
     /** This row's posters, downloading in parallel (slot -> job returning decoded Bitmap). */
@@ -431,20 +473,21 @@ public class PosterShelf extends FrameLayout {
      * parallel at exactly the shelf's size, so its cases appear filled instead of one by one. Waits at most waitMs.
      */
     public void warm(List<Movie> list, int count, long waitMs) {
+        warm(list, count, waitMs, true);
+    }
+
+    public void warm(List<Movie> list, int count, long waitMs, boolean forCircular) {
         if (list == null || list.isEmpty()) return;
         final Context app = getContext().getApplicationContext();
         final int w = caseW, h = Math.round(caseW / DvdCase.ASPECT);
         List<java.util.concurrent.Future<?>> jobs = new ArrayList<>();
-        // the same order the shelf bakes in: the focus position first, then outward on both sides of the ring
-        int n = Math.min(list.size(), PerformanceProfile.shelfSize(app)), at = Math.min(index, Math.max(0, n - 1));
-        List<Integer> order = new ArrayList<>();
-        for (int d = 0; n > 0 && d <= n / 2 && order.size() < count; d++) {
-            int r = Math.floorMod(at + d, n), l = Math.floorMod(at - d, n);
-            order.add(r);
-            if (l != r && order.size() < count) order.add(l);
-        }
-        for (int i : order) {
-            final String url = list.get(i).posterUrl;
+        // Same outward order as setMovies: search shelves start from index 0, circular shelves from current index.
+        int n = Math.min(list.size(), PerformanceProfile.shelfSize(app));
+        int at = forCircular ? Math.min(index, Math.max(0, n - 1)) : 0;
+        List<Integer> order = computeBakeOrder(at, n, forCircular);
+        int limit = Math.min(count, order.size());
+        for (int k = 0; k < limit; k++) {
+            final String url = list.get(order.get(k)).posterUrl;
             if (url == null || url.isEmpty() || url.startsWith("asset:")) continue;
             jobs.add(warmers.submit(() -> PosterCache.load(app, url, w, h)));
         }
@@ -465,10 +508,12 @@ public class PosterShelf extends FrameLayout {
         for (DvdCaseView v : cases) v.setCase(null);
     }
 
-    /** More results at the end of the row (search keeps going as the viewer scrolls); the focus stays put. */
+    /** More results at the end of the row (or opposite the focused case on a circular ring); the focus stays put. */
     public void appendMovies(List<Movie> more) {
         if (more == null || more.isEmpty()) return;
         final int gen = generation;
+        final Context app = getContext().getApplicationContext();
+        final int ph = Math.round(caseW / DvdCase.ASPECT);
         // Keep the focus anchored while new search results are added.
         if (anim == null || !anim.isRunning()) {
             targetPos = index;
@@ -477,17 +522,43 @@ public class PosterShelf extends FrameLayout {
         java.util.Set<String> have = new java.util.HashSet<>();
         for (Movie m : movies) have.add(key(m));
         int added = 0;
+        List<DvdCaseView> addedViews = new ArrayList<>();
         for (Movie m : more) {
             if (movies.size() >= MAX_APPENDED || !have.add(key(m))) continue;
-            movies.add(m);
+            int insertAt = circular && movies.size() >= 4
+                    ? Math.floorMod(index + movies.size() / 2, movies.size())
+                    : movies.size();
             DvdCaseView v = new DvdCaseView(getContext(), caseW, glowPad);
             if (currentThemeFilter != null) v.setThemeFilter(currentThemeFilter);
-            addView(v, new LayoutParams(v.viewWidth(), v.viewHeight()));
-            cases.add(v);
-            bake(movies.size() - 1, gen);
+            if (insertAt < movies.size()) {
+                movies.add(insertAt, m);
+                cases.add(insertAt, v);
+                addView(v, new LayoutParams(v.viewWidth(), v.viewHeight()));
+                if (insertAt <= index) {
+                    index++;
+                    focusPos += 1f;
+                    targetPos += 1f;
+                }
+            } else {
+                movies.add(m);
+                cases.add(v);
+                addView(v, new LayoutParams(v.viewWidth(), v.viewHeight()));
+            }
+            addedViews.add(v);
             added++;
         }
-        if (added > 0) post(this::layoutCases);
+        if (added > 0) {
+            for (DvdCaseView v : addedViews) {
+                int slot = cases.indexOf(v);
+                if (slot < 0 || slot >= movies.size()) continue;
+                final String url = movies.get(slot).posterUrl;
+                if (url != null && !url.isEmpty() && !url.startsWith("asset:")) {
+                    posterJobs.put(slot, warmers.submit(() -> gen == generation ? PosterCache.load(app, url, caseW, ph) : null));
+                }
+                bake(slot, gen);
+            }
+            post(this::layoutCases);
+        }
     }
 
     /** A search row grows to at most this many cases (memory on a TV). */
@@ -1180,7 +1251,7 @@ public class PosterShelf extends FrameLayout {
         boolean focused = hasFocus();
         float anchor = w * 0.5f;
         boolean light = PerformanceProfile.gpuLimited(getContext());
-        float range = Math.min(VISIBLE_RANGE, n / 2f);
+        float range = circular ? Math.min(VISIBLE_RANGE, n / 2f) : VISIBLE_RANGE;
         // Slightly widen immediate neighbor spacing during rapid hold-riffle so cases fan out clearly
         float step1 = caseW * ((focused ? layoutStep1Factor : Math.max(0.96f, layoutStep1Factor - 0.20f)) - 0.08f * riffleEnv);
         int perSide = circular ? Math.max(1, (n - 1) / 2) : VISIBLE_RANGE;
@@ -1283,7 +1354,7 @@ public class PosterShelf extends FrameLayout {
             float bow = spatial ? UiKit.pxf(5f) * (1f - norm * norm) : 0f;
 
             float half = caseW * scale * 0.75f;
-            if (x + half < 0f || x - half > w || ad > n / 2f + 0.5f) {
+            if (shouldCullCase(x, half, w, ad, n, circular)) {
                 v.setVisibility(INVISIBLE);
                 continue;
             }

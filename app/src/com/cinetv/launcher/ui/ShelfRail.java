@@ -3,8 +3,10 @@ package com.cinetv.launcher.ui;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -18,8 +20,9 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * The complete movie-genre rail beneath the DVD shelf. Down from the shelf reaches it; each selection
- * requests a fresh set for that genre.
+ * The complete movie-genre rail beneath the DVD shelf. Each genre capsule uses live spatial
+ * frosted glass ({@link Glass}) with focus-tracked specular shine, volumetric accent glow,
+ * layered depth shadow, and smooth 3D lift.
  */
 public final class ShelfRail extends HorizontalScrollView {
 
@@ -50,7 +53,7 @@ public final class ShelfRail extends HorizontalScrollView {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setClipChildren(false);
         row.setClipToPadding(false);
-        row.setPadding(UiKit.px(56), UiKit.px(2), UiKit.px(64), UiKit.px(6));
+        row.setPadding(UiKit.px(56), UiKit.px(4), UiKit.px(64), UiKit.px(8));
         addView(row, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         for (MovieCatalog.Category c : MovieCatalog.movieGenres()) {
@@ -69,10 +72,13 @@ public final class ShelfRail extends HorizontalScrollView {
         listener = l;
     }
 
-    /** The shelf now on the DVD row, so its card carries the active accent bar. */
+    /** The shelf now on the DVD row, so its card carries the active luminous accent bar. */
     public void setActive(String shelfName) {
         active = shelfName == null ? "" : shelfName.toUpperCase(Locale.getDefault());
-        for (Card c : cards) c.invalidate();
+        for (Card c : cards) {
+            c.refreshSurface();
+            c.invalidate();
+        }
     }
 
     public void setThemeAccent(int accent) {
@@ -81,7 +87,7 @@ public final class ShelfRail extends HorizontalScrollView {
     }
 
     public void setCentered(boolean centered) {
-        row.setPadding(UiKit.px(centered ? 108 : 12), UiKit.px(4), UiKit.px(64), UiKit.px(8));
+        row.setPadding(UiKit.px(centered ? 108 : 12), UiKit.px(6), UiKit.px(64), UiKit.px(10));
     }
 
     public void focusFirst() {
@@ -94,14 +100,17 @@ public final class ShelfRail extends HorizontalScrollView {
         if (!cards.isEmpty()) cards.get(0).requestFocus();
     }
 
-    /** A theme-accented, D-pad focusable genre card. */
+    /** A spatial frosted-glass, D-pad focusable genre capsule. */
     private final class Card extends View {
         final String name;
         final MovieCatalog.Category category;
-        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        private final Glass glass;
+        private final Paint barPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF r = new RectF();
-        private float lift;
+        private Shader activeBarShader;
+        private int lastBarW = -1;
+        private int lastBarAccent = 0;
 
         Card(Context ctx, String name, MovieCatalog.Category category) {
             super(ctx);
@@ -111,11 +120,16 @@ public final class ShelfRail extends HorizontalScrollView {
             setClickable(true);
             setContentDescription(name);
             text.setTypeface(com.cinetv.launcher.FontManager.getBold(ctx));
+            glass = new Glass(this, UiKit.pxf(21), Glass.Style.CONTROL);
+            setBackground(null);
+
             setOnFocusChangeListener((v, has) -> {
-                animate().scaleX(has ? 1.04f : 1f).scaleY(has ? 1.04f : 1f).translationZ(has ? UiKit.pxf(8) : 0)
-                        .setDuration(com.cinetv.launcher.device.PerformanceProfile.animationMs(getContext(), 180)).start();
-                lift = has ? 1f : 0f;
+                refreshSurface();
+                UiKit.lift(v, has, 1.06f, 180);
                 if (has) {
+                    com.cinetv.launcher.device.SystemAudio.tick(getContext());
+                    SpatialEnvironment env = SpatialEnvironment.current();
+                    if (env != null) env.focusOn(v, themeAccent);
                     int[] loc = new int[2];
                     getLocationOnScreen(loc);
                     int w = ShelfRail.this.getWidth();
@@ -130,6 +144,20 @@ public final class ShelfRail extends HorizontalScrollView {
                 com.cinetv.launcher.device.SystemAudio.open(getContext());
                 listener.onShelf(name, category);
             });
+        }
+
+        void refreshSurface() {
+            boolean focused = isFocused();
+            boolean on = isActive();
+            if (focused) {
+                glass.setStyle(Glass.Style.FOCUSED);
+                setBackground(glass);
+            } else if (on) {
+                glass.setStyle(Glass.Style.CONTROL);
+                setBackground(glass);
+            } else {
+                setBackground(null);
+            }
         }
 
         boolean isActive() {
@@ -152,7 +180,7 @@ public final class ShelfRail extends HorizontalScrollView {
         @Override
         protected void onMeasure(int wSpec, int hSpec) {
             text.setTextSize(UiKit.pxf(15));
-            int w = Math.round(text.measureText(name) + UiKit.pxf(32));
+            int w = Math.round(text.measureText(name) + UiKit.pxf(34));
             setMeasuredDimension(w, UiKit.px(42));
         }
 
@@ -161,31 +189,31 @@ public final class ShelfRail extends HorizontalScrollView {
             float w = getWidth(), h = getHeight();
             boolean focused = isFocused();
             boolean on = isActive();
-            float pillTop = UiKit.pxf(4), pillBot = h - UiKit.pxf(6);
-            float rad = (pillBot - pillTop) * 0.5f;
-            r.set(UiKit.pxf(2), pillTop, w - UiKit.pxf(2), pillBot);
-            if (focused) {
-                p.setColor(Color.WHITE);
-                c.drawRoundRect(r, rad, rad, p);
-            } else if (on) {
-                p.setColor(Color.argb(24, 255, 255, 255));
-                c.drawRoundRect(r, rad, rad, p);
-            }
+
             text.setTextSize(UiKit.pxf(15));
-            text.setColor(focused ? UiKit.INK_DARK : on ? Color.WHITE : Color.argb(168, 232, 238, 248));
-            text.setShadowLayer(focused ? 0 : UiKit.pxf(6), 0, UiKit.pxf(1), Color.argb(190, 0, 0, 0));
+            text.setColor(focused ? UiKit.INK_FOCUSED : on ? Color.WHITE : Color.argb(176, 232, 238, 248));
+            text.setShadowLayer(focused ? UiKit.pxf(8) : UiKit.pxf(6), 0, UiKit.pxf(1), Color.argb(focused ? 210 : 185, 0, 0, 0));
             float tw = text.measureText(name);
             float tx = (w - tw) / 2f;
-            float ty = (pillTop + pillBot) * 0.5f - (text.descent() + text.ascent()) * 0.5f;
+            float ty = h * 0.5f - (text.descent() + text.ascent()) * 0.5f;
             c.drawText(name, tx, ty, text);
-            if (on && !focused) {
-                p.setColor(themeAccent);
-                float barW = Math.min(w - UiKit.pxf(26), tw * 0.62f);
+
+            if (on || focused) {
+                float barW = Math.min(w - UiKit.pxf(28), tw * (focused ? 0.72f : 0.58f));
                 float bx = (w - barW) / 2f;
-                r.set(bx, h - UiKit.pxf(3.8f), bx + barW, h - UiKit.pxf(1.4f));
-                c.drawRoundRect(r, UiKit.pxf(2), UiKit.pxf(2), p);
+                int bwInt = Math.round(barW);
+                if (bwInt != lastBarW || themeAccent != lastBarAccent || activeBarShader == null) {
+                    lastBarW = bwInt;
+                    lastBarAccent = themeAccent;
+                    int rC = Color.red(themeAccent), gC = Color.green(themeAccent), bC = Color.blue(themeAccent);
+                    activeBarShader = new LinearGradient(bx, 0, bx + barW, 0,
+                            new int[]{Color.TRANSPARENT, Color.argb(235, rC, gC, bC), Color.argb(255, Math.min(255, rC + 55), Math.min(255, gC + 55), Math.min(255, bC + 55)), Color.argb(235, rC, gC, bC), Color.TRANSPARENT},
+                            new float[]{0f, 0.22f, 0.5f, 0.78f, 1f}, Shader.TileMode.CLAMP);
+                }
+                barPaint.setShader(activeBarShader);
+                r.set(bx, h - UiKit.pxf(4.0f), bx + barW, h - UiKit.pxf(1.5f));
+                c.drawRoundRect(r, UiKit.pxf(2), UiKit.pxf(2), barPaint);
             }
         }
-
     }
 }

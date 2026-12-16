@@ -18,7 +18,11 @@ import {
   synthesizeMetadataFallback,
   ReconnectionController,
   extractCastUrl,
-  classifyCastInput
+  classifyCastInput,
+  normalizeTvIdentityKey,
+  selectPreferredPeerUrl,
+  mergeDiscoveredTvs,
+  parseQrTvTarget
 } from "./remote-core.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -419,6 +423,82 @@ test("Smart Phone-to-TV Cast: extracts clean URLs from share text, classifies in
     classifyCacheRequest({ url: "http://192.168.1.50:9443/api/cast/status", method: "GET" }),
     "bypass"
   );
+  assert.equal(
+    classifyCacheRequest({ url: "http://192.168.1.50:8080/api/peers?scan=1", method: "GET" }),
+    "bypass"
+  );
+  assert.equal(
+    classifyCacheRequest({ url: "http://192.168.1.50:8080/api/peers/scan", method: "GET" }),
+    "bypass"
+  );
 });
+
+test("Multi-TV Discovery: deduplicates HTTP/HTTPS peers by canonical LAN IP and prefers HTTPS when on HTTPS", () => {
+  assert.equal(normalizeTvIdentityKey("https://192-168-1-64.local-ip.sh:9443/"), "192.168.1.64");
+  assert.equal(normalizeTvIdentityKey("http://192.168.1.64:8080/"), "192.168.1.64");
+  assert.equal(normalizeTvIdentityKey("https://alptugdag.github.io/cinetv-launcher/remote/#p=ctv_abc"), "relay:ctv_abc");
+
+  const peer = {
+    name: "Yatak Odası TV",
+    ip: "192.168.1.64",
+    port: 8080,
+    url: "http://192.168.1.64:8080/",
+    secureUrl: "https://192-168-1-64.local-ip.sh:9443/"
+  };
+  assert.equal(selectPreferredPeerUrl(peer, "https:"), "https://192-168-1-64.local-ip.sh:9443/");
+  assert.equal(selectPreferredPeerUrl(peer, "http:"), "http://192.168.1.64:8080/");
+
+  const merged = mergeDiscoveredTvs({
+    currentUrl: "https://192-168-1-50.local-ip.sh:9443/",
+    currentIp: "192.168.1.50",
+    currentProtocol: "https:",
+    livePeers: [
+      { name: "Self Echo", ip: "192.168.1.50", url: "http://192.168.1.50:8080/" },
+      peer
+    ],
+    savedTvs: [
+      { name: "Old Salon", url: "http://192.168.1.50:8080/" },
+      { name: "Yatak Odası Eski", url: "http://192.168.1.64:8080/" },
+      { name: "Mutfak TV", url: "http://192.168.1.90:8080/" }
+    ]
+  });
+
+  assert.equal(merged.length, 2);
+  assert.equal(merged[0].name, "Yatak Odası TV");
+  assert.equal(merged[0].live, true);
+  assert.equal(merged[0].url, "https://192-168-1-64.local-ip.sh:9443/");
+  assert.equal(merged[1].name, "Mutfak TV");
+  assert.equal(merged[1].live, false);
+});
+
+test("QR TV Scanner: parses CineTV LAN, HTTPS local-ip.sh, Relay, and JSON QR codes while rejecting invalid/unsafe payloads", () => {
+  const lan = parseQrTvTarget("http://192.168.1.64:8080/?k=deadbeef1234#remote");
+  assert.equal(lan.ok, true);
+  assert.equal(lan.kind, "lan");
+  assert.equal(lan.url, "http://192.168.1.64:8080/?k=deadbeef1234#remote");
+
+  const httpsLan = parseQrTvTarget("https://192-168-1-64.local-ip.sh:9443/?k=abcd1234");
+  assert.equal(httpsLan.ok, true);
+  assert.equal(httpsLan.kind, "https_lan");
+
+  const relay = parseQrTvTarget("https://alptugdag.github.io/cinetv-launcher/remote/#p=ctv_room2&k=9999");
+  assert.equal(relay.ok, true);
+  assert.equal(relay.kind, "relay");
+
+  const bareIp = parseQrTvTarget("192.168.1.72");
+  assert.equal(bareIp.ok, true);
+  assert.equal(bareIp.url, "http://192.168.1.72:8080/");
+
+  const jsonQr = parseQrTvTarget('{"name":"Misafir TV","url":"http://192.168.1.88:8080/?k=abc"}');
+  assert.equal(jsonQr.ok, true);
+  assert.equal(jsonQr.label, "Misafir TV");
+
+  // Unsafe & non-CineTV QR codes must be rejected
+  assert.equal(parseQrTvTarget("javascript:alert(1)").ok, false);
+  assert.equal(parseQrTvTarget("WIFI:T:WPA;S:EvWifi;P:123456;;").ok, false);
+  assert.equal(parseQrTvTarget("https://example.com/menu").ok, false);
+  assert.equal(parseQrTvTarget("Merhaba dünya").ok, false);
+});
+
 
 

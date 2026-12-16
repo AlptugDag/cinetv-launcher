@@ -880,6 +880,7 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         }
         AppUpdater.onHomeResumed(this);
         com.cinetv.launcher.remote.RelayHost.resumeIfStopped(this);
+        com.cinetv.launcher.remote.PeerDiscovery.start(this);
     }
 
     public void showUpdateBanner(String title, String message, boolean isError) {
@@ -981,6 +982,7 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         PosterCache.evictAllForPlayback();
         com.cinetv.launcher.remote.KeyBridge.stopForPlayback();
         com.cinetv.launcher.remote.RelayHost.stopForMemory();
+        com.cinetv.launcher.remote.PeerDiscovery.stop();
         MemoryOptimizer.releaseAirPlayLocks();
         trimWindowHardwareMemory();
         background(() -> {
@@ -996,6 +998,7 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         PosterCache.evictAllForPlayback();
         com.cinetv.launcher.remote.KeyBridge.stopForPlayback();
         com.cinetv.launcher.remote.RelayHost.stopForMemory();
+        com.cinetv.launcher.remote.PeerDiscovery.stop();
         MemoryOptimizer.releaseAirPlayLocks();
         final MainActivity act = instance;
         if (act != null && !inFront) {
@@ -1604,7 +1607,9 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
             }
             final int nuvioLinked = r != null ? com.cinetv.launcher.service.NuvioSearchBridge.countNuvioLinked(r.movies) : 0;
             // the cases in view come up already filled (posters fetched in parallel, at most 1.5 s)
-            if (r != null && r.kind != MovieAssistant.Kind.PLAY && !r.movies.isEmpty() && gen == searchGen) home.shelf.warm(r.movies, 9, 1500);
+            if (r != null && r.kind != MovieAssistant.Kind.PLAY && !r.movies.isEmpty() && gen == searchGen) {
+                home.shelf.warm(r.movies, 11, 1500, r.movies.size() >= 9);
+            }
             ui(() -> {
                 if (gen != searchGen || r == null) return;
                 if (r.kind == MovieAssistant.Kind.PLAY && !r.movies.isEmpty()) {
@@ -2089,7 +2094,9 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         if (!searchResults) home.hideNuvioSearchAction();
         home.rail.setActive(remember && selectedCategory != null ? cleanTitle : "");
         if (!duplicateContent) {
-            home.shelf.setMovies(movies, !(searchResults || selectedCategory != null));
+            boolean useCircular = !(searchResults || selectedCategory != null)
+                    || (movies != null && movies.size() >= 9);
+            home.shelf.setMovies(movies, useCircular, searchResults || selectedCategory != null);
         }
         if (freshPending || home.splashHeld()) {
             freshPending = false;

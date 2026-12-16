@@ -105,6 +105,11 @@ public final class TvWebRemoteServer {
         return port;
     }
 
+    public static String secureBaseUrl() {
+        if (!secureUp) return null;
+        return TlsCert.secureBase(RemotePairing.localIp(), securePort);
+    }
+
     public static void setController(Controller c) {
         controller = c;
     }
@@ -608,8 +613,29 @@ public final class TvWebRemoteServer {
             case "/api/info": {
                 String ip = RemotePairing.localIp();
                 return new JSONObject().put("ok", true).put("name", RemotePairing.tvName(app))
+                        .put("ip", ip != null ? ip : JSONObject.NULL)
+                        .put("port", port)
                         .put("secure", secureUp ? TlsCert.secureBase(ip, securePort) : JSONObject.NULL)
                         .put("peers", PeerDiscovery.peers());
+            }
+            case "/api/peers": {
+                boolean doScan = "1".equals(q.get("scan")) || "true".equalsIgnoreCase(q.get("scan"));
+                JSONArray found = doScan ? PeerDiscovery.scanNow(app, true) : PeerDiscovery.peers();
+                String ip = RemotePairing.localIp();
+                return new JSONObject().put("ok", true)
+                        .put("scanned", doScan)
+                        .put("selfName", RemotePairing.tvName(app))
+                        .put("selfIp", ip != null ? ip : JSONObject.NULL)
+                        .put("peers", found);
+            }
+            case "/api/peers/scan": {
+                JSONArray found = PeerDiscovery.scanNow(app, true);
+                String ip = RemotePairing.localIp();
+                return new JSONObject().put("ok", true)
+                        .put("scanned", true)
+                        .put("selfName", RemotePairing.tvName(app))
+                        .put("selfIp", ip != null ? ip : JSONObject.NULL)
+                        .put("peers", found);
             }
             case "/api/about":
                 synchronized (TvWebRemoteServer.class) {

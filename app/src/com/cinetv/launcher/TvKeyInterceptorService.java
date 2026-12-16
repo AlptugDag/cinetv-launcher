@@ -206,8 +206,10 @@ public class TvKeyInterceptorService extends AccessibilityService {
         return lastPackage;
     }
 
-    private String resolveActiveForegroundPackage() {
-        if (lastPackage != null && !lastPackage.isEmpty()) return lastPackage;
+    /** Extended window (30 min) so long browsing/watching sessions inside Nuvio never expire the guard. */
+    static final long MEDIA_ACTIVE_WINDOW_MS = 1_800_000L;
+
+    private String readLiveRootPackage() {
         try {
             android.view.accessibility.AccessibilityNodeInfo root = getRootInActiveWindow();
             if (root != null && root.getPackageName() != null) {
@@ -218,6 +220,13 @@ public class TvKeyInterceptorService extends AccessibilityService {
             }
         } catch (Throwable ignored) {
         }
+        return null;
+    }
+
+    private String resolveActiveForegroundPackage() {
+        String live = readLiveRootPackage();
+        if (live != null) return live;
+        if (lastPackage != null && !lastPackage.isEmpty()) return lastPackage;
         try {
             long nowElapsed = android.os.SystemClock.elapsedRealtime();
             android.content.SharedPreferences p = com.cinetv.launcher.service.Prefs.get(this);
@@ -225,7 +234,7 @@ public class TvKeyInterceptorService extends AccessibilityService {
             int curBoot = currentBootCount(this);
             if (curBoot < 0 || savedBoot < 0 || curBoot == savedBoot) {
                 long savedElapsed = p.getLong(PREF_LAST_MEDIA_ELAPSED_MS, -1L);
-                if (isTimestampWithinWindow(nowElapsed, savedElapsed, 300_000L)) {
+                if (isTimestampWithinWindow(nowElapsed, savedElapsed, MEDIA_ACTIVE_WINDOW_MS)) {
                     String savedPkg = p.getString(PREF_LAST_MEDIA_PKG, null);
                     if (savedPkg != null && !savedPkg.isEmpty()) return savedPkg;
                 }
@@ -235,16 +244,70 @@ public class TvKeyInterceptorService extends AccessibilityService {
         return null;
     }
 
+    /** Pure static match for known OEM / Android TV stock launchers (testable on JVM without PackageManager). */
+    public static boolean isKnownStockLauncherPackage(String pkg, String selfPkg) {
+        if (pkg == null || pkg.isEmpty() || pkg.equals(selfPkg) || isNuvioApp(pkg) || isYouTubeApp(pkg)) return false;
+        if (pkg.contains("subtitleservice") || pkg.contains("overlay") || pkg.contains("systemui")
+                || pkg.contains("tvinput") || pkg.contains("cec") || pkg.contains("audio") || pkg.contains("bluetooth")) {
+            return false;
+        }
+        return pkg.equals("com.google.android.tvlauncher")
+                || pkg.equals("com.google.android.apps.tv.launcherx")
+                || pkg.equals("com.xiaomi.mitv.tvhome")
+                || pkg.equals("com.android.tv.launcher")
+                || pkg.equals("com.droidlogic.tvlauncher")
+                || pkg.equals("com.droidlogic.mboxlauncher")
+                || pkg.equals("com.ampere.launcher")
+                || pkg.equals("com.ugoos.launcher")
+                || pkg.contains("tvlauncher")
+                || pkg.contains("mboxlauncher")
+                || pkg.contains("mitv.tvhome")
+                || pkg.contains("homeshell")
+                || pkg.contains("elinkway")
+                || pkg.contains("shafa")
+                || pkg.contains("dangbei")
+                || pkg.contains("next.launcher");
+    }
+
+    /** True for any real third-party app (Nuvio, YouTube, players, streaming apps) that is neither CineTV, Live TV nor stock launcher. */
+    public static boolean isThirdPartyForegroundApp(String pkg, String selfPkg) {
+        if (pkg == null || pkg.isEmpty()) return false;
+        if (pkg.equals(selfPkg) || "com.android.systemui".equals(pkg) || "android".equals(pkg)) return false;
+        if (isLiveTvApp(pkg) || isKnownStockLauncherPackage(pkg, selfPkg)) return false;
+        return true;
+    }
+
+    /**
+     * Pure decision rule for whether a boot/wake/reconnect check is allowed to pull CineTV to the front.
+     * NEVER pulls Home to the front when {@code fg} is null (common during low-RAM AccessibilityService respawn
+     * while Nuvio is active) or when a third-party/media app is active.
+     */
+    public static boolean shouldDismissForegroundToHome(
+            boolean mainInFront,
+            boolean unwantedTuner,
+            boolean inMediaOrThirdParty,
+            boolean mediaPlaying,
+            String fg,
+            String selfPkg) {
+        if (mainInFront || !unwantedTuner || inMediaOrThirdParty || mediaPlaying) return false;
+        if (fg == null || fg.isEmpty() || fg.equals(selfPkg)) return false;
+        return isLiveTvApp(fg) || isKnownStockLauncherPackage(fg, selfPkg);
+    }
+
     public boolean isInMediaOrThirdPartyApp() {
         if (MainActivity.foreground) return false;
+        String live = readLiveRootPackage();
+        if (isThirdPartyForegroundApp(live, getPackageName())) return true;
         long nowElapsed = android.os.SystemClock.elapsedRealtime();
-        if (isTimestampWithinWindow(nowElapsed, lastNuvioActiveAt, 300_000L)
-                || isTimestampWithinWindow(nowElapsed, lastYouTubeActiveAt, 300_000L)) return true;
-        if (wasMediaAppRecentlyActive(this, 300_000L)) return true;
+        if (isTimestampWithinWindow(nowElapsed, lastNuvioActiveAt, MEDIA_ACTIVE_WINDOW_MS)
+                || isTimestampWithinWindow(nowElapsed, lastYouTubeActiveAt, MEDIA_ACTIVE_WINDOW_MS)) return true;
+        if (wasMediaAppRecentlyActive(this, MEDIA_ACTIVE_WINDOW_MS)) return true;
         String pkg = resolveActiveForegroundPackage();
-        if (pkg == null || pkg.equals(getPackageName()) || isLiveTvApp(pkg) || isStockLauncher(pkg)) return false;
+        if (!isThirdPartyForegroundApp(pkg, getPackageName())) return false;
         return isNuvioApp(pkg) || isYouTubeApp(pkg) || pkg.contains("nova") || pkg.contains("vlc") || pkg.contains("kodi")
-                || pkg.contains("stremio") || (pkg.contains("player") && !isLiveTvApp(pkg));
+                || pkg.contains("stremio") || pkg.contains("netflix") || pkg.contains("disney") || pkg.contains("amazon")
+                || pkg.contains("prime") || pkg.contains("spotify") || pkg.contains("twitch")
+                || (pkg.contains("player") && !isLiveTvApp(pkg));
     }
 
     private com.cinetv.launcher.ui.SignatureOverlay signature;
@@ -343,12 +406,14 @@ public class TvKeyInterceptorService extends AccessibilityService {
             for (long delay : wakeChecksMs) {
                 handler.postDelayed(() -> {
                     if (com.cinetv.launcher.device.Uninstaller.isRemoving(TvKeyInterceptorService.this)) return;
-                    if (!DeviceTweaks.isUnwantedTuner() || isInMediaOrThirdPartyApp() || DeviceTweaks.isMediaPlaying(TvKeyInterceptorService.this)) return;
                     String fg = resolveActiveForegroundPackage();
-                    if (fg != null && !fg.equals(getPackageName()) && !isLiveTvApp(fg) && !isStockLauncher(fg)) {
-                        return;
-                    }
-                    if (!MainActivity.isInFront() || (fg != null && (isLiveTvApp(fg) || isStockLauncher(fg)))) {
+                    if (shouldDismissForegroundToHome(
+                            MainActivity.isInFront(),
+                            DeviceTweaks.isUnwantedTuner(),
+                            isInMediaOrThirdPartyApp(),
+                            DeviceTweaks.isMediaPlaying(TvKeyInterceptorService.this),
+                            fg,
+                            getPackageName())) {
                         dismissUnwantedTunerToHome();
                     }
                 }, delay);
@@ -1221,9 +1286,14 @@ public class TvKeyInterceptorService extends AccessibilityService {
             for (long delay : connectRescuesMs) {
                 handler.postDelayed(() -> {
                     if (instance == null || com.cinetv.launcher.device.Uninstaller.isRemoving(this)) return;
-                    if (!DeviceTweaks.isUnwantedTuner() || isInMediaOrThirdPartyApp() || DeviceTweaks.isMediaPlaying(this)) return;
                     String fg = resolveActiveForegroundPackage();
-                    if (!MainActivity.isInFront() && (fg == null || fg.equals(getPackageName()) || isLiveTvApp(fg) || isStockLauncher(fg))) {
+                    if (shouldDismissForegroundToHome(
+                            MainActivity.isInFront(),
+                            DeviceTweaks.isUnwantedTuner(),
+                            isInMediaOrThirdPartyApp(),
+                            DeviceTweaks.isMediaPlaying(this),
+                            fg,
+                            getPackageName())) {
                         dismissUnwantedTunerToHome();
                     }
                 }, delay);
@@ -1255,7 +1325,7 @@ public class TvKeyInterceptorService extends AccessibilityService {
         // background daemons (KeyBridge JVM, AirPlay service) that would compete with Nuvio's stream source scanner!
         handler.postDelayed(() -> {
             if (instance == null) return;
-            if (!MainActivity.isInFront() && (isInMediaOrThirdPartyApp() || wasMediaAppRecentlyActive(this, 600_000L) || DeviceTweaks.isMediaPlaying(this))) {
+            if (!MainActivity.isInFront() && (isInMediaOrThirdPartyApp() || wasMediaAppRecentlyActive(this, MEDIA_ACTIVE_WINDOW_MS) || DeviceTweaks.isMediaPlaying(this))) {
                 if (com.cinetv.launcher.device.PerformanceProfile.lowMemory(this)) {
                     MainActivity.releaseBackgroundMemoryStatic(this);
                 }
@@ -1335,11 +1405,12 @@ public class TvKeyInterceptorService extends AccessibilityService {
 
         long nowElapsed = android.os.SystemClock.elapsedRealtime();
         boolean recentlyInMedia = !MainActivity.foreground
-                && (isTimestampWithinWindow(nowElapsed, lastNuvioActiveAt, 300_000L)
-                || isTimestampWithinWindow(nowElapsed, lastYouTubeActiveAt, 300_000L)
-                || wasMediaAppRecentlyActive(this, 300_000L));
-        String activePkg = lastPackage != null ? lastPackage : resolveActiveForegroundPackage();
-        boolean inActiveMediaApp = recentlyInMedia || (activePkg != null && (isNuvioApp(activePkg) || isYouTubeApp(activePkg)
+                && (isTimestampWithinWindow(nowElapsed, lastNuvioActiveAt, MEDIA_ACTIVE_WINDOW_MS)
+                || isTimestampWithinWindow(nowElapsed, lastYouTubeActiveAt, MEDIA_ACTIVE_WINDOW_MS)
+                || wasMediaAppRecentlyActive(this, MEDIA_ACTIVE_WINDOW_MS));
+        String activePkg = resolveActiveForegroundPackage();
+        boolean inActiveMediaApp = recentlyInMedia || isInMediaOrThirdPartyApp()
+                || (activePkg != null && (isNuvioApp(activePkg) || isYouTubeApp(activePkg)
                 || activePkg.contains("nova") || activePkg.contains("vlc") || activePkg.contains("kodi")
                 || activePkg.contains("stremio") || activePkg.contains("player")));
         boolean bootOrWakeWindow = DeviceTweaks.isUnwantedBootTuner()
@@ -1360,7 +1431,7 @@ public class TvKeyInterceptorService extends AccessibilityService {
 
         if (isStockLauncher(pkg)) {
             // Never yank the user out of Nuvio, YouTube, or another active media app if a background stock launcher service emits a window event
-            if (inActiveMediaApp && !homeJustPressed) {
+            if ((inActiveMediaApp || isThirdPartyForegroundApp(readLiveRootPackage(), getPackageName())) && !homeJustPressed) {
                 return;
             }
             // Stock TV launcher (Xiaomi / Google TV / Arçelik) intercepted HOME key or boot: re-lock CineTV as Home and redirect immediately
@@ -1572,28 +1643,7 @@ public class TvKeyInterceptorService extends AccessibilityService {
         if (pkg == null || pkg.equals(getPackageName()) || isNuvioApp(pkg) || isYouTubeApp(pkg)) return false;
         // Settings, accessibility, system services (droidlogic subtitle/overlay, mstar tv service) and file managers are never the launcher.
         if (isSystemTool(pkg)) return false;
-        if (pkg.contains("subtitleservice") || pkg.contains("overlay") || pkg.contains("systemui")
-                || pkg.contains("tvinput") || pkg.contains("cec") || pkg.contains("audio") || pkg.contains("bluetooth")) {
-            return false;
-        }
-        if (pkg.equals("com.google.android.tvlauncher")
-                || pkg.equals("com.google.android.apps.tv.launcherx")
-                || pkg.equals("com.xiaomi.mitv.tvhome")
-                || pkg.equals("com.android.tv.launcher")
-                || pkg.equals("com.droidlogic.tvlauncher")
-                || pkg.equals("com.droidlogic.mboxlauncher")
-                || pkg.equals("com.ampere.launcher")
-                || pkg.equals("com.ugoos.launcher")
-                || pkg.contains("tvlauncher")
-                || pkg.contains("mboxlauncher")
-                || pkg.contains("mitv.tvhome")
-                || pkg.contains("homeshell")
-                || pkg.contains("elinkway")
-                || pkg.contains("shafa")
-                || pkg.contains("dangbei")
-                || pkg.contains("next.launcher")) {
-            return true;
-        }
+        if (isKnownStockLauncherPackage(pkg, getPackageName())) return true;
         try {
             Intent homeIntent = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
             List<ResolveInfo> homes = getPackageManager().queryIntentActivities(homeIntent, 0);
@@ -1804,7 +1854,7 @@ public class TvKeyInterceptorService extends AccessibilityService {
         }
     };
 
-    private boolean isNuvioApp(String pkg) {
+    private static boolean isNuvioApp(String pkg) {
         if (pkg == null) return false;
         for (String p : AppLauncher.NUVIO_PACKAGES) {
             if (pkg.equals(p)) return true;
@@ -1828,7 +1878,7 @@ public class TvKeyInterceptorService extends AccessibilityService {
                 || s.contains("remove from library") || s.contains("remove from continue");
     }
 
-    private boolean isYouTubeApp(String pkg) {
+    private static boolean isYouTubeApp(String pkg) {
         if (pkg == null) return false;
         for (String p : AppLauncher.YOUTUBE_PACKAGES) {
             if (pkg.equals(p)) return true;
@@ -1849,12 +1899,23 @@ public class TvKeyInterceptorService extends AccessibilityService {
         if (action == KeyEvent.ACTION_DOWN) {
             lastNavKeyAt = android.os.SystemClock.elapsedRealtime();
             lastUserKeyWallMs = System.currentTimeMillis();
-            if (isNuvioApp(lastPackage)) {
+            String activePkgForKey = lastPackage;
+            if (!MainActivity.foreground && !CinePlayerActivity.active
+                    && (activePkgForKey == null || activePkgForKey.equals(getPackageName()))) {
+                String livePkg = readLiveRootPackage();
+                if (livePkg != null) {
+                    activePkgForKey = livePkg;
+                    lastPackage = livePkg;
+                }
+            }
+            if (isNuvioApp(activePkgForKey)) {
                 lastNuvioActiveAt = lastNavKeyAt;
-                persistMediaAppState(this, lastPackage, lastNavKeyAt);
-            } else if (isYouTubeApp(lastPackage)) {
+                persistMediaAppState(this, activePkgForKey, lastNavKeyAt);
+            } else if (isYouTubeApp(activePkgForKey)) {
                 lastYouTubeActiveAt = lastNavKeyAt;
-                persistMediaAppState(this, lastPackage, lastNavKeyAt);
+                persistMediaAppState(this, activePkgForKey, lastNavKeyAt);
+            } else if (!MainActivity.foreground && isThirdPartyForegroundApp(activePkgForKey, getPackageName())) {
+                persistMediaAppState(this, activePkgForKey, lastNavKeyAt);
             }
         }
         // Mute passes straight through to the OS without any interception

@@ -1,0 +1,154 @@
+package com.cinetv.launcher;
+
+import com.cinetv.launcher.ui.PosterShelf;
+import com.cinetv.launcher.ui.SpatialOptics;
+
+import org.junit.Test;
+
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.junit.Assert.*;
+
+/**
+ * JVM unit tests for:
+ *  - Low-RAM Nuvio/third-party foreground protection (TvKeyInterceptorService)
+ *  - Low-spec search showcase baking & culling order (PosterShelf)
+ *  - Focus-reactive spatial optical lighting & parallax math (SpatialOptics)
+ */
+public class SpatialAndGuardTest {
+
+    private static final String SELF = "com.cinetv.launcher";
+
+    // ---- 1. Low-RAM Nuvio / Foreground App Guard ------------------------------------------------
+
+    @Test
+    public void isThirdPartyForegroundApp_identifiesNuvioAndExcludesSystemAndLaunchers() {
+        assertTrue(TvKeyInterceptorService.isThirdPartyForegroundApp("com.nuvio.tv", SELF));
+        assertTrue(TvKeyInterceptorService.isThirdPartyForegroundApp("com.netflix.ninja", SELF));
+        assertTrue(TvKeyInterceptorService.isThirdPartyForegroundApp("com.google.android.youtube.tv", SELF));
+
+        assertFalse(TvKeyInterceptorService.isThirdPartyForegroundApp(null, SELF));
+        assertFalse(TvKeyInterceptorService.isThirdPartyForegroundApp("", SELF));
+        assertFalse(TvKeyInterceptorService.isThirdPartyForegroundApp(SELF, SELF));
+        assertFalse(TvKeyInterceptorService.isThirdPartyForegroundApp("com.android.systemui", SELF));
+        assertFalse(TvKeyInterceptorService.isThirdPartyForegroundApp("android", SELF));
+        assertFalse(TvKeyInterceptorService.isThirdPartyForegroundApp("com.google.android.tvlauncher", SELF));
+        assertFalse(TvKeyInterceptorService.isThirdPartyForegroundApp("com.android.tv", SELF));
+    }
+
+    @Test
+    public void shouldDismissForegroundToHome_neverInterruptsNuvioOrUnknownFgOnLowRamRespawn() {
+        // Low-RAM AccessibilityService respawn often yields fg == null while user browses Nuvio
+        assertFalse(TvKeyInterceptorService.shouldDismissForegroundToHome(
+                false, true, false, false, null, SELF));
+        assertFalse(TvKeyInterceptorService.shouldDismissForegroundToHome(
+                false, true, false, false, "", SELF));
+        // Nuvio / YouTube / any third-party app must NEVER be dismissed
+        assertFalse(TvKeyInterceptorService.shouldDismissForegroundToHome(
+                false, true, false, false, "com.nuvio.tv", SELF));
+        assertFalse(TvKeyInterceptorService.shouldDismissForegroundToHome(
+                false, true, true, false, "com.google.android.tvlauncher", SELF));
+        assertFalse(TvKeyInterceptorService.shouldDismissForegroundToHome(
+                false, true, false, true, "com.android.tv", SELF));
+        // Already in front
+        assertFalse(TvKeyInterceptorService.shouldDismissForegroundToHome(
+                true, true, false, false, "com.google.android.tvlauncher", SELF));
+    }
+
+    @Test
+    public void shouldDismissForegroundToHome_allowsDismissOnlyForConfirmedStockLauncherOrLiveTv() {
+        assertTrue(TvKeyInterceptorService.shouldDismissForegroundToHome(
+                false, true, false, false, "com.google.android.tvlauncher", SELF));
+        assertTrue(TvKeyInterceptorService.shouldDismissForegroundToHome(
+                false, true, false, false, "com.android.tv", SELF));
+        assertFalse(TvKeyInterceptorService.shouldDismissForegroundToHome(
+                false, false, false, false, "com.android.tv", SELF));
+    }
+
+    // ---- 2. Low-Spec Search Showcase Baking & Culling -------------------------------------------
+
+    @Test
+    public void computeBakeOrder_linearSearchStartsOutwardWithNoTailWraparound() {
+        List<Integer> order = PosterShelf.computeBakeOrder(0, 8, false);
+        assertEquals(Arrays.asList(0, 1, 2, 3, 4, 5, 6, 7), order);
+
+        // Focused in the middle of a linear search shelf expands outward without wrapping
+        List<Integer> mid = PosterShelf.computeBakeOrder(2, 6, false);
+        assertEquals(Arrays.asList(2, 3, 1, 4, 0, 5), mid);
+    }
+
+    @Test
+    public void computeBakeOrder_circularCoversAllSlotsSymmetricallyWithoutDuplicates() {
+        List<Integer> order = PosterShelf.computeBakeOrder(0, 10, true);
+        assertEquals(10, order.size());
+        assertEquals(Integer.valueOf(0), order.get(0));
+        assertEquals(Integer.valueOf(1), order.get(1));
+        assertEquals(Integer.valueOf(9), order.get(2));
+        Set<Integer> unique = new HashSet<>(order);
+        assertEquals(10, unique.size());
+    }
+
+    @Test
+    public void shouldCullCase_linearSearchDoesNotDropVisibleTailCases() {
+        // 6 search results on a 1920px shelf: slot 5 is absDist = 5 > count/2 + 0.5 (3.5)
+        // Must NOT be culled on a linear shelf if still inside viewport!
+        assertFalse(PosterShelf.shouldCullCase(1600f, 150f, 1920f, 5f, 6, false));
+        // Still culls when genuinely off-screen
+        assertTrue(PosterShelf.shouldCullCase(2400f, 150f, 1920f, 5f, 6, false));
+        // Circular shelf DOES cull the back half of the ring beyond count/2 + 0.5
+        assertTrue(PosterShelf.shouldCullCase(1600f, 150f, 1920f, 4f, 6, true));
+    }
+
+    // ---- 3. Focus-Reactive Spatial Optics Math --------------------------------------------------
+
+    @Test
+    public void spatialOptics_normalizesSpecularParallaxAndTiltDeterministically() {
+        assertEquals(-1f, SpatialOptics.normalizeCoord(0f, 1920f), 1e-4f);
+        assertEquals(0f, SpatialOptics.normalizeCoord(960f, 1920f), 1e-4f);
+        assertEquals(1f, SpatialOptics.normalizeCoord(1920f, 1920f), 1e-4f);
+
+        assertTrue(SpatialOptics.specularShiftX(1f) > 0.3f);
+        assertTrue(SpatialOptics.specularShiftX(-1f) < -0.3f);
+        assertEquals(0f, SpatialOptics.specularShiftY(0f), 1e-4f);
+
+        float[] pxy = new float[2];
+        SpatialOptics.parallaxOffset(1f, -1f, 20f, pxy);
+        assertEquals(-20f, pxy[0], 1e-4f);
+        assertEquals(13f, pxy[1], 1e-4f);
+
+        float[] rot = new float[2];
+        SpatialOptics.focusTiltDegrees(1f, -1f, 5f, rot);
+        assertTrue(rot[0] > 0f);
+        assertEquals(5f, rot[1], 1e-4f);
+
+        int blended = SpatialOptics.blendArgb(0xFF000000, 0xFFFFFFFF, 0.5f);
+        assertEquals(0xFF808080, blended);
+
+        int shadow = SpatialOptics.tintedShadowColor(0xFF7DD3FC, 180);
+        assertEquals(180, (shadow >>> 24) & 0xFF);
+        assertTrue(((shadow) & 0xFF) > ((shadow >>> 16) & 0xFF));
+
+        int bLeft = SpatialOptics.lightBucket(-1f, -1f);
+        int bRight = SpatialOptics.lightBucket(1f, 1f);
+        assertNotEquals(bLeft, bRight);
+    }
+
+    @Test
+    public void spatialOptics_notifiesRegisteredListenersOnFocusChange() {
+        AtomicInteger calls = new AtomicInteger();
+        Runnable listener = calls::incrementAndGet;
+        SpatialOptics.registerListener(listener);
+        try {
+            SpatialOptics.updateFocus(100f, 100f, 1920f, 1080f, 0xFF38BDF8);
+            SpatialOptics.updateFocus(1800f, 900f, 1920f, 1080f, 0xFFA855F7);
+            assertTrue("Expected focus updates to notify spatial optics listeners", calls.get() >= 2);
+            assertEquals(0xFFA855F7, SpatialOptics.focusAccent());
+        } finally {
+            SpatialOptics.unregisterListener(listener);
+        }
+    }
+}

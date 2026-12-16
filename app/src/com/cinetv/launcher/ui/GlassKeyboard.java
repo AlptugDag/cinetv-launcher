@@ -360,23 +360,16 @@ public class GlassKeyboard extends FrameLayout {
             pill.setFocusable(true);
             pill.setClickable(true);
 
-            GradientDrawable pbg = new GradientDrawable();
-            pbg.setCornerRadius(UiKit.pxf(20));
-            pbg.setColor(Color.argb(26, 255, 255, 255));
-            pbg.setStroke(Math.max(1, UiKit.px(1)), Color.argb(38, 255, 255, 255));
+            final Glass pbg = new Glass(pill, UiKit.pxf(20), Glass.Style.CONTROL);
             pill.setBackground(pbg);
 
             pill.setOnFocusChangeListener((v, has) -> {
-                if (has) {
-                    pbg.setColor(Color.WHITE);
-                    pbg.setStroke(0, Color.TRANSPARENT);
-                    pill.setTextColor(UiKit.INK_DARK);
-                    v.animate().scaleX(1.05f).scaleY(1.05f).setDuration(110).start();
-                } else {
-                    pbg.setColor(Color.argb(26, 255, 255, 255));
-                    pbg.setStroke(Math.max(1, UiKit.px(1)), Color.argb(38, 255, 255, 255));
-                    pill.setTextColor(UiKit.INK_DIM);
-                    v.animate().scaleX(1f).scaleY(1f).setDuration(110).start();
+                pbg.setStyle(has ? Glass.Style.FOCUSED : Glass.Style.CONTROL);
+                pill.setTextColor(has ? UiKit.INK_FOCUSED : UiKit.INK_DIM);
+                UiKit.lift(v, has, 1.06f, PerformanceProfile.animationMs(ctx, 110));
+                if (has && listener != null) {
+                    ThemeManager.Theme cur = ThemeManager.current(ctx);
+                    listener.onFocusLight(v, cur != null ? cur.accent : ACCENT);
                 }
             });
 
@@ -593,7 +586,7 @@ public class GlassKeyboard extends FrameLayout {
         t.setBackground(g);
         t.setOnFocusChangeListener((v, has) -> {
             g.setStyle(has ? Glass.Style.FOCUSED : Glass.Style.CONTROL);
-            t.setTextColor(has ? UiKit.INK_DARK : UiKit.INK);
+            t.setTextColor(has ? UiKit.INK_FOCUSED : UiKit.INK);
             UiKit.lift(v, has, 1.10f, PerformanceProfile.animationMs(ctx, 110));
             if (has && listener != null) {
                 ThemeManager.Theme cur = ThemeManager.current(ctx);
@@ -632,7 +625,7 @@ public class GlassKeyboard extends FrameLayout {
         f.addView(iv, new LayoutParams(UiKit.px(28), UiKit.px(28), Gravity.CENTER));
         f.setOnFocusChangeListener((v, has) -> {
             g.setStyle(has ? Glass.Style.FOCUSED : Glass.Style.CONTROL);
-            d.setTint(has ? UiKit.INK_DARK : Controls.REST_ICON_TINT);
+            d.setTint(has ? UiKit.INK_FOCUSED : Controls.REST_ICON_TINT);
             UiKit.lift(v, has, 1.10f, PerformanceProfile.animationMs(ctx, 110));
             if (has && listener != null) {
                 ThemeManager.Theme cur = ThemeManager.current(ctx);

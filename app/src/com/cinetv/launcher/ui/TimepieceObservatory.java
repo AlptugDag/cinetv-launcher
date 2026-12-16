@@ -47,12 +47,14 @@ public final class TimepieceObservatory {
         private boolean mourning = false;
 
         private int lastW = -1, lastH = -1;
+        private int lastLightBucket = Integer.MIN_VALUE;
         private boolean dirty = true;
         private Shader bodyShader, sheenShader, rimShader, focusBloomShader;
 
         public PlateDrawable() {
             stroke.setStyle(Paint.Style.STROKE);
             line.setStyle(Paint.Style.STROKE);
+            SpatialOptics.registerListener(this::invalidateSelf);
         }
 
         public void setTheme(String themeId, int accent) {
@@ -152,26 +154,38 @@ public final class TimepieceObservatory {
                 rimLo = Color.argb(focused ? 182 : 42, 255, 255, 255);
             }
 
+            float nx = SpatialOptics.focusNx();
+            float ny = SpatialOptics.focusNy();
+            lastLightBucket = SpatialOptics.lightBucket(nx, ny);
+            float sx = SpatialOptics.specularShiftX(nx);
+            float sy = SpatialOptics.specularShiftY(ny);
+
             bodyShader = new LinearGradient(b.left, b.top, b.left, b.bottom,
                     new int[]{topC, midC, botC},
                     new float[]{0f, 0.52f, 1f},
                     Shader.TileMode.CLAMP);
 
-            sheenShader = new LinearGradient(b.left, b.top, b.left + lastW * 0.25f, b.top + lastH * 0.48f,
-                    new int[]{Color.argb(focused ? 48 : 16, 255, 255, 255), Color.TRANSPARENT},
+            sheenShader = new LinearGradient(
+                    b.left + lastW * (0.12f + sx * 0.45f), b.top,
+                    b.left + lastW * (0.48f + sx * 0.45f), b.top + lastH * (0.55f + sy * 0.2f),
+                    new int[]{Color.argb(focused ? 58 : 24, 255, 255, 255), Color.TRANSPARENT},
                     new float[]{0f, 1f},
                     Shader.TileMode.CLAMP);
 
-            rimShader = new LinearGradient(b.left, b.top, b.right, b.bottom,
+            rimShader = new LinearGradient(
+                    b.left + lastW * (sx * 0.35f), b.top + lastH * (sy * 0.25f),
+                    b.right + lastW * (sx * 0.35f), b.bottom + lastH * (sy * 0.25f),
                     new int[]{rimHi, rimMid, rimLo},
                     new float[]{0f, 0.50f, 1f},
                     Shader.TileMode.CLAMP);
 
             int bloomColor = mourning ? 0xFFCBD5E1 : accent;
-            focusBloomShader = new RadialGradient(b.left + lastW * 0.26f, b.top + lastH * 0.22f,
-                    Math.max(lastW, lastH) * 0.78f,
+            focusBloomShader = new RadialGradient(
+                    b.left + lastW * (0.36f + sx * 0.45f),
+                    b.top + lastH * (0.26f + sy * 0.32f),
+                    Math.max(lastW, lastH) * 0.84f,
                     new int[]{
-                            Color.argb(focused ? 50 : 10, Color.red(bloomColor), Color.green(bloomColor), Color.blue(bloomColor)),
+                            Color.argb(focused ? 62 : 18, Color.red(bloomColor), Color.green(bloomColor), Color.blue(bloomColor)),
                             Color.TRANSPARENT
                     },
                     new float[]{0f, 1f},
@@ -182,7 +196,8 @@ public final class TimepieceObservatory {
         public void draw(Canvas c) {
             Rect b = getBounds();
             if (b.width() <= 0 || b.height() <= 0) return;
-            if (dirty || b.width() != lastW || b.height() != lastH) rebuild(b);
+            int bucket = SpatialOptics.lightBucket(SpatialOptics.focusNx(), SpatialOptics.focusNy());
+            if (dirty || b.width() != lastW || b.height() != lastH || bucket != lastLightBucket) rebuild(b);
 
             float r = UiKit.pxf(20);
 

@@ -283,17 +283,17 @@ public final class Panels {
                     }
                 }
                 if (railIndicators[i] != null && railIndicatorBgs[i] != null) {
-                    railIndicatorBgs[i].setColor(focused ? UiKit.INK_DARK : accent);
+                    railIndicatorBgs[i].setColor(focused ? Color.WHITE : accent);
                     railIndicators[i].setAlpha(selected || focused ? 1f : 0f);
                 }
                 if (railGlyphViews[i] != null) {
-                    railGlyphViews[i].setTextColor(focused ? UiKit.INK_DARK : (selected ? accent : UiKit.withAlpha(UiKit.INK, 155)));
+                    railGlyphViews[i].setTextColor(focused ? UiKit.INK_FOCUSED : (selected ? accent : UiKit.withAlpha(UiKit.INK, 155)));
                 }
                 if (railTitleViews[i] != null) {
-                    railTitleViews[i].setTextColor(focused ? UiKit.INK_DARK : (selected ? UiKit.INK : UiKit.withAlpha(UiKit.INK, 198)));
+                    railTitleViews[i].setTextColor(focused ? UiKit.INK_FOCUSED : (selected ? UiKit.INK : UiKit.withAlpha(UiKit.INK, 198)));
                 }
                 if (railSubViews[i] != null) {
-                    railSubViews[i].setTextColor(focused ? UiKit.withAlpha(UiKit.INK_DARK, 175) : UiKit.INK_DIM);
+                    railSubViews[i].setTextColor(focused ? UiKit.INK_FOCUSED_DIM : UiKit.INK_DIM);
                 }
             }
         };
@@ -1783,7 +1783,7 @@ public final class Panels {
         col.setOrientation(LinearLayout.VERTICAL);
         col.setGravity(Gravity.CENTER_HORIZONTAL);
         FrameLayout plate = new FrameLayout(ctx);
-        plate.setBackground(new Glass(plate, UiKit.pxf(24), Glass.Style.FOCUSED));
+        plate.setBackground(new Glass(plate, UiKit.pxf(24), Glass.Style.QR_PLATE));
         int size = UiKit.px(sizeDp);
         ImageView qr = new ImageView(ctx);
         Bitmap code = RemotePairing.qr(url, size, Color.parseColor("#0B1220"), Color.WHITE);
@@ -1817,7 +1817,7 @@ public final class Panels {
         String url = RemotePairing.baseUrl() == null && !online(ctx) ? null : com.cinetv.launcher.remote.RelayHost.pairingUrl(ctx, section);
 
         FrameLayout qrPlate = new FrameLayout(ctx);
-        qrPlate.setBackground(new Glass(qrPlate, UiKit.pxf(28), Glass.Style.FOCUSED));
+        qrPlate.setBackground(new Glass(qrPlate, UiKit.pxf(28), Glass.Style.QR_PLATE));
         ImageView qr = new ImageView(ctx);
         int size = UiKit.px(380);
         Bitmap code = url == null ? null : RemotePairing.qr(url, size, Color.parseColor("#0B1220"), Color.WHITE);
@@ -1905,7 +1905,7 @@ public final class Panels {
         if (secret) et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
         et.setOnFocusChangeListener((v, has) -> {
             g.setStyle(has ? Glass.Style.FOCUSED : Glass.Style.CONTROL);
-            et.setTextColor(has ? UiKit.INK_DARK : UiKit.INK);
+            et.setTextColor(has ? UiKit.INK_FOCUSED : UiKit.INK);
             UiKit.lift(v, has, 1.03f, 120);
         });
         final Runnable openGlassKb = () -> {
@@ -2510,12 +2510,12 @@ public final class Panels {
             chip.setFocusable(true);
             chip.setClickable(true);
             chip.setPadding(UiKit.px(14), UiKit.px(7), UiKit.px(14), UiKit.px(7));
-            final Glass cg = new Glass(chip, UiKit.pxf(14), isSel ? Glass.Style.FOCUSED : Glass.Style.CONTROL);
+            final Glass cg = new Glass(chip, UiKit.pxf(14), isSel ? Glass.Style.PANEL : Glass.Style.CONTROL);
             chip.setBackground(cg);
             chip.setOnFocusChangeListener((v, has) -> {
                 if (has) com.cinetv.launcher.device.SystemAudio.tick(ctx);
-                cg.setStyle(has ? Glass.Style.FOCUSED : (curUi[0] == levelVal ? Glass.Style.FOCUSED : Glass.Style.CONTROL));
-                chip.setTextColor(has ? UiKit.INK_DARK : (curUi[0] == levelVal ? Color.parseColor("#34C759") : UiKit.INK));
+                cg.setStyle(has ? Glass.Style.FOCUSED : (curUi[0] == levelVal ? Glass.Style.PANEL : Glass.Style.CONTROL));
+                chip.setTextColor(has ? UiKit.INK_FOCUSED : (curUi[0] == levelVal ? Color.parseColor("#34C759") : UiKit.INK));
                 UiKit.lift(v, has, 1.03f, 120);
             });
             chip.setOnClickListener(v -> {
@@ -2559,12 +2559,12 @@ public final class Panels {
             chip.setFocusable(true);
             chip.setClickable(true);
             chip.setPadding(UiKit.px(14), UiKit.px(7), UiKit.px(14), UiKit.px(7));
-            final Glass cg = new Glass(chip, UiKit.pxf(14), isSel ? Glass.Style.FOCUSED : Glass.Style.CONTROL);
+            final Glass cg = new Glass(chip, UiKit.pxf(14), isSel ? Glass.Style.PANEL : Glass.Style.CONTROL);
             chip.setBackground(cg);
             chip.setOnFocusChangeListener((v, has) -> {
                 if (has) com.cinetv.launcher.device.SystemAudio.tick(ctx);
-                cg.setStyle(has ? Glass.Style.FOCUSED : (curFont[0] == levelVal ? Glass.Style.FOCUSED : Glass.Style.CONTROL));
-                chip.setTextColor(has ? UiKit.INK_DARK : (curFont[0] == levelVal ? Color.parseColor("#34C759") : UiKit.INK));
+                cg.setStyle(has ? Glass.Style.FOCUSED : (curFont[0] == levelVal ? Glass.Style.PANEL : Glass.Style.CONTROL));
+                chip.setTextColor(has ? UiKit.INK_FOCUSED : (curFont[0] == levelVal ? Color.parseColor("#34C759") : UiKit.INK));
                 UiKit.lift(v, has, 1.03f, 120);
             });
             chip.setOnClickListener(v -> {
@@ -2866,7 +2866,7 @@ public final class Panels {
             btn.setOnFocusChangeListener((v, has) -> {
                 if (has) com.cinetv.launcher.device.SystemAudio.tick(ctx);
                 bg.setStyle(has ? Glass.Style.FOCUSED : Glass.Style.CONTROL);
-                btn.setTextColor(has ? UiKit.INK_DARK : UiKit.INK);
+                btn.setTextColor(has ? UiKit.INK_FOCUSED : UiKit.INK);
                 UiKit.lift(v, has, 1.03f, 120);
             });
             btn.setOnClickListener(v -> {
@@ -3908,7 +3908,7 @@ public final class Panels {
                         box.setGravity(Gravity.CENTER_VERTICAL);
                         box.setPadding(UiKit.px(24), UiKit.px(20), UiKit.px(24), UiKit.px(20));
                         FrameLayout qrPlate = new FrameLayout(ctx);
-                        qrPlate.setBackground(new Glass(qrPlate, UiKit.pxf(24), Glass.Style.FOCUSED));
+                        qrPlate.setBackground(new Glass(qrPlate, UiKit.pxf(24), Glass.Style.QR_PLATE));
                         int size = UiKit.px(380);
                         ImageView qr = new ImageView(ctx);
                         Bitmap code = RemotePairing.qr(issueUrl, size, Color.parseColor("#0B1220"), Color.WHITE);
@@ -4024,8 +4024,8 @@ public final class Panels {
 
             row.setOnFocusChangeListener((v, hasFocus) -> {
                 g.setStyle(hasFocus ? Glass.Style.FOCUSED : Glass.Style.CONTROL);
-                itemTitle.setTextColor(hasFocus ? UiKit.INK_DARK : UiKit.INK);
-                itemSub.setTextColor(hasFocus ? UiKit.withAlpha(UiKit.INK_DARK, 170) : UiKit.INK_DIM);
+                itemTitle.setTextColor(hasFocus ? UiKit.INK_FOCUSED : UiKit.INK);
+                itemSub.setTextColor(hasFocus ? UiKit.INK_FOCUSED_DIM : UiKit.INK_DIM);
                 UiKit.lift(v, hasFocus, 1.03f, PerformanceProfile.animationMs(ctx, 120));
             });
 
@@ -4099,7 +4099,7 @@ public final class Panels {
         box.setBackground(Glass.panel(box, 24));
 
         FrameLayout qrPlate = new FrameLayout(ctx);
-        qrPlate.setBackground(new Glass(qrPlate, UiKit.pxf(20), Glass.Style.FOCUSED));
+        qrPlate.setBackground(new Glass(qrPlate, UiKit.pxf(20), Glass.Style.QR_PLATE));
         int size = UiKit.px(340);
         ImageView qr = new ImageView(ctx);
         String url = "https://github.com/AlptugDag/cinetv-launcher/releases/latest";
