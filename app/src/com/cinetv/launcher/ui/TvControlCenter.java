@@ -232,15 +232,16 @@ public class TvControlCenter extends FrameLayout {
         clockCol.setOrientation(LinearLayout.VERTICAL);
 
         Date now = new Date();
-        clockView = UiKit.text(ctx, 50, UiKit.INK, FontManager.getBlack(ctx));
+        clockView = UiKit.text(ctx, 52, UiKit.INK, FontManager.getBlack(ctx));
+        clockView.setLetterSpacing(-0.025f);
         clockView.setText(new SimpleDateFormat("HH:mm", Locale.getDefault()).format(now));
         clockCol.addView(clockView);
 
-        metaView = UiKit.label(ctx, 16, UiKit.INK_DIM);
+        metaView = UiKit.label(ctx, 15, UiKit.INK_DIM);
         metaView.setText(new SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(now));
         clockCol.addView(metaView);
 
-        weatherLine = UiKit.bold(ctx, 14, tintAccentReadable(theme.accent));
+        weatherLine = UiKit.bold(ctx, 13, tintAccentReadable(theme.accent));
         weatherLine.setText(buildRoomWeatherLine());
         LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         wlp.topMargin = UiKit.px(4);
@@ -248,11 +249,15 @@ public class TvControlCenter extends FrameLayout {
 
         topRow.addView(clockCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        // Compact hardware badge (4K · 60Hz)
-        TextView resBadge = UiKit.bold(ctx, 13, UiKit.INK);
+        // Compact hardware badge (4K · 60Hz) — subtle hairline pill instead of nested glass box
+        TextView resBadge = UiKit.bold(ctx, 12, UiKit.INK_DIM);
         resBadge.setText(snap.resolutionBadge() + " · " + Math.round(snap.refreshHz > 0 ? snap.refreshHz : 60f) + "Hz");
-        resBadge.setPadding(UiKit.px(12), UiKit.px(6), UiKit.px(12), UiKit.px(6));
-        resBadge.setBackground(new Glass(resBadge, UiKit.pxf(14), Glass.Style.CONTROL));
+        resBadge.setPadding(UiKit.px(11), UiKit.px(5), UiKit.px(11), UiKit.px(5));
+        GradientDrawable badgeBg = new GradientDrawable();
+        badgeBg.setCornerRadius(UiKit.pxf(12));
+        badgeBg.setColor(Color.argb(22, 255, 255, 255));
+        badgeBg.setStroke(Math.max(1, UiKit.px(1)), Color.argb(40, 255, 255, 255));
+        resBadge.setBackground(badgeBg);
         topRow.addView(resBadge);
 
         body.addView(topRow);
@@ -384,18 +389,18 @@ public class TvControlCenter extends FrameLayout {
         card.setFocusable(true);
         card.setClickable(true);
         card.setPadding(UiKit.px(18), UiKit.px(14), UiKit.px(18), UiKit.px(14));
-        final Glass glass = new Glass(card, UiKit.pxf(22), Glass.Style.CONTROL);
+        final Glass glass = new Glass(card, UiKit.pxf(18), Glass.Style.CONTROL);
         card.setBackground(glass);
 
         LinearLayout top = new LinearLayout(ctx);
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
 
-        final TextView title = UiKit.bold(ctx, 16, UiKit.INK);
+        final TextView title = UiKit.bold(ctx, 15, UiKit.INK);
         title.setText(snap.activeAudioRoute);
         top.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        final TextView volLabel = UiKit.bold(ctx, 15, tintAccentReadable(accent));
+        final TextView volLabel = UiKit.bold(ctx, 14, tintAccentReadable(accent));
         volLabel.setText(snap.muted ? (tr ? "SESSİZ" : "MUTE") : (snap.volumePercent + "%"));
         top.addView(volLabel);
         card.addView(top);
@@ -403,18 +408,18 @@ public class TvControlCenter extends FrameLayout {
         // Sleek tvOS horizontal volume track
         FrameLayout track = new FrameLayout(ctx);
         GradientDrawable trackBg = new GradientDrawable();
-        trackBg.setCornerRadius(UiKit.pxf(6));
-        trackBg.setColor(Color.argb(56, 255, 255, 255));
+        trackBg.setCornerRadius(UiKit.pxf(4));
+        trackBg.setColor(Color.argb(42, 255, 255, 255));
         track.setBackground(trackBg);
         final View fill = new View(ctx);
         GradientDrawable fillBg = new GradientDrawable();
-        fillBg.setCornerRadius(UiKit.pxf(6));
+        fillBg.setCornerRadius(UiKit.pxf(4));
         fillBg.setColor(snap.muted ? Color.argb(120, 148, 163, 184) : accent);
         fill.setBackground(fillBg);
         track.addView(fill, new FrameLayout.LayoutParams(
-                Math.max(UiKit.px(12), UiKit.px(380 * (snap.muted ? 0f : snap.volumePercent / 100f))),
+                Math.max(UiKit.px(10), UiKit.px(380 * (snap.muted ? 0f : snap.volumePercent / 100f))),
                 ViewGroup.LayoutParams.MATCH_PARENT));
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiKit.px(8));
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiKit.px(6));
         tlp.topMargin = UiKit.px(10);
         card.addView(track, tlp);
 
@@ -462,23 +467,24 @@ public class TvControlCenter extends FrameLayout {
         box.setFocusable(true);
         box.setClickable(true);
         box.setPadding(UiKit.px(16), UiKit.px(12), UiKit.px(16), UiKit.px(12));
-        final Glass glass = new Glass(box, UiKit.pxf(22), active ? Glass.Style.PANEL : Glass.Style.CONTROL);
+        final Glass glass = new Glass(box, UiKit.pxf(18), active ? Glass.Style.PANEL : Glass.Style.CONTROL);
         box.setBackground(glass);
 
-        // Small status dot
+        // Sleek vertical accent indicator strictly when active (no noisy oval dots)
         LinearLayout top = new LinearLayout(ctx);
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        View dot = new View(ctx);
-        GradientDrawable dd = new GradientDrawable();
-        dd.setShape(GradientDrawable.OVAL);
-        dd.setColor(active ? accent : Color.argb(150, Color.red(accent), Color.green(accent), Color.blue(accent)));
-        dot.setBackground(dd);
-        LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(UiKit.px(10), UiKit.px(10));
-        dotLp.rightMargin = UiKit.px(10);
-        top.addView(dot, dotLp);
+        final View bar = new View(ctx);
+        final GradientDrawable barBg = new GradientDrawable();
+        barBg.setCornerRadius(UiKit.pxf(2));
+        barBg.setColor(accent);
+        bar.setBackground(barBg);
+        LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(Math.max(UiKit.px(3), 3), UiKit.px(17));
+        barLp.rightMargin = UiKit.px(9);
+        bar.setVisibility(active ? View.VISIBLE : View.GONE);
+        top.addView(bar, barLp);
 
-        final TextView tv = UiKit.bold(ctx, 16, UiKit.INK);
+        final TextView tv = UiKit.bold(ctx, 15, UiKit.INK);
         tv.setSingleLine(true);
         tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
         tv.setText(label);
@@ -490,14 +496,15 @@ public class TvControlCenter extends FrameLayout {
         sv.setEllipsize(android.text.TextUtils.TruncateAt.END);
         sv.setText(sub);
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        slp.topMargin = UiKit.px(4);
+        slp.topMargin = UiKit.px(3);
         box.addView(sv, slp);
 
         box.setOnFocusChangeListener((v, has) -> {
             glass.setStyle(has ? Glass.Style.FOCUSED : (active ? Glass.Style.PANEL : Glass.Style.CONTROL));
+            barBg.setColor(has ? UiKit.INK_DARK : accent);
             tv.setTextColor(has ? UiKit.INK_DARK : UiKit.INK);
-            sv.setTextColor(has ? Color.argb(195, 18, 24, 38) : UiKit.INK_DIM);
-            UiKit.lift(v, has, 1.045f, 150);
+            sv.setTextColor(has ? Color.argb(190, 14, 18, 28) : UiKit.INK_DIM);
+            UiKit.lift(v, has, 1.04f, 150);
             if (has) SystemAudio.tick(ctx);
         });
         box.setOnClickListener(v -> {
@@ -516,18 +523,18 @@ public class TvControlCenter extends FrameLayout {
         final GradientDrawable bg = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
                 new int[]{topCol, botCol});
-        bg.setCornerRadius(UiKit.pxf(16));
-        bg.setStroke(active ? UiKit.px(3) : UiKit.px(1),
-                active ? t.accent : Color.argb(65, 255, 255, 255));
+        bg.setCornerRadius(UiKit.pxf(14));
+        bg.setStroke(active ? UiKit.px(2) : Math.max(1, UiKit.px(1)),
+                active ? t.accent : Color.argb(52, 255, 255, 255));
         cell.setBackground(bg);
 
         // Accent bar at bottom edge representing room material signature
         View bar = new View(ctx);
         GradientDrawable barD = new GradientDrawable();
-        barD.setCornerRadius(UiKit.pxf(4));
+        barD.setCornerRadius(UiKit.pxf(3));
         barD.setColor(t.accent);
         bar.setBackground(barD);
-        FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(UiKit.px(26), UiKit.px(4), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(UiKit.px(24), UiKit.px(3), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         blp.bottomMargin = UiKit.px(8);
         cell.addView(bar, blp);
 
@@ -536,9 +543,9 @@ public class TvControlCenter extends FrameLayout {
         cell.addView(init, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
 
         cell.setOnFocusChangeListener((v, has) -> {
-            bg.setStroke(has ? UiKit.px(3) : (active ? UiKit.px(2) : UiKit.px(1)),
-                    has ? Color.WHITE : (active ? t.accent : Color.argb(65, 255, 255, 255)));
-            UiKit.lift(v, has, 1.12f, 140);
+            bg.setStroke(has ? Math.max(2, UiKit.px(2.5f)) : (active ? UiKit.px(2) : Math.max(1, UiKit.px(1))),
+                    has ? Color.WHITE : (active ? t.accent : Color.argb(52, 255, 255, 255)));
+            UiKit.lift(v, has, 1.10f, 140);
             if (has) {
                 SystemAudio.tick(ctx);
                 if (weatherLine != null) weatherLine.setText(t.name + (weatherText.isEmpty() ? "" : (" · " + weatherText)));

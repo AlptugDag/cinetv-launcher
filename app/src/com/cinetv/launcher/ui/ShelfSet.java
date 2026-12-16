@@ -641,18 +641,18 @@ final class ShelfSet {
                 c.drawPath(undercutPath, p);
             }
 
-            // 7. Neon diffuser tube & radiant under-glow (Neon Night theme)
+            // 7. Sleek architectural LED diffuser strip & soft under-glow (Neon Night theme)
             if (isNeon && neonWideShader != null) {
                 p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(UiKit.pxf(11.0f));
+                p.setStrokeWidth(UiKit.pxf(6.5f));
                 p.setShader(neonWideShader);
                 c.drawPath(neonTubePath, p);
 
-                p.setStrokeWidth(UiKit.pxf(4.8f));
+                p.setStrokeWidth(UiKit.pxf(3.0f));
                 p.setShader(neonMidShader);
                 c.drawPath(neonTubePath, p);
 
-                p.setStrokeWidth(UiKit.pxf(1.6f));
+                p.setStrokeWidth(UiKit.pxf(1.25f));
                 p.setShader(neonCoreShader);
                 c.drawPath(neonTubePath, p);
             }

@@ -225,20 +225,20 @@ public final class AllApps {
 
     private static void applyTabBg(TextView tv, boolean selected, boolean focused) {
         com.cinetv.launcher.service.ThemeManager.Theme theme = com.cinetv.launcher.service.ThemeManager.current(tv.getContext());
-        int accent = theme != null ? theme.accent : Color.parseColor("#38BDF8");
+        int accent = theme != null ? theme.accent : Color.parseColor("#8AD8FF");
         GradientDrawable gd = new GradientDrawable();
-        gd.setCornerRadius(UiKit.pxf(20));
+        gd.setCornerRadius(UiKit.pxf(22));
         if (focused) {
-            gd.setColor(UiKit.withAlpha(accent, 195));
-            gd.setStroke(UiKit.px(2), Color.argb(230, 255, 255, 255));
-            tv.setTextColor(Color.WHITE);
+            gd.setColor(Color.WHITE);
+            gd.setStroke(0, Color.TRANSPARENT);
+            tv.setTextColor(UiKit.INK_DARK);
         } else if (selected) {
-            gd.setColor(UiKit.withAlpha(accent, 95));
-            gd.setStroke(UiKit.px(1), UiKit.withAlpha(accent, 210));
-            tv.setTextColor(Color.WHITE);
+            gd.setColor(UiKit.withAlpha(accent, 34));
+            gd.setStroke(Math.max(1, UiKit.px(1)), UiKit.withAlpha(accent, 110));
+            tv.setTextColor(UiKit.INK);
         } else {
-            gd.setColor(Color.argb(32, 255, 255, 255));
-            gd.setStroke(Math.max(1, UiKit.px(1)), Color.argb(28, 255, 255, 255));
+            gd.setColor(Color.argb(18, 255, 255, 255));
+            gd.setStroke(Math.max(1, UiKit.px(1)), Color.argb(24, 255, 255, 255));
             tv.setTextColor(UiKit.INK_DIM);
         }
         tv.setBackground(gd);
@@ -330,24 +330,24 @@ public final class AllApps {
         face.addView(art, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         final GlassBevelView bevel = new GlassBevelView(ctx, UiKit.pxf(20), false);
         face.addView(bevel, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        face.setAlpha(0.9f);
+        face.setAlpha(0.96f);
         frame.addView(face, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         frame.setOnFocusChangeListener((v, has) -> {
             int ms = PerformanceProfile.animationMs(ctx, 160);
             if (has) {
                 bloom.setImageBitmap(Glow.bloom(UiKit.px(TILE_W), UiKit.px(TILE_H), bp, UiKit.pxf(30), color));
-                bloom.animate().alpha(1f).setDuration(ms).start();
+                bloom.animate().alpha(UiKit.isLight() ? 0.20f : 0.34f).setDuration(ms).start();
                 SpatialEnvironment env = SpatialEnvironment.current();
                 if (env != null) env.focusOn(v, color);
             } else {
                 bloom.animate().alpha(0f).setDuration(ms).withEndAction(() -> bloom.setImageDrawable(null)).start();
             }
             bevel.setFocusedState(has);
-            face.animate().alpha(has ? 1f : 0.9f).setDuration(ms).start();
-            v.animate().scaleX(has ? 1.1f : 1f).scaleY(has ? 1.1f : 1f)
+            face.animate().alpha(has ? 1f : 0.96f).setDuration(ms).start();
+            v.animate().scaleX(has ? 1.075f : 1f).scaleY(has ? 1.075f : 1f)
                     .rotationY(has ? 0f : restRotY).rotationX(has ? 0f : restRotX)
-                    .translationZ(has ? UiKit.pxf(40) : 0f).setDuration(ms).start();
+                    .translationZ(has ? UiKit.pxf(38) : 0f).setDuration(ms).start();
         });
         frame.setOnClickListener(v -> {
             if (e.packageName != null && e.packageName.startsWith("com.cinetv.party.")) {

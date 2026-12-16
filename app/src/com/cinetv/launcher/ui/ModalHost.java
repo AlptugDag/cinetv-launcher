@@ -262,9 +262,9 @@ public class ModalHost extends FrameLayout {
         };
         card.setOrientation(LinearLayout.VERTICAL);
         if (near != null) card.setPadding(UiKit.px(14), UiKit.px(12), UiKit.px(14), UiKit.px(12));
-        else card.setPadding(UiKit.px(38), UiKit.px(22), UiKit.px(38), UiKit.px(22));
-        card.setBackground(Glass.panel(card, near != null ? 36 : 44));
-        setBackgroundColor(Color.argb(near != null ? 105 : 176, 4, 6, 10));
+        else card.setPadding(UiKit.px(34), UiKit.px(24), UiKit.px(34), UiKit.px(24));
+        card.setBackground(Glass.panel(card, near != null ? 28 : 36));
+        setBackgroundColor(Color.argb(near != null ? 115 : 196, 3, 5, 10));
         ViewGroup.LayoutParams clp = content.getLayoutParams();
         if (clp == null) {
             clp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);

@@ -394,7 +394,7 @@ public class CinemaScreensaverView extends View {
             c.drawBitmap(b, src, dst, scene);
         }
         if (veilShader == null || veilFor != h) {
-            veilShader = new LinearGradient(0, h * 0.35f, 0, h, Color.TRANSPARENT, Color.argb(235, 0, 0, 0), Shader.TileMode.CLAMP);
+            veilShader = new LinearGradient(0, h * 0.30f, 0, h, Color.TRANSPARENT, Color.argb(242, 2, 4, 9), Shader.TileMode.CLAMP);
             veilFor = h;
         }
         veil.setShader(veilShader);
@@ -436,7 +436,10 @@ public class CinemaScreensaverView extends View {
             c.drawBitmap(f.logo, null, dst, logoPaint);
         } else {
             title.setTextSize(h * 0.021f);
-            title.setColor(Color.argb(a * 225 / 245, 125, 211, 252));
+            int tr = Math.min(255, Math.round(Color.red(cachedThemeAccent) * 0.58f + 245 * 0.42f));
+            int tg = Math.min(255, Math.round(Color.green(cachedThemeAccent) * 0.58f + 245 * 0.42f));
+            int tb = Math.min(255, Math.round(Color.blue(cachedThemeAccent) * 0.58f + 250 * 0.42f));
+            title.setColor(Color.argb(a * 225 / 245, tr, tg, tb));
             title.setShadowLayer(18f, 0, 3f, Color.argb(238, 0, 0, 0));
             c.drawText(f.moment.film.toUpperCase(Locale.getDefault()) + "  ·  " + f.moment.year, cx, titleTop + titleH * 0.75f, title);
         }
@@ -476,7 +479,7 @@ public class CinemaScreensaverView extends View {
                 sx[i] = random.nextFloat();
             }
             float tw = (float) (Math.sin(now * 0.002 + i) * 0.3 + 0.7);
-            star.setColor(Color.argb((int) (sa[i] * tw * 255), 210, 230, 255));
+            star.setColor(Color.argb((int) (sa[i] * tw * 230), 230, 236, 248));
             c.drawCircle(sx[i] * w, sy[i] * h, sr[i], star);
         }
     }

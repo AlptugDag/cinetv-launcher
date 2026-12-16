@@ -239,10 +239,10 @@ public class SpatialEnvironment extends View {
     }
 
     private void headerShadeThreadSafe(Canvas c, int w, int h) {
-        float sh = h * 0.34f;
+        float sh = h * 0.36f;
         Paint sp = new Paint();
-        sp.setShader(new LinearGradient(0, 0, 0, sh, new int[]{Color.argb(150, 0, 0, 0), Color.argb(70, 0, 0, 0), Color.TRANSPARENT},
-                new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+        sp.setShader(new LinearGradient(0, 0, 0, sh, new int[]{Color.argb(165, 2, 4, 9), Color.argb(74, 2, 4, 9), Color.TRANSPARENT},
+                new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, w, sh, sp);
     }
 
@@ -355,24 +355,24 @@ public class SpatialEnvironment extends View {
         }
         if (focusLight) {
             int r = Color.red(glowColor), g = Color.green(glowColor), b = Color.blue(glowColor);
-            // Wide spill, slightly flattened like light on a wall...
-            float rx = Math.max(w, h) * 0.56f, ry = rx * 0.78f;
-            lightPaint.setColorFilter(filter(Color.argb(light ? 34 : 54, r, g, b)));
+            // Wide atmospheric cinema wall bounce
+            float rx = Math.max(w, h) * 0.54f, ry = rx * 0.76f;
+            lightPaint.setColorFilter(filter(Color.argb(light ? 24 : 36, r, g, b)));
             dst.set(glowX - rx, glowY - ry, glowX + rx, glowY + ry);
             canvas.drawBitmap(lightSprite, null, dst, lightPaint);
-            // ...and the brighter neon core right behind the focused item (weak GPUs: the spill alone).
-            float core = Math.max(w, h) * 0.19f;
+            // Refined soft core behind focused item (weak GPUs: spill alone)
+            float core = Math.max(w, h) * 0.18f;
             if (lite) {
                 if (com.cinetv.launcher.device.NightCare.isVisualActive(getContext())) canvas.drawColor(Color.argb(26, 255, 140, 20), PorterDuff.Mode.SRC_OVER);
                 return;
             }
-            lightPaint.setColorFilter(filter(Color.argb(light ? 42 : 70, r, g, b)));
+            lightPaint.setColorFilter(filter(Color.argb(light ? 28 : 46, r, g, b)));
             dst.set(glowX - core * 1.25f, glowY - core, glowX + core * 1.25f, glowY + core);
             canvas.drawBitmap(lightSprite, null, dst, lightPaint);
-            // Spatial HUD optical visor refraction: subtle anamorphic horizontal streak
+            // Subtle horizontal optical lens bloom when Spatial 3D is active
             if (com.cinetv.launcher.service.Prefs.spatial3d(getContext())) {
-                float streakW = w * 0.40f, streakH = h * 0.05f;
-                lightPaint.setColorFilter(filter(Color.argb(light ? 20 : 34, Math.min(255, r + 35), Math.min(255, g + 35), Math.min(255, b + 35))));
+                float streakW = w * 0.36f, streakH = h * 0.044f;
+                lightPaint.setColorFilter(filter(Color.argb(light ? 14 : 20, Math.min(255, r + 30), Math.min(255, g + 30), Math.min(255, b + 30))));
                 dst.set(glowX - streakW, glowY - streakH, glowX + streakW, glowY + streakH);
                 canvas.drawBitmap(lightSprite, null, dst, lightPaint);
             }
@@ -391,12 +391,12 @@ public class SpatialEnvironment extends View {
     private int headerShadeHeight = -1;
 
     private void headerShade(Canvas c, int w, int h) {
-        float sh = h * 0.34f;
+        float sh = h * 0.36f;
         if (headerShadeShader == null || headerShadeHeight != h) {
             headerShadeHeight = h;
             headerShadeShader = new LinearGradient(0, 0, 0, sh,
-                    new int[]{Color.argb(150, 0, 0, 0), Color.argb(70, 0, 0, 0), Color.TRANSPARENT},
-                    new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP);
+                    new int[]{Color.argb(165, 2, 4, 9), Color.argb(74, 2, 4, 9), Color.TRANSPARENT},
+                    new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP);
         }
         shadePaint.setShader(headerShadeShader);
         c.drawRect(0, 0, w, sh, shadePaint);
@@ -467,13 +467,13 @@ public class SpatialEnvironment extends View {
         return f;
     }
 
-    /** Any colour as a light: full brightness and enough saturation to read as neon. */
+    /** Any colour as a light: luminous cinema bounce without harsh cartoon saturation. */
     static int neon(int color) {
         float[] hsv = new float[3];
         Color.colorToHSV(color, hsv);
-        if (hsv[1] < 0.12f) return Color.rgb(200, 210, 230);
-        hsv[1] = Math.max(0.72f, hsv[1]);
-        hsv[2] = 1f;
+        if (hsv[1] < 0.12f) return Color.rgb(205, 214, 232);
+        hsv[1] = Math.min(0.76f, Math.max(0.56f, hsv[1]));
+        hsv[2] = 0.96f;
         return Color.HSVToColor(hsv);
     }
 

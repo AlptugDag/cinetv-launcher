@@ -38,9 +38,9 @@ public final class ContinueCard extends FrameLayout {
         setFocusable(true);
         setClickable(true);
         setClipChildren(false);
-        glass = new Glass(this, UiKit.pxf(20), Glass.Style.PANEL);
+        glass = new Glass(this, UiKit.pxf(22), Glass.Style.PANEL);
         setBackground(glass);
-        setPadding(UiKit.px(14), UiKit.px(12), UiKit.px(18), UiKit.px(12));
+        setPadding(UiKit.px(12), UiKit.px(11), UiKit.px(18), UiKit.px(11));
 
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -51,30 +51,31 @@ public final class ContinueCard extends FrameLayout {
         thumb.setClipToOutline(true);
         GradientDrawable tbg = new GradientDrawable();
         tbg.setCornerRadius(UiKit.pxf(14));
-        tbg.setColor(Color.argb(255, 24, 24, 30));
+        tbg.setColor(Color.argb(255, 20, 22, 28));
+        tbg.setStroke(Math.max(1, UiKit.px(1)), Color.argb(38, 255, 255, 255));
         thumb.setBackground(tbg);
-        row.addView(thumb, new LinearLayout.LayoutParams(UiKit.px(176), UiKit.px(99)));
+        row.addView(thumb, new LinearLayout.LayoutParams(UiKit.px(164), UiKit.px(92)));
 
         LinearLayout col = new LinearLayout(ctx);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(UiKit.px(16), 0, 0, 0);
-        eyebrow = UiKit.bold(ctx, 13, Color.argb(190, 255, 255, 255));
-        eyebrow.setLetterSpacing(0.16f);
+        eyebrow = UiKit.bold(ctx, 12, Color.argb(185, 255, 255, 255));
+        eyebrow.setLetterSpacing(0.18f);
         eyebrow.setText(tr ? "KALDIĞIN YERDEN" : "CONTINUE WATCHING");
         col.addView(eyebrow);
-        title = UiKit.bold(ctx, 21, Color.WHITE);
+        title = UiKit.bold(ctx, 19, Color.WHITE);
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        tlp.topMargin = UiKit.px(6);
+        tlp.topMargin = UiKit.px(5);
         col.addView(title, tlp);
         bar = new Progress(ctx);
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiKit.px(6));
-        blp.topMargin = UiKit.px(12);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, UiKit.px(4.5f));
+        blp.topMargin = UiKit.px(10);
         col.addView(bar, blp);
-        left = UiKit.label(ctx, 15, Color.argb(200, 255, 255, 255));
+        left = UiKit.label(ctx, 14, UiKit.INK_DIM);
         LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        llp.topMargin = UiKit.px(8);
+        llp.topMargin = UiKit.px(7);
         col.addView(left, llp);
         row.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         addView(row, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -82,8 +83,8 @@ public final class ContinueCard extends FrameLayout {
         setOnFocusChangeListener((v, has) -> {
             glass.setStyle(has ? Glass.Style.FOCUSED : Glass.Style.PANEL);
             title.setTextColor(has ? UiKit.INK_DARK : Color.WHITE);
-            left.setTextColor(has ? UiKit.withAlpha(UiKit.INK_DARK, 185) : Color.argb(200, 255, 255, 255));
-            UiKit.lift(this, has, 1.045f, 180);
+            left.setTextColor(has ? UiKit.withAlpha(UiKit.INK_DARK, 185) : UiKit.INK_DIM);
+            UiKit.lift(this, has, 1.04f, 175);
             updateLeftText(has);
         });
         setVisibility(GONE);

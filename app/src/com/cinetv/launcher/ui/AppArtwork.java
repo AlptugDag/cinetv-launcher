@@ -224,75 +224,75 @@ public final class AppArtwork {
 
         if (com.cinetv.launcher.service.ThemeManager.MAT_METAL.equals(mat)) {
             bodyColors = new int[]{
-                    Color.argb(232, 42, 47, 56),
-                    Color.argb(236, 26, 30, 37),
-                    Color.argb(242, 16, 19, 24)
+                    Color.argb(236, 36, 41, 50),
+                    Color.argb(240, 22, 26, 33),
+                    Color.argb(246, 13, 16, 21)
             };
-            rimTop = Color.argb(170, 232, 236, 244);
-            rimMid = Color.argb(95, 214, 184, 140);
-            rimBottom = Color.argb(110, 190, 200, 215);
-            sheenTopAlpha = 34;
-            brandPoolAlpha = 36;
+            rimTop = Color.argb(148, 232, 237, 244);
+            rimMid = Color.argb(72, 216, 188, 146);
+            rimBottom = Color.argb(88, 188, 198, 212);
+            sheenTopAlpha = 26;
+            brandPoolAlpha = 28;
             brushedMetal = true;
         } else if (com.cinetv.launcher.service.ThemeManager.MAT_VELVET.equals(mat)) {
             bodyColors = new int[]{
-                    Color.argb(232, 46, 10, 16),
-                    Color.argb(236, 28, 6, 10),
-                    Color.argb(244, 15, 3, 6)
+                    Color.argb(238, 38, 9, 14),
+                    Color.argb(242, 23, 5, 9),
+                    Color.argb(248, 12, 3, 5)
             };
-            rimTop = Color.argb(175, 245, 206, 128);
-            rimMid = Color.argb(85, 212, 154, 62);
-            rimBottom = Color.argb(105, 196, 134, 48);
-            sheenTopAlpha = 28;
-            brandPoolAlpha = 34;
+            rimTop = Color.argb(150, 240, 189, 94);
+            rimMid = Color.argb(68, 206, 148, 58);
+            rimBottom = Color.argb(84, 186, 128, 48);
+            sheenTopAlpha = 22;
+            brandPoolAlpha = 26;
             doubleBrassFrame = true;
         } else if (com.cinetv.launcher.service.ThemeManager.MAT_WOOD.equals(mat)) {
             bodyColors = new int[]{
-                    Color.argb(234, 40, 32, 26),
-                    Color.argb(238, 28, 22, 18),
-                    Color.argb(244, 17, 13, 10)
+                    Color.argb(238, 35, 28, 23),
+                    Color.argb(242, 23, 18, 15),
+                    Color.argb(248, 14, 11, 9)
             };
-            rimTop = Color.argb(155, 243, 231, 211);
-            rimMid = Color.argb(80, 200, 155, 110);
-            rimBottom = Color.argb(95, 184, 142, 100);
-            sheenTopAlpha = 24;
-            brandPoolAlpha = 32;
+            rimTop = Color.argb(138, 239, 226, 204);
+            rimMid = Color.argb(66, 201, 157, 112);
+            rimBottom = Color.argb(80, 178, 138, 98);
+            sheenTopAlpha = 20;
+            brandPoolAlpha = 24;
         } else if (com.cinetv.launcher.service.ThemeManager.MAT_NEON.equals(mat)) {
             bodyColors = new int[]{
-                    Color.argb(226, 18, 15, 34),
-                    Color.argb(234, 11, 12, 24),
-                    Color.argb(242, 7, 8, 17)
+                    Color.argb(232, 16, 14, 30),
+                    Color.argb(238, 10, 11, 22),
+                    Color.argb(246, 6, 7, 15)
             };
-            rimTop = Color.argb(175, 244, 114, 182);
-            rimMid = Color.argb(72, 148, 163, 184);
-            rimBottom = Color.argb(165, 34, 211, 238);
-            sheenTopAlpha = 34;
-            brandPoolAlpha = 46;
+            rimTop = Color.argb(148, 251, 86, 117);
+            rimMid = Color.argb(58, 148, 163, 184);
+            rimBottom = Color.argb(132, 56, 217, 238);
+            sheenTopAlpha = 24;
+            brandPoolAlpha = 34;
             dualNeonEdge = true;
         } else if (com.cinetv.launcher.service.ThemeManager.MAT_REDCARPET.equals(mat)) {
             bodyColors = new int[]{
-                    Color.argb(234, 66, 9, 16),
-                    Color.argb(238, 42, 5, 10),
-                    Color.argb(245, 22, 2, 6)
+                    Color.argb(238, 54, 8, 14),
+                    Color.argb(242, 34, 5, 9),
+                    Color.argb(248, 18, 2, 5)
             };
-            rimTop = Color.argb(190, 255, 226, 138);
-            rimMid = Color.argb(100, 228, 176, 76);
-            rimBottom = Color.argb(125, 214, 156, 58);
-            sheenTopAlpha = 32;
-            brandPoolAlpha = 34;
+            rimTop = Color.argb(162, 247, 220, 136);
+            rimMid = Color.argb(78, 218, 168, 72);
+            rimBottom = Color.argb(96, 202, 148, 56);
+            sheenTopAlpha = 24;
+            brandPoolAlpha = 26;
             doubleBrassFrame = true;
         } else {
             // Liquid Glass (MAT_CLEAR): deep optical sapphire-smoked crystal
             bodyColors = new int[]{
-                    Color.argb(206, 18, 30, 48),
-                    Color.argb(214, 11, 20, 34),
-                    Color.argb(226, 7, 13, 24)
+                    Color.argb(214, 16, 25, 42),
+                    Color.argb(224, 10, 17, 30),
+                    Color.argb(234, 6, 11, 20)
             };
-            rimTop = Color.argb(175, 224, 242, 254);
-            rimMid = Color.argb(70, 148, 197, 253);
-            rimBottom = Color.argb(115, 186, 230, 253);
-            sheenTopAlpha = 40;
-            brandPoolAlpha = 42;
+            rimTop = Color.argb(142, 226, 240, 254);
+            rimMid = Color.argb(56, 138, 216, 255);
+            rimBottom = Color.argb(88, 186, 226, 252);
+            sheenTopAlpha = 30;
+            brandPoolAlpha = 30;
         }
 
         body.setShader(new LinearGradient(
@@ -306,13 +306,13 @@ public final class AppArtwork {
         // Optional micro-brushed anodized texture for Metallic room
         if (brushedMetal) {
             Paint brush = new Paint(Paint.ANTI_ALIAS_FLAG);
-            brush.setStrokeWidth(1.2f);
+            brush.setStrokeWidth(1.1f);
             canvas.save();
             Path clip = new Path();
             clip.addRoundRect(cardRect, CORNER, CORNER, Path.Direction.CW);
             canvas.clipPath(clip);
             for (int y = 8; y < CARD_H - 8; y += 7) {
-                brush.setColor(Color.argb((y % 14 == 0) ? 14 : 7, 255, 255, 255));
+                brush.setColor(Color.argb((y % 14 == 0) ? 11 : 5, 255, 255, 255));
                 canvas.drawLine(4f, y, CARD_W - 4f, y, brush);
             }
             canvas.restore();
@@ -321,7 +321,7 @@ public final class AppArtwork {
         // 2. Restrained internal brand illumination pool behind emblem (executive, never loud/garish)
         Paint internalPool = new Paint(Paint.ANTI_ALIAS_FLAG);
         internalPool.setShader(new RadialGradient(
-                glowCenterX, glowCenterY, 245f,
+                glowCenterX, glowCenterY, 240f,
                 new int[]{
                         Color.argb(brandPoolAlpha, r, g, b),
                         Color.argb(brandPoolAlpha / 2, r, g, b),
@@ -332,10 +332,10 @@ public final class AppArtwork {
         ));
         canvas.drawRoundRect(cardRect, CORNER, CORNER, internalPool);
 
-        // 3. Subtle studio overhead specular glaze (top 38%)
+        // 3. Subtle studio overhead specular glaze (top 36%)
         Paint sheen = new Paint(Paint.ANTI_ALIAS_FLAG);
         sheen.setShader(new LinearGradient(
-                0f, 0f, 0f, CARD_H * 0.38f,
+                0f, 0f, 0f, CARD_H * 0.36f,
                 new int[]{
                         Color.argb(sheenTopAlpha, 255, 255, 255),
                         Color.argb(sheenTopAlpha / 3, 255, 255, 255),
@@ -349,13 +349,13 @@ public final class AppArtwork {
         // 4. Precision optical top crest line
         Paint topCrest = new Paint(Paint.ANTI_ALIAS_FLAG);
         topCrest.setStyle(Paint.Style.STROKE);
-        topCrest.setStrokeWidth(1.4f);
+        topCrest.setStrokeWidth(1.2f);
         topCrest.setShader(new LinearGradient(
-                CARD_W * 0.08f, 3f, CARD_W * 0.92f, 3f,
+                CARD_W * 0.10f, 3f, CARD_W * 0.90f, 3f,
                 new int[]{
                         Color.TRANSPARENT,
                         rimTop,
-                        Color.argb(215, 255, 255, 255),
+                        Color.argb(185, 255, 255, 255),
                         rimTop,
                         Color.TRANSPARENT
                 },
@@ -364,16 +364,16 @@ public final class AppArtwork {
         ));
         canvas.drawRoundRect(new RectF(2.5f, 2.5f, CARD_W - 2.5f, CARD_H - 2.5f), CORNER, CORNER, topCrest);
 
-        // 5. Outer precision machined rim matched to the room's material
+        // 5. Outer precision machined hairline rim matched to the room's material
         Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
         rim.setStyle(Paint.Style.STROKE);
-        rim.setStrokeWidth(2.0f);
+        rim.setStrokeWidth(1.45f);
         rim.setShader(new LinearGradient(
                 0f, 0f, CARD_W, CARD_H,
                 new int[]{
                         rimTop,
                         rimMid,
-                        dualNeonEdge ? Color.argb(72, r, g, b) : Color.argb(38, r, g, b),
+                        dualNeonEdge ? Color.argb(56, r, g, b) : Color.argb(28, r, g, b),
                         rimBottom
                 },
                 new float[]{0f, 0.36f, 0.68f, 1f},
@@ -385,8 +385,8 @@ public final class AppArtwork {
         if (doubleBrassFrame) {
             Paint inset = new Paint(Paint.ANTI_ALIAS_FLAG);
             inset.setStyle(Paint.Style.STROKE);
-            inset.setStrokeWidth(1.1f);
-            inset.setColor(Color.argb(56, 245, 212, 134));
+            inset.setStrokeWidth(0.95f);
+            inset.setColor(Color.argb(42, 245, 212, 134));
             canvas.drawRoundRect(new RectF(10f, 10f, CARD_W - 10f, CARD_H - 10f), CORNER - 6f, CORNER - 6f, inset);
         }
     }

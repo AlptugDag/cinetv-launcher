@@ -82,11 +82,11 @@ public final class Glass extends Drawable {
 
         blurPaint.setColorFilter(LiquidGlassEngine.vibrancyFilter());
         rim.setStyle(Paint.Style.STROKE);
-        rim.setStrokeWidth(Math.max(1.25f, UiKit.pxf(1.85f)));
+        rim.setStrokeWidth(Math.max(1.0f, UiKit.pxf(1.25f)));
         dispersionRim.setStyle(Paint.Style.STROKE);
-        dispersionRim.setStrokeWidth(Math.max(1.0f, UiKit.pxf(1.25f)));
+        dispersionRim.setStrokeWidth(Math.max(0.85f, UiKit.pxf(1.0f)));
         focusedRim.setStyle(Paint.Style.STROKE);
-        focusedRim.setStrokeWidth(Math.max(1.75f, UiKit.pxf(2.4f)));
+        focusedRim.setStrokeWidth(Math.max(1.4f, UiKit.pxf(1.75f)));
         focusedRim.setColor(Color.WHITE);
     }
 
@@ -110,31 +110,31 @@ public final class Glass extends Drawable {
         float w = Math.max(1, b.width());
         float h = Math.max(1, b.height());
 
-        rim.setShader(LiquidGlassEngine.fresnelRimGradient(b.left, b.top, b.right, b.bottom, Color.rgb(186, 230, 253)));
-        dispersionRim.setShader(LiquidGlassEngine.chromaticDispersionGradient(b.left, b.top, b.right, b.bottom, 76));
+        rim.setShader(LiquidGlassEngine.fresnelRimGradient(b.left, b.top, b.right, b.bottom, Color.rgb(198, 226, 248)));
+        dispersionRim.setShader(LiquidGlassEngine.chromaticDispersionGradient(b.left, b.top, b.right, b.bottom, 42));
 
         // Optical top specular gloss + lower internal depth shadow (zero per-frame allocation)
         shade.setShader(new LinearGradient(0, b.top, 0, b.bottom,
                 new int[]{
-                        Color.argb(38, 255, 255, 255),
-                        Color.argb(10, 224, 242, 254),
+                        Color.argb(26, 255, 255, 255),
+                        Color.argb(7, 224, 242, 254),
                         Color.TRANSPARENT,
-                        Color.argb(66, 0, 0, 0)
+                        Color.argb(72, 0, 0, 0)
                 },
                 new float[]{0f, 0.14f, 0.44f, 1f}, Shader.TileMode.CLAMP));
 
         // Top curved lens catchlight inside the glass pane
-        innerTopSheen.setShader(new LinearGradient(b.left, b.top, b.left + w * 0.25f, b.top + Math.max(8f, h * 0.34f),
-                new int[]{Color.argb(34, 255, 255, 255), Color.TRANSPARENT},
+        innerTopSheen.setShader(new LinearGradient(b.left, b.top, b.left + w * 0.24f, b.top + Math.max(8f, h * 0.30f),
+                new int[]{Color.argb(22, 255, 255, 255), Color.TRANSPARENT},
                 null, Shader.TileMode.CLAMP));
 
         focusedShader = new LinearGradient(0, b.top, 0, b.bottom,
                 new int[]{
-                        Color.argb(254, 255, 255, 255),
-                        Color.argb(248, 244, 248, 255),
-                        Color.argb(240, 226, 234, 246)
+                        Color.argb(255, 255, 255, 255),
+                        Color.argb(252, 247, 250, 255),
+                        Color.argb(246, 234, 240, 249)
                 },
-                new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP);
+                new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP);
     }
 
     private Shader fillShader(String mat, boolean control) {
@@ -144,29 +144,29 @@ public final class Glass extends Drawable {
             switch (mat) {
                 case ThemeManager.MAT_METAL:
                     cachedFillShader = new LinearGradient(0, rect.top, 0, rect.bottom,
-                            Color.argb(control ? 214 : 186, 76, 82, 92),
-                            Color.argb(control ? 228 : 208, 26, 29, 36), Shader.TileMode.CLAMP);
+                            Color.argb(control ? 204 : 186, 54, 59, 68),
+                            Color.argb(control ? 224 : 210, 18, 21, 27), Shader.TileMode.CLAMP);
                     break;
                 case ThemeManager.MAT_REDCARPET:
                     cachedFillShader = new LinearGradient(0, rect.top, 0, rect.bottom,
-                            Color.argb(control ? 196 : 172, 118, 12, 24),
-                            Color.argb(control ? 216 : 196, 22, 2, 6), Shader.TileMode.CLAMP);
+                            Color.argb(control ? 192 : 176, 86, 10, 20),
+                            Color.argb(control ? 218 : 204, 18, 2, 5), Shader.TileMode.CLAMP);
                     break;
                 case ThemeManager.MAT_WOOD:
                     // Criterion smoked walnut & warm gallery charcoal glass
                     cachedFillShader = new LinearGradient(0, rect.top, 0, rect.bottom,
-                            Color.argb(control ? 206 : 184, 54, 42, 31),
-                            Color.argb(control ? 222 : 202, 24, 18, 14), Shader.TileMode.CLAMP);
+                            Color.argb(control ? 198 : 182, 44, 34, 26),
+                            Color.argb(control ? 222 : 206, 18, 14, 11), Shader.TileMode.CLAMP);
                     break;
                 case ThemeManager.MAT_VELVET:
                     cachedFillShader = new LinearGradient(0, rect.top, 0, rect.bottom,
-                            Color.argb(control ? 196 : 174, 62, 10, 16),
-                            Color.argb(control ? 214 : 194, 22, 4, 7), Shader.TileMode.CLAMP);
+                            Color.argb(control ? 190 : 176, 48, 8, 14),
+                            Color.argb(control ? 216 : 202, 16, 3, 5), Shader.TileMode.CLAMP);
                     break;
                 case ThemeManager.MAT_NEON:
                     cachedFillShader = new LinearGradient(0, rect.top, 0, rect.bottom,
-                            Color.argb(control ? 188 : 164, 16, 12, 34),
-                            Color.argb(control ? 212 : 192, 7, 8, 19), Shader.TileMode.CLAMP);
+                            Color.argb(control ? 186 : 168, 13, 12, 28),
+                            Color.argb(control ? 216 : 200, 6, 7, 16), Shader.TileMode.CLAMP);
                     break;
                 default:
                     cachedFillShader = null;
@@ -241,7 +241,9 @@ public final class Glass extends Drawable {
             int tint = control ? 44 : 28;
             switch (mat) {
                 case ThemeManager.MAT_CLEAR:
-                    fill.setColor(Color.argb(control ? 36 : 20, 220, 240, 255));
+                    fill.setColor(Color.argb(control ? 118 : 142, 8, 15, 28));
+                    canvas.drawRoundRect(rect, radius, radius, fill);
+                    fill.setColor(Color.argb(control ? 22 : 14, 210, 236, 255));
                     canvas.drawRoundRect(rect, radius, radius, fill);
                     break;
                 case ThemeManager.MAT_METAL:
@@ -289,15 +291,15 @@ public final class Glass extends Drawable {
         canvas.drawRoundRect(rect.left + inset, rect.top + inset, rect.right - inset, rect.bottom - inset, radius, radius, edge);
     }
 
-    private static final int[] RIM_METAL = {0xF2F8FAFC, 0x84D6B88C, 0xCCCBD5E1};
-    private static final int[] RIM_VELVET = {0xE8F2BA49, 0x84B5862A, 0xD2E0B25A};
-    private static final int[] RIM_REDCARPET = {0xFAFFF5C0, 0xE8FFE082, 0xC8D9464E};
-    private static final int[] RIM_WOOD = {0xE2F3E7D3, 0x8AC89B6E, 0xC4DFC49E};
-    private static final int[] RIM_NEON = {0xECF43F5E, 0xB8945CF6, 0xEC22D3EE};
-    private static final int[] RIM_CLEAR = {0xEEFFFFFF, 0x807DD3FC, 0xCCA5B4FC};
-    private static final int[] RIM_BLACK = {0x96FFFFFF, 0x52FFFFFF, 0x96FFFFFF};
+    private static final int[] RIM_METAL = {0x92F8FAFC, 0x48D8BC92, 0x62CBD5E1};
+    private static final int[] RIM_VELVET = {0x8EF0BD5E, 0x44B5862A, 0x5CE0B25A};
+    private static final int[] RIM_REDCARPET = {0x9CFFF5C0, 0x58F7DC88, 0x4ED9464E};
+    private static final int[] RIM_WOOD = {0x88F3E7D3, 0x4AC99D70, 0x5CDFC49E};
+    private static final int[] RIM_NEON = {0x88FB5675, 0x4C945CF6, 0x7A38D9EE};
+    private static final int[] RIM_CLEAR = {0x96FFFFFF, 0x448AD8FF, 0x56A5B4FC};
+    private static final int[] RIM_BLACK = {0x66FFFFFF, 0x2EFFFFFF, 0x52FFFFFF};
 
-    /** The rim in the material's own light: chrome, gold braid, brass, neon tube, or optical Fresnel glass. */
+    /** The rim in the material's own light: whisper-crisp architectural hairline at rest. */
     private Paint edgeFor(String mat) {
         if (ThemeManager.MAT_GLASS.equals(mat)) return rim;
         if (mat.equals(rimFor)) return accentRim;
@@ -314,15 +316,15 @@ public final class Glass extends Drawable {
         }
         rimFor = mat;
         accentRim.setStyle(Paint.Style.STROKE);
-        accentRim.setStrokeWidth(Math.max(1.5f, UiKit.pxf(rimWidth(mat))));
+        accentRim.setStrokeWidth(Math.max(1.0f, UiKit.pxf(rimWidth(mat))));
         accentRim.setShader(new LinearGradient(rect.left, rect.top, rect.right, rect.bottom, colors, null, Shader.TileMode.CLAMP));
         return accentRim;
     }
 
     private static float rimWidth(String mat) {
-        if (ThemeManager.MAT_NEON.equals(mat)) return 2.6f;
-        if (ThemeManager.MAT_REDCARPET.equals(mat)) return 2.2f;
-        return 1.85f;
+        if (ThemeManager.MAT_NEON.equals(mat)) return 1.35f;
+        if (ThemeManager.MAT_REDCARPET.equals(mat)) return 1.30f;
+        return 1.15f;
     }
 
     @Override

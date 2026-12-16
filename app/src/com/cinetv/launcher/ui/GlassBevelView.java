@@ -145,7 +145,7 @@ public class GlassBevelView extends View {
         final int h = getHeight();
         if (w <= 0 || h <= 0 || !isChromaticAberrationEnabled) return;
 
-        final float pad = 1.6f;
+        final float pad = 1.2f;
         strokeRect.set(pad, pad, w - pad, h - pad);
 
         // Quantize focus into 6 buckets & key on room material so shaders aren't reallocated per frame
@@ -157,9 +157,9 @@ public class GlassBevelView extends View {
             cachedFocusBucket = bucket;
             cachedMaterial = mat;
             float f = bucket / 5f;
-            int aTop = (int) (198 + f * 57);
-            int aMid = (int) (118 + f * 108);
-            int aBot = (int) (132 + f * 104);
+            int aTop = (int) (88 + f * 160);
+            int aMid = (int) (42 + f * 144);
+            int aBot = (int) (50 + f * 150);
             int[] stops = roomBevelColors(mat, aTop, aMid, aBot);
             cachedAuraRgb = roomAuraRgb(mat);
             cachedBevelShader = new LinearGradient(
@@ -171,13 +171,13 @@ public class GlassBevelView extends View {
             );
             cachedPrismShader = LiquidGlassEngine.chromaticDispersionGradient(
                     strokeRect.left, strokeRect.top, strokeRect.right, strokeRect.bottom,
-                    (int) (58 + f * 68));
+                    (int) (24 + f * 72));
         }
 
         // 1. Restrained volumetric focus halo tinted to the room's natural specular
         if (focusProgress > 0.02f) {
-            final float auraWidth = 4.0f + focusProgress * 2.2f;
-            final int auraAlpha = (int) (68 * focusProgress);
+            final float auraWidth = 3.0f + focusProgress * 2.0f;
+            final int auraAlpha = (int) (48 * focusProgress);
             auraPaint.setStrokeWidth(auraWidth);
             auraPaint.setColor(Color.argb(auraAlpha, Color.red(cachedAuraRgb), Color.green(cachedAuraRgb), Color.blue(cachedAuraRgb)));
             if (isCircle) {
@@ -187,26 +187,26 @@ public class GlassBevelView extends View {
             }
         }
 
-        // 2. Optical inner chromatic dispersion prism contour on crystal & neon surfaces
-        boolean showPrism = !lowTier && w > 12 && h > 12
+        // 2. Optical inner chromatic dispersion prism contour awakens on focus
+        boolean showPrism = !lowTier && focusProgress > 0.05f && w > 12 && h > 12
                 && (com.cinetv.launcher.service.ThemeManager.MAT_CLEAR.equals(mat)
                 || com.cinetv.launcher.service.ThemeManager.MAT_GLASS.equals(mat)
                 || com.cinetv.launcher.service.ThemeManager.MAT_NEON.equals(mat));
         if (showPrism) {
-            float innerPad = pad + 1.8f;
+            float innerPad = pad + 1.6f;
             innerPrismRect.set(innerPad, innerPad, w - innerPad, h - innerPad);
-            prismPaint.setStrokeWidth(1.15f + focusProgress * 0.50f);
+            prismPaint.setStrokeWidth(0.95f + focusProgress * 0.45f);
             prismPaint.setShader(cachedPrismShader);
             if (isCircle) {
                 canvas.drawOval(innerPrismRect, prismPaint);
             } else {
-                float ir = Math.max(0f, cornerRadius - 1.8f);
+                float ir = Math.max(0f, cornerRadius - 1.6f);
                 canvas.drawRoundRect(innerPrismRect, ir, ir, prismPaint);
             }
         }
 
-        // 3. Precision room-harmonized Fresnel specular bevel rim
-        final float bevelWidth = 1.9f + focusProgress * 1.15f;
+        // 3. Precision room-harmonized Fresnel specular bevel rim (hairline at rest, crisp on focus)
+        final float bevelWidth = 1.05f + focusProgress * 1.15f;
         bevelPaint.setStrokeWidth(bevelWidth);
         bevelPaint.setShader(cachedBevelShader);
         if (isCircle) {

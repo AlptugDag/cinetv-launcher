@@ -185,30 +185,30 @@ public class HomeScreen {
         mark.setTranslationZ(UiKit.pxf(18));
         logoButton.addView(mark, match());
         logoButton.setOnFocusChangeListener((v, has) -> {
-            UiKit.lift(v, has, 1.15f, 160);
-            if (has) listener.onFocusLight(v, currentTheme != null ? currentTheme.accent : Color.parseColor("#38BDF8"));
+            UiKit.lift(v, has, 1.12f, 160);
+            if (has) listener.onFocusLight(v, currentTheme != null ? currentTheme.accent : Color.parseColor("#8AD8FF"));
         });
         logoButton.setOnClickListener(v -> listener.onLogo());
-        leftGroup.addView(logoButton, new LinearLayout.LayoutParams(UiKit.px(76), UiKit.px(76)));
+        leftGroup.addView(logoButton, new LinearLayout.LayoutParams(UiKit.px(66), UiKit.px(66)));
         View divider = new View(ctx);
-        divider.setBackgroundColor(Color.argb(60, 255, 255, 255));
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(Math.max(1, UiKit.px(2)), UiKit.px(52));
-        dlp.setMargins(UiKit.px(22), 0, UiKit.px(22), 0);
+        divider.setBackgroundColor(Color.argb(42, 255, 255, 255));
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(Math.max(1, UiKit.px(1.2f)), UiKit.px(42));
+        dlp.setMargins(UiKit.px(18), 0, UiKit.px(18), 0);
         leftGroup.addView(divider, dlp);
         timeCol = new LinearLayout(ctx);
         timeCol.setOrientation(LinearLayout.VERTICAL);
         timeCol.setFocusable(true);
         timeCol.setClickable(true);
-        timeCol.setPadding(UiKit.px(20), UiKit.px(11), UiKit.px(22), UiKit.px(11));
+        timeCol.setPadding(UiKit.px(16), UiKit.px(8), UiKit.px(18), UiKit.px(8));
         timePlate = new TimepieceObservatory.PlateDrawable();
         timeCol.setBackground(timePlate);
-        timeCol.setElevation(UiKit.pxf(8));
+        timeCol.setElevation(UiKit.pxf(6));
         timeCol.setOnFocusChangeListener((v, has) -> {
             timePlate.setFocused(has);
-            UiKit.lift(v, has, 1.045f, 150);
+            UiKit.lift(v, has, 1.04f, 150);
             if (has) {
                 com.cinetv.launcher.device.SystemAudio.tick(ctx);
-                listener.onFocusLight(v, currentTheme != null ? currentTheme.accent : Color.parseColor("#7DD3FC"));
+                listener.onFocusLight(v, currentTheme != null ? currentTheme.accent : Color.parseColor("#8AD8FF"));
                 showButtonHint(v, "tr".equals(Locale.getDefault().getLanguage()) ? "Kontrol Merkezi" : "Control Center");
             } else {
                 hideButtonHint();
@@ -219,8 +219,8 @@ public class HomeScreen {
             com.cinetv.launcher.device.SystemAudio.click(ctx);
             listener.onControlCenter();
         });
-        clock = UiKit.text(ctx, 56, UiKit.INK, FontManager.getBlack(ctx));
-        clock.setLetterSpacing(-0.02f);
+        clock = UiKit.text(ctx, 48, UiKit.INK, FontManager.getBlack(ctx));
+        clock.setLetterSpacing(-0.025f);
         clock.setIncludeFontPadding(false);
         timeCol.addView(clock);
         LinearLayout sub = new LinearLayout(ctx);
@@ -229,24 +229,24 @@ public class HomeScreen {
         LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         subLp.topMargin = UiKit.px(2);
-        date = UiKit.label(ctx, 20, UiKit.INK_DIM);
-        date.setShadowLayer(UiKit.pxf(8), 0, UiKit.pxf(1), Color.argb(190, 0, 0, 0));
+        date = UiKit.label(ctx, 17, UiKit.INK_DIM);
+        date.setShadowLayer(UiKit.pxf(6), 0, UiKit.pxf(1), Color.argb(175, 0, 0, 0));
         sub.addView(date);
 
         weatherSep = new View(ctx);
-        weatherSep.setBackgroundColor(Color.argb(72, 255, 255, 255));
+        weatherSep.setBackgroundColor(Color.argb(56, 255, 255, 255));
         weatherSep.setVisibility(View.GONE);
-        LinearLayout.LayoutParams sepLp = new LinearLayout.LayoutParams(Math.max(1, UiKit.px(1.5f)), UiKit.px(18));
-        sepLp.setMargins(UiKit.px(14), 0, UiKit.px(12), 0);
+        LinearLayout.LayoutParams sepLp = new LinearLayout.LayoutParams(Math.max(1, UiKit.px(1.2f)), UiKit.px(14));
+        sepLp.setMargins(UiKit.px(11), 0, UiKit.px(10), 0);
         sub.addView(weatherSep, sepLp);
 
         weatherArt = new TimepieceObservatory.WeatherArtView(ctx);
-        LinearLayout.LayoutParams waLp = new LinearLayout.LayoutParams(UiKit.px(28), UiKit.px(28));
-        waLp.rightMargin = UiKit.px(7);
+        LinearLayout.LayoutParams waLp = new LinearLayout.LayoutParams(UiKit.px(24), UiKit.px(24));
+        waLp.rightMargin = UiKit.px(6);
         sub.addView(weatherArt, waLp);
 
-        weather = UiKit.label(ctx, 20, Color.parseColor("#7DD3FC"));
-        weather.setShadowLayer(UiKit.pxf(8), 0, UiKit.pxf(1), Color.argb(190, 0, 0, 0));
+        weather = UiKit.label(ctx, 17, Color.parseColor("#8AD8FF"));
+        weather.setShadowLayer(UiKit.pxf(6), 0, UiKit.pxf(1), Color.argb(175, 0, 0, 0));
         weather.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
@@ -279,14 +279,17 @@ public class HomeScreen {
         sblp.bottomMargin = UiKit.px(3);
         timeCol.addView(specialBadge, sblp);
 
-        signed = UiKit.bold(ctx, 15, UiKit.INK_DIM);
-        signed.setLetterSpacing(0.04f);
+        signed = UiKit.bold(ctx, 13, UiKit.INK_FAINT);
+        signed.setLetterSpacing(0.05f);
         CharSequence credit = Brand.signedWordmark(UiKit.INK_FAINT);
         if (!com.cinetv.launcher.service.Integrity.isGenuine(ctx)) {
             credit = new android.text.SpannableStringBuilder(credit).append(" · ").append(ctx.getString(R.string.unofficial_short));
         }
         signed.setText(credit);
-        timeCol.addView(signed);
+        LinearLayout.LayoutParams signLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        signLp.topMargin = UiKit.px(2);
+        timeCol.addView(signed, signLp);
 
         ramadanBadge = UiKit.bold(ctx, 13, Color.parseColor("#FDE68A"));
         ramadanBadge.setSingleLine(true);
@@ -301,16 +304,16 @@ public class HomeScreen {
         header.addView(leftGroup);
 
         searchBox = new FrameLayout(ctx);
-        final Glass searchGlass = new Glass(searchBox, UiKit.pxf(34), Glass.Style.CONTROL);
+        final Glass searchGlass = new Glass(searchBox, UiKit.pxf(29), Glass.Style.CONTROL);
         searchBox.setBackground(searchGlass);
         LinearLayout searchRow = new LinearLayout(ctx);
         searchRow.setGravity(Gravity.CENTER_VERTICAL);
-        searchRow.setPadding(UiKit.px(26), 0, UiKit.px(12), 0);
+        searchRow.setPadding(UiKit.px(22), 0, UiKit.px(8), 0);
         searchIcon = new ImageView(ctx);
         android.graphics.drawable.Drawable sd = ctx.getDrawable(R.drawable.ic_search).mutate();
-        sd.setTint(UiKit.INK_DIM);
+        sd.setTint(Controls.REST_ICON_TINT);
         searchIcon.setImageDrawable(sd);
-        searchRow.addView(searchIcon, new LinearLayout.LayoutParams(UiKit.px(28), UiKit.px(28)));
+        searchRow.addView(searchIcon, new LinearLayout.LayoutParams(UiKit.px(22), UiKit.px(22)));
         search = new EditText(ctx);
         search.setBackground(null);
         search.setSingleLine(true);
@@ -318,13 +321,13 @@ public class HomeScreen {
         search.setHintTextColor(UiKit.INK_FAINT);
         search.setTextColor(UiKit.INK);
         search.setTypeface(FontManager.getMedium(ctx));
-        search.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, UiKit.pxf(22));
+        search.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, UiKit.pxf(19));
         search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         // CineTV's own glass keyboard opens instead of the system one.
         search.setShowSoftInputOnFocus(false);
-        search.setPadding(UiKit.px(16), 0, 0, 0);
+        search.setPadding(UiKit.px(14), 0, 0, 0);
         searchRow.addView(search, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        // Voice search: the microphone at the end of the bar with smooth Rose Neon glow.
+        // Voice search: calm monochrome icon at rest, crisp white tvOS platter on focus.
         micButton = new FrameLayout(ctx);
         micButton.setFocusable(true);
         micButton.setClickable(true);
@@ -333,7 +336,7 @@ public class HomeScreen {
         final View micGlowView = new View(ctx);
         final android.graphics.drawable.GradientDrawable micGlow = new android.graphics.drawable.GradientDrawable();
         micGlow.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-        micGlow.setColor(Color.parseColor("#F43F5E")); // Neon Rose
+        micGlow.setColor(Color.parseColor("#8AD8FF"));
         micGlowView.setBackground(micGlow);
         micGlowView.setTag("mic_glow");
         micGlowView.setAlpha(0f);
@@ -345,15 +348,15 @@ public class HomeScreen {
         micButton.setBackground(micDisc);
         micIcon = new ImageView(ctx);
         final android.graphics.drawable.Drawable md = ctx.getDrawable(R.drawable.ic_mic).mutate();
-        md.setTint(UiKit.INK_DIM);
+        md.setTint(Controls.REST_ICON_TINT);
         micIcon.setImageDrawable(md);
-        micButton.addView(micIcon, new FrameLayout.LayoutParams(UiKit.px(26), UiKit.px(26), Gravity.CENTER));
+        micButton.addView(micIcon, new FrameLayout.LayoutParams(UiKit.px(22), UiKit.px(22), Gravity.CENTER));
         micButton.setOnFocusChangeListener((v, has) -> {
-            micGlowView.animate().alpha(has ? 0.40f : 0f).setDuration(180).start();
-            int accent = currentTheme != null ? currentTheme.accent : Color.parseColor("#F43F5E");
-            micDisc.setColor(has ? UiKit.withAlpha(accent, 45) : Color.TRANSPARENT);
-            md.setTint(has ? Color.WHITE : UiKit.INK_DIM);
-            v.animate().scaleX(has ? 1.07f : 1f).scaleY(has ? 1.07f : 1f).setDuration(180).start();
+            micGlowView.animate().alpha(has ? 0.16f : 0f).setDuration(170).start();
+            int accent = currentTheme != null ? currentTheme.accent : Color.parseColor("#8AD8FF");
+            micDisc.setColor(has ? Color.WHITE : Color.TRANSPARENT);
+            md.setTint(has ? UiKit.INK_DARK : Controls.REST_ICON_TINT);
+            v.animate().scaleX(has ? 1.07f : 1f).scaleY(has ? 1.07f : 1f).setDuration(170).start();
             if (has) {
                 com.cinetv.launcher.device.SystemAudio.tick(ctx);
                 listener.onFocusLight(v, accent);
@@ -373,24 +376,24 @@ public class HomeScreen {
             com.cinetv.launcher.device.SystemAudio.click(ctx);
             listener.onVoice();
         });
-        LinearLayout.LayoutParams mlp0 = new LinearLayout.LayoutParams(UiKit.px(48), UiKit.px(48));
-        mlp0.setMargins(UiKit.px(10), 0, 0, 0);
+        LinearLayout.LayoutParams mlp0 = new LinearLayout.LayoutParams(UiKit.px(42), UiKit.px(42));
+        mlp0.setMargins(UiKit.px(8), 0, 0, 0);
         searchRow.addView(micButton, mlp0);
         searchBox.addView(searchRow, match());
-        final GlassBevelView searchBevel = new GlassBevelView(ctx, UiKit.pxf(34), false);
+        final GlassBevelView searchBevel = new GlassBevelView(ctx, UiKit.pxf(29), false);
         searchBox.addView(searchBevel, match());
         search.setOnFocusChangeListener((v, has) -> {
             searchBevel.setFocusedState(has);
             searchBox.animate()
-                    .scaleX(has ? 1.03f : 1f)
-                    .scaleY(has ? 1.03f : 1f)
-                    .setDuration(200)
+                    .scaleX(has ? 1.028f : 1f)
+                    .scaleY(has ? 1.028f : 1f)
+                    .setDuration(190)
                     .setInterpolator(UiKit.EASE_IN_OUT)
                     .start();
-            searchBox.setAlpha(has ? 1f : 0.92f);
+            searchBox.setAlpha(has ? 1f : 0.94f);
             if (has) {
                 com.cinetv.launcher.device.SystemAudio.tick(ctx);
-                listener.onFocusLight(searchBox, currentTheme != null ? currentTheme.accent : Color.parseColor("#A78BFA"));
+                listener.onFocusLight(searchBox, currentTheme != null ? currentTheme.accent : Color.parseColor("#8AD8FF"));
             }
         });
         search.setOnEditorActionListener((v, id, e) -> {
@@ -402,14 +405,14 @@ public class HomeScreen {
             }
             return true;
         });
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(0, UiKit.px(68), 1f);
-        slp.setMargins(UiKit.px(40), 0, UiKit.px(32), 0);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(0, UiKit.px(58), 1f);
+        slp.setMargins(UiKit.px(32), 0, UiKit.px(28), 0);
         header.addView(searchBox, slp);
 
         rightGroup = new LinearLayout(ctx);
         rightGroup.setGravity(Gravity.CENTER_VERTICAL);
         rightGroup.setClipChildren(false);
-        int baseAccent = Color.parseColor("#7DD3FC");
+        int baseAccent = Color.parseColor("#8AD8FF");
         headerButtons = new View[]{
                 headerButton(R.drawable.ic_refresh, R.string.refresh_shelf, 0, baseAccent, v -> listener.onRefreshShelf()),
                 headerButton(R.drawable.ic_phone, R.string.connect_phone, R.string.connect_phone, baseAccent, v -> listener.onPhone()),
@@ -423,8 +426,8 @@ public class HomeScreen {
             return true;
         });
         for (View b : headerButtons) {
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(UiKit.px(68), UiKit.px(68));
-            lp.setMargins(UiKit.px(12), 0, 0, 0);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(UiKit.px(58), UiKit.px(58));
+            lp.setMargins(UiKit.px(10), 0, 0, 0);
             rightGroup.addView(b, lp);
         }
 
@@ -453,14 +456,14 @@ public class HomeScreen {
         content.addView(header);
 
         // ---- shelf (unboxed editorial typography with subtle theme-accent hairline rule)
-        shelfLabel = UiKit.bold(ctx, 19, UiKit.INK);
-        shelfLabel.setShadowLayer(UiKit.pxf(12), 0, UiKit.pxf(2), Color.argb(215, 0, 0, 0));
-        shelfLabel.setPadding(0, UiKit.px(4), 0, UiKit.px(4));
-        shelfLabel.setLetterSpacing(0.18f);
+        shelfLabel = UiKit.bold(ctx, 17, UiKit.INK);
+        shelfLabel.setShadowLayer(UiKit.pxf(10), 0, UiKit.pxf(2), Color.argb(200, 0, 0, 0));
+        shelfLabel.setPadding(0, UiKit.px(2), 0, UiKit.px(2));
+        shelfLabel.setLetterSpacing(0.22f);
         shelfLabel.setTranslationZ(200f);
 
         shelfAccentRule = new View(ctx);
-        shelfAccentRule.setBackgroundColor(Color.argb(180, 125, 211, 252));
+        shelfAccentRule.setBackgroundColor(Color.argb(180, 138, 216, 255));
         shelfAccentRule.setFocusable(false);
 
         // Quick handoff action shown beside the shelf title during searches to jump directly into Nuvio search
@@ -578,12 +581,12 @@ public class HomeScreen {
         alp.setMargins(UiKit.px(540), UiKit.px(118), 0, 0);
         root.addView(aiCard, alp);
 
-        buttonHint = UiKit.bold(ctx, 15, Color.WHITE);
+        buttonHint = UiKit.bold(ctx, 14, Color.WHITE);
         buttonHint.setSingleLine(true);
-        buttonHint.setLetterSpacing(0.03f);
-        buttonHint.setShadowLayer(UiKit.pxf(4), 0, UiKit.pxf(2), Color.argb(180, 0, 0, 0));
-        buttonHint.setPadding(UiKit.px(22), UiKit.px(10), UiKit.px(22), UiKit.px(10));
-        buttonHint.setBackground(new Glass(buttonHint, UiKit.pxf(22), Glass.Style.PANEL));
+        buttonHint.setLetterSpacing(0.04f);
+        buttonHint.setShadowLayer(UiKit.pxf(4), 0, UiKit.pxf(1), Color.argb(160, 0, 0, 0));
+        buttonHint.setPadding(UiKit.px(18), UiKit.px(8), UiKit.px(18), UiKit.px(8));
+        buttonHint.setBackground(new Glass(buttonHint, UiKit.pxf(18), Glass.Style.PANEL));
         buttonHint.setTranslationZ(260f);
         buttonHint.setVisibility(View.GONE);
         root.addView(buttonHint, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START));
@@ -1946,23 +1949,22 @@ public class HomeScreen {
         mark.setImageBitmap(Brand.signatureForTheme(ctx, t.id, UiKit.px(160)));
         signed.setText(Brand.signedWordmarkForTheme(t.id));
 
-        // 4. Harmonize search bar, header buttons, category rail & continue card with the room
-        int searchAccent = t.accent;
+        // 4. Harmonize search bar, header buttons, category rail & continue card with calm 60-30-10 discipline
         if (searchIcon != null) {
             android.graphics.drawable.Drawable sd = ctx.getDrawable(R.drawable.ic_search).mutate();
-            sd.setTint(isRedCarpet ? Color.parseColor("#FFE57F") : searchAccent);
+            sd.setTint(Controls.REST_ICON_TINT);
             searchIcon.setImageDrawable(sd);
         }
         if (micIcon != null) {
             android.graphics.drawable.Drawable md = ctx.getDrawable(R.drawable.ic_mic).mutate();
-            md.setTint(isRedCarpet ? Color.parseColor("#FFE57F") : searchAccent);
+            md.setTint(micButton != null && micButton.hasFocus() ? UiKit.INK_DARK : Controls.REST_ICON_TINT);
             micIcon.setImageDrawable(md);
         }
         View micGlow = micButton != null ? micButton.findViewWithTag("mic_glow") : null;
         if (micGlow != null && micGlow.getBackground() instanceof android.graphics.drawable.GradientDrawable) {
             ((android.graphics.drawable.GradientDrawable) micGlow.getBackground()).setColor(ruleColor);
         }
-        search.setHintTextColor(isRedCarpet ? Color.parseColor("#D4A373") : UiKit.withAlpha(searchAccent, 145));
+        search.setHintTextColor(UiKit.INK_FAINT);
 
         if (headerButtons != null) {
             for (View btn : headerButtons) {
@@ -1973,7 +1975,7 @@ public class HomeScreen {
                 View icon = btn.findViewWithTag("hdr_icon");
                 if (icon instanceof ImageView) {
                     android.graphics.drawable.Drawable drawable = ((ImageView) icon).getDrawable();
-                    if (drawable != null) drawable.setTint(ruleColor);
+                    if (drawable != null) drawable.setTint(btn.hasFocus() ? UiKit.INK_DARK : Controls.REST_ICON_TINT);
                 }
             }
         }

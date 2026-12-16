@@ -151,39 +151,38 @@ public final class ShelfRail extends HorizontalScrollView {
 
         @Override
         protected void onMeasure(int wSpec, int hSpec) {
-            text.setTextSize(UiKit.pxf(16));
-            int w = Math.round(text.measureText(name) + UiKit.pxf(34));
-            setMeasuredDimension(w, UiKit.px(44));
+            text.setTextSize(UiKit.pxf(15));
+            int w = Math.round(text.measureText(name) + UiKit.pxf(32));
+            setMeasuredDimension(w, UiKit.px(42));
         }
 
         @Override
         protected void onDraw(Canvas c) {
-            float w = getWidth(), h = getHeight(), rad = UiKit.pxf(12);
+            float w = getWidth(), h = getHeight();
             boolean focused = isFocused();
             boolean on = isActive();
-            r.set(UiKit.pxf(2), UiKit.pxf(4), w - UiKit.pxf(2), h - UiKit.pxf(6));
+            float pillTop = UiKit.pxf(4), pillBot = h - UiKit.pxf(6);
+            float rad = (pillBot - pillTop) * 0.5f;
+            r.set(UiKit.pxf(2), pillTop, w - UiKit.pxf(2), pillBot);
             if (focused) {
                 p.setColor(Color.WHITE);
                 c.drawRoundRect(r, rad, rad, p);
             } else if (on) {
-                p.setColor(Color.argb(38, 255, 255, 255));
-                c.drawRoundRect(r, rad, rad, p);
-            } else {
                 p.setColor(Color.argb(24, 255, 255, 255));
                 c.drawRoundRect(r, rad, rad, p);
             }
-            text.setTextSize(UiKit.pxf(16));
-            text.setColor(focused ? Color.BLACK : on ? Color.WHITE : Color.argb(175, 240, 244, 248));
-            text.setShadowLayer(focused ? 0 : UiKit.pxf(8), 0, UiKit.pxf(1), Color.argb(210, 0, 0, 0));
+            text.setTextSize(UiKit.pxf(15));
+            text.setColor(focused ? UiKit.INK_DARK : on ? Color.WHITE : Color.argb(168, 232, 238, 248));
+            text.setShadowLayer(focused ? 0 : UiKit.pxf(6), 0, UiKit.pxf(1), Color.argb(190, 0, 0, 0));
             float tw = text.measureText(name);
             float tx = (w - tw) / 2f;
-            float ty = (h - UiKit.pxf(2)) / 2f - (text.descent() + text.ascent()) / 2f;
+            float ty = (pillTop + pillBot) * 0.5f - (text.descent() + text.ascent()) * 0.5f;
             c.drawText(name, tx, ty, text);
             if (on && !focused) {
                 p.setColor(themeAccent);
-                float barW = Math.min(w - UiKit.pxf(24), tw * 0.65f);
+                float barW = Math.min(w - UiKit.pxf(26), tw * 0.62f);
                 float bx = (w - barW) / 2f;
-                r.set(bx, h - UiKit.pxf(4.5f), bx + barW, h - UiKit.pxf(2f));
+                r.set(bx, h - UiKit.pxf(3.8f), bx + barW, h - UiKit.pxf(1.4f));
                 c.drawRoundRect(r, UiKit.pxf(2), UiKit.pxf(2), p);
             }
         }

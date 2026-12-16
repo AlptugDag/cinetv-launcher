@@ -17,10 +17,10 @@ import com.cinetv.launcher.FontManager;
 public final class UiKit {
 
     /** Text colours: light ink on the dark room, black ink in the light appearance (set by {@link #init}). */
-    public static int INK = Color.parseColor("#F5F5F7");
-    public static int INK_DIM = Color.argb(160, 235, 235, 245);
-    public static int INK_FAINT = Color.argb(96, 235, 235, 245);
-    public static final int INK_DARK = Color.parseColor("#0B1220");
+    public static int INK = Color.parseColor("#F6F7FA");
+    public static int INK_DIM = Color.argb(176, 232, 238, 248);
+    public static int INK_FAINT = Color.argb(108, 224, 232, 244);
+    public static final int INK_DARK = Color.parseColor("#0A0E17");
     private static boolean light;
 
     private static float scale = 1f;
@@ -36,9 +36,9 @@ public final class UiKit {
         float heightScale = metrics.heightPixels / 1080f;
         scale = Math.max(0.1f, Math.min(widthScale, heightScale)) * uiMultiplier;
         light = com.cinetv.launcher.service.ThemeManager.isLight(ctx);
-        INK = light ? Color.parseColor("#0B0F19") : Color.parseColor("#F5F5F7");
-        INK_DIM = light ? Color.argb(175, 18, 22, 34) : Color.argb(160, 235, 235, 245);
-        INK_FAINT = light ? Color.argb(115, 18, 22, 34) : Color.argb(96, 235, 235, 245);
+        INK = light ? Color.parseColor("#0A0E17") : Color.parseColor("#F6F7FA");
+        INK_DIM = light ? Color.argb(175, 18, 22, 34) : Color.argb(176, 232, 238, 248);
+        INK_FAINT = light ? Color.argb(115, 18, 22, 34) : Color.argb(108, 224, 232, 244);
         if (com.cinetv.launcher.service.Prefs.highContrast(ctx)) {
             INK = light ? Color.BLACK : Color.WHITE;
             INK_DIM = light ? Color.argb(235, 0, 0, 0) : Color.argb(240, 255, 255, 255);
@@ -162,18 +162,27 @@ public final class UiKit {
             android.widget.LinearLayout box = new android.widget.LinearLayout(ctx);
             box.setOrientation(android.widget.LinearLayout.HORIZONTAL);
             box.setGravity(Gravity.CENTER_VERTICAL);
-            box.setPadding(px(26), px(16), px(30), px(16));
+            box.setPadding(px(18), px(14), px(26), px(14));
 
             android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-            bg.setCornerRadius(pxf(18));
-            bg.setColor(light ? Color.argb(242, 244, 246, 252) : Color.argb(238, 12, 16, 24));
-            bg.setStroke(Math.max(1, px(1.4f)), withAlpha(accent, 180));
+            bg.setCornerRadius(pxf(22));
+            bg.setColor(light ? Color.argb(244, 244, 246, 252) : Color.argb(242, 10, 14, 22));
+            bg.setStroke(Math.max(1, px(1.1f)), light ? Color.argb(38, 0, 0, 0) : Color.argb(52, 255, 255, 255));
             box.setBackground(bg);
             box.setElevation(pxf(32));
 
-            TextView tv = text(ctx, 19, INK, FontManager.getMedium(ctx));
+            View accentBar = new View(ctx);
+            android.graphics.drawable.GradientDrawable barBg = new android.graphics.drawable.GradientDrawable();
+            barBg.setCornerRadius(pxf(2));
+            barBg.setColor(accent);
+            accentBar.setBackground(barBg);
+            android.widget.LinearLayout.LayoutParams blp = new android.widget.LinearLayout.LayoutParams(px(3.5f), px(22));
+            blp.setMargins(0, 0, px(14), 0);
+            box.addView(accentBar, blp);
+
+            TextView tv = text(ctx, 18, INK, FontManager.getMedium(ctx));
             tv.setText(message);
-            tv.setMaxWidth(px(980));
+            tv.setMaxWidth(px(960));
             tv.setMaxLines(3);
             tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
             box.addView(tv, new android.widget.LinearLayout.LayoutParams(

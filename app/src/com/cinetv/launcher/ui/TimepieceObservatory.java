@@ -93,63 +93,63 @@ public final class TimepieceObservatory {
 
             int topC, midC, botC;
             int rimHi, rimMid, rimLo;
-            int aBoost = focused ? 38 : 0;
+            int aBoost = focused ? 96 : 0;
 
             if (mourning) {
-                topC = Color.argb(145 + aBoost, 18, 21, 28);
-                midC = Color.argb(165 + aBoost, 12, 14, 19);
-                botC = Color.argb(180 + aBoost, 8, 9, 13);
-                rimHi = Color.argb(focused ? 210 : 120, 203, 213, 225);
-                rimMid = Color.argb(focused ? 120 : 58, 148, 163, 184);
-                rimLo = Color.argb(focused ? 165 : 85, 226, 232, 240);
+                topC = Color.argb(56 + aBoost, 18, 21, 28);
+                midC = Color.argb(72 + aBoost, 12, 14, 19);
+                botC = Color.argb(86 + aBoost, 8, 9, 13);
+                rimHi = Color.argb(focused ? 210 : 62, 203, 213, 225);
+                rimMid = Color.argb(focused ? 115 : 24, 148, 163, 184);
+                rimLo = Color.argb(focused ? 165 : 38, 226, 232, 240);
             } else if ("metal".equals(themeId)) {
-                // CNC brushed dark titanium faceplate with warm anodized champagne bevel
-                topC = Color.argb(128 + aBoost, 36, 42, 52);
-                midC = Color.argb(150 + aBoost, 22, 26, 33);
-                botC = Color.argb(168 + aBoost, 14, 17, 22);
-                rimHi = Color.argb(focused ? 235 : 138, 226, 205, 170);
-                rimMid = Color.argb(focused ? 130 : 62, 148, 163, 184);
-                rimLo = Color.argb(focused ? 185 : 92, 241, 245, 249);
+                // CNC brushed dark titanium faceplate with warm anodized champagne hairline
+                topC = Color.argb(52 + aBoost, 36, 42, 52);
+                midC = Color.argb(66 + aBoost, 22, 26, 33);
+                botC = Color.argb(82 + aBoost, 14, 17, 22);
+                rimHi = Color.argb(focused ? 228 : 68, 226, 205, 170);
+                rimMid = Color.argb(focused ? 120 : 26, 148, 163, 184);
+                rimLo = Color.argb(focused ? 178 : 42, 241, 245, 249);
             } else if ("cinema".equals(themeId)) {
                 // Deep espresso mahogany & brushed antique-brass cinema marquee plaque
-                topC = Color.argb(136 + aBoost, 34, 18, 16);
-                midC = Color.argb(158 + aBoost, 21, 11, 11);
-                botC = Color.argb(176 + aBoost, 12, 7, 8);
-                rimHi = Color.argb(focused ? 240 : 145, 245, 194, 107);
-                rimMid = Color.argb(focused ? 128 : 60, 180, 115, 42);
-                rimLo = Color.argb(focused ? 185 : 92, 253, 230, 138);
+                topC = Color.argb(54 + aBoost, 34, 18, 16);
+                midC = Color.argb(70 + aBoost, 21, 11, 11);
+                botC = Color.argb(86 + aBoost, 12, 7, 8);
+                rimHi = Color.argb(focused ? 232 : 70, 240, 189, 94);
+                rimMid = Color.argb(focused ? 118 : 26, 180, 115, 42);
+                rimLo = Color.argb(focused ? 176 : 42, 253, 230, 138);
             } else if ("closet".equals(themeId)) {
                 // Smoked archival walnut & satin collector's brass
-                topC = Color.argb(134 + aBoost, 38, 27, 19);
-                midC = Color.argb(156 + aBoost, 25, 18, 13);
-                botC = Color.argb(174 + aBoost, 16, 11, 8);
-                rimHi = Color.argb(focused ? 235 : 140, 224, 186, 134);
-                rimMid = Color.argb(focused ? 124 : 58, 146, 108, 72);
-                rimLo = Color.argb(focused ? 175 : 88, 243, 231, 211);
+                topC = Color.argb(54 + aBoost, 38, 27, 19);
+                midC = Color.argb(70 + aBoost, 25, 18, 13);
+                botC = Color.argb(84 + aBoost, 16, 11, 8);
+                rimHi = Color.argb(focused ? 228 : 68, 224, 186, 134);
+                rimMid = Color.argb(focused ? 116 : 26, 146, 108, 72);
+                rimLo = Color.argb(focused ? 172 : 40, 243, 231, 211);
             } else if ("neon".equals(themeId)) {
-                // Rain-slicked obsidian glass with rose-to-cyan specular rim
-                topC = Color.argb(130 + aBoost, 22, 12, 32);
-                midC = Color.argb(154 + aBoost, 12, 10, 22);
-                botC = Color.argb(172 + aBoost, 8, 12, 24);
-                rimHi = Color.argb(focused ? 242 : 148, 244, 114, 182);
-                rimMid = Color.argb(focused ? 140 : 72, 168, 85, 247);
-                rimLo = Color.argb(focused ? 225 : 132, 34, 211, 238);
+                // Rain-slicked obsidian glass with rose-to-cyan hairline rim
+                topC = Color.argb(50 + aBoost, 22, 12, 32);
+                midC = Color.argb(68 + aBoost, 12, 10, 22);
+                botC = Color.argb(84 + aBoost, 8, 12, 24);
+                rimHi = Color.argb(focused ? 232 : 72, 251, 86, 117);
+                rimMid = Color.argb(focused ? 126 : 30, 168, 85, 247);
+                rimLo = Color.argb(focused ? 210 : 54, 56, 217, 238);
             } else if ("redcarpet".equals(themeId)) {
                 // Deep crimson gala lacquer with champagne-gold mitered edge
-                topC = Color.argb(140 + aBoost, 48, 10, 18);
-                midC = Color.argb(162 + aBoost, 28, 7, 12);
-                botC = Color.argb(178 + aBoost, 14, 5, 8);
-                rimHi = Color.argb(focused ? 245 : 155, 255, 229, 127);
-                rimMid = Color.argb(focused ? 140 : 68, 196, 136, 48);
-                rimLo = Color.argb(focused ? 210 : 108, 255, 240, 178);
+                topC = Color.argb(56 + aBoost, 48, 10, 18);
+                midC = Color.argb(72 + aBoost, 28, 7, 12);
+                botC = Color.argb(88 + aBoost, 14, 5, 8);
+                rimHi = Color.argb(focused ? 236 : 74, 247, 220, 136);
+                rimMid = Color.argb(focused ? 126 : 28, 196, 136, 48);
+                rimLo = Color.argb(focused ? 196 : 46, 255, 240, 178);
             } else {
-                // Liquid Glass: translucent optical sapphire crystal with Fresnel top sheen
-                topC = Color.argb(102 + aBoost, 28, 46, 70);
-                midC = Color.argb(122 + aBoost, 15, 24, 40);
-                botC = Color.argb(144 + aBoost, 10, 16, 28);
-                rimHi = Color.argb(focused ? 235 : 138, 224, 242, 254);
-                rimMid = Color.argb(focused ? 128 : 58, 125, 211, 252);
-                rimLo = Color.argb(focused ? 185 : 90, 255, 255, 255);
+                // Liquid Glass: whisper-translucent sapphire crystal capsule at rest
+                topC = Color.argb(44 + aBoost, 22, 38, 60);
+                midC = Color.argb(58 + aBoost, 12, 20, 34);
+                botC = Color.argb(74 + aBoost, 8, 14, 24);
+                rimHi = Color.argb(focused ? 230 : 68, 224, 242, 254);
+                rimMid = Color.argb(focused ? 118 : 26, 138, 216, 255);
+                rimLo = Color.argb(focused ? 182 : 42, 255, 255, 255);
             }
 
             bodyShader = new LinearGradient(b.left, b.top, b.left, b.bottom,
@@ -158,7 +158,7 @@ public final class TimepieceObservatory {
                     Shader.TileMode.CLAMP);
 
             sheenShader = new LinearGradient(b.left, b.top, b.left + lastW * 0.25f, b.top + lastH * 0.48f,
-                    new int[]{Color.argb(focused ? 62 : 34, 255, 255, 255), Color.TRANSPARENT},
+                    new int[]{Color.argb(focused ? 48 : 16, 255, 255, 255), Color.TRANSPARENT},
                     new float[]{0f, 1f},
                     Shader.TileMode.CLAMP);
 
@@ -171,7 +171,7 @@ public final class TimepieceObservatory {
             focusBloomShader = new RadialGradient(b.left + lastW * 0.26f, b.top + lastH * 0.22f,
                     Math.max(lastW, lastH) * 0.78f,
                     new int[]{
-                            Color.argb(focused ? 58 : 20, Color.red(bloomColor), Color.green(bloomColor), Color.blue(bloomColor)),
+                            Color.argb(focused ? 50 : 10, Color.red(bloomColor), Color.green(bloomColor), Color.blue(bloomColor)),
                             Color.TRANSPARENT
                     },
                     new float[]{0f, 1f},
@@ -184,7 +184,7 @@ public final class TimepieceObservatory {
             if (b.width() <= 0 || b.height() <= 0) return;
             if (dirty || b.width() != lastW || b.height() != lastH) rebuild(b);
 
-            float r = UiKit.pxf(22);
+            float r = UiKit.pxf(20);
 
             // 1. Room-matched material body
             fill.setShader(bodyShader);
@@ -198,28 +198,28 @@ public final class TimepieceObservatory {
             fill.setShader(sheenShader);
             c.drawRoundRect(inner, r - UiKit.pxf(1.5f), r - UiKit.pxf(1.5f), fill);
 
-            // 4. Subtle brushed grain streaks for Metal & Closet rooms
-            if (!mourning && ("metal".equals(themeId) || "closet".equals(themeId))) {
+            // 4. Subtle brushed grain streaks for Metal & Closet rooms when focused
+            if (focused && !mourning && ("metal".equals(themeId) || "closet".equals(themeId))) {
                 line.setStrokeWidth(Math.max(1f, UiKit.pxf(0.8f)));
                 line.setColor("metal".equals(themeId)
-                        ? Color.argb(18, 255, 255, 255)
-                        : Color.argb(16, 224, 186, 134));
+                        ? Color.argb(14, 255, 255, 255)
+                        : Color.argb(14, 224, 186, 134));
                 float y1 = rect.top + rect.height() * 0.34f;
                 float y2 = rect.top + rect.height() * 0.68f;
                 c.drawLine(rect.left + r, y1, rect.right - r, y1, line);
                 c.drawLine(rect.left + r, y2, rect.right - r, y2, line);
             }
 
-            // 5. Outer specular chamfer rim
+            // 5. Outer specular chamfer rim (whisper hairline at rest, crisp on focus)
             stroke.setShader(rimShader);
-            stroke.setStrokeWidth(Math.max(1f, UiKit.pxf(focused ? 1.8f : 1.1f)));
+            stroke.setStrokeWidth(Math.max(1f, UiKit.pxf(focused ? 1.75f : 0.95f)));
             c.drawRoundRect(rect, r, r, stroke);
 
             // 6. Crisp top-edge Fresnel catchlight highlight
             line.setStrokeWidth(Math.max(1f, UiKit.pxf(1.0f)));
-            line.setColor(Color.argb(focused ? 128 : 66, 255, 255, 255));
-            c.drawLine(rect.left + r * 0.9f, rect.top + UiKit.pxf(1.5f),
-                    rect.right - r * 0.9f, rect.top + UiKit.pxf(1.5f), line);
+            line.setColor(Color.argb(focused ? 118 : 38, 255, 255, 255));
+            c.drawLine(rect.left + r * 0.9f, rect.top + UiKit.pxf(1.2f),
+                    rect.right - r * 0.9f, rect.top + UiKit.pxf(1.2f), line);
         }
 
         @Override public void setAlpha(int a) { fill.setAlpha(a); }

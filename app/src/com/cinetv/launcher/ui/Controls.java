@@ -137,11 +137,11 @@ public final class Controls {
                 com.cinetv.launcher.service.ThemeManager.Theme cur = com.cinetv.launcher.service.ThemeManager.current(getContext());
                 if (cur != null) {
                     if ("glass".equals(cur.id)) return android.graphics.Color.parseColor("#38BDF8");
-                    if ("metal".equals(cur.id)) return android.graphics.Color.parseColor("#D6B88C");
-                    if ("cinema".equals(cur.id)) return android.graphics.Color.parseColor("#F2BA49");
-                    if ("closet".equals(cur.id)) return android.graphics.Color.parseColor("#C89B6E");
-                    if ("neon".equals(cur.id)) return android.graphics.Color.parseColor("#F43F5E");
-                    if ("redcarpet".equals(cur.id)) return android.graphics.Color.parseColor("#FFE082");
+                    if ("metal".equals(cur.id)) return android.graphics.Color.parseColor("#D8BC92");
+                    if ("cinema".equals(cur.id)) return android.graphics.Color.parseColor("#F0BD5E");
+                    if ("closet".equals(cur.id)) return android.graphics.Color.parseColor("#C99D70");
+                    if ("neon".equals(cur.id)) return android.graphics.Color.parseColor("#FB5675");
+                    if ("redcarpet".equals(cur.id)) return android.graphics.Color.parseColor("#F7DC88");
                     if (cur.accent != 0) return cur.accent;
                 }
             } catch (Throwable ignored) {}
@@ -159,7 +159,7 @@ public final class Controls {
 
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            setMeasuredDimension(UiKit.px(54), UiKit.px(30));
+            setMeasuredDimension(UiKit.px(52), UiKit.px(28));
         }
 
         @Override
@@ -169,19 +169,20 @@ public final class Controls {
             float r = h / 2f;
             trackRect.set(0.8f, 0.8f, w - 0.8f, h - 0.8f);
             int onColor = getThemeOnColor();
-            int offColor = android.graphics.Color.argb(58, 255, 255, 255);
+            int offColor = android.graphics.Color.argb(48, 255, 255, 255);
             trackPaint.setColor(blend(offColor, onColor, progress));
             canvas.drawRoundRect(trackRect, r, r, trackPaint);
+            rimPaint.setColor(android.graphics.Color.argb((int) (54 + progress * 44), 255, 255, 255));
             canvas.drawRoundRect(trackRect, r, r, rimPaint);
 
-            // Thumb
-            float thumbR = (h - UiKit.pxf(5)) / 2f;
-            float leftCx = thumbR + UiKit.pxf(3);
-            float rightCx = w - thumbR - UiKit.pxf(3);
+            // Pearl-white tactile thumb with soft elevation shadow
+            float thumbR = (h - UiKit.pxf(5.2f)) / 2f;
+            float leftCx = thumbR + UiKit.pxf(2.8f);
+            float rightCx = w - thumbR - UiKit.pxf(2.8f);
             float cx = leftCx + (rightCx - leftCx) * progress;
             float cy = h / 2f;
 
-            canvas.drawCircle(cx, cy + UiKit.pxf(1.2f), thumbR + UiKit.pxf(0.5f), shadowPaint);
+            canvas.drawCircle(cx, cy + UiKit.pxf(1.3f), thumbR + UiKit.pxf(0.4f), shadowPaint);
             canvas.drawCircle(cx, cy, thumbR, thumbPaint);
         }
     }
@@ -201,8 +202,8 @@ public final class Controls {
         box.setClickable(true);
         box.setClipChildren(false);
         box.setClipToPadding(false);
-        box.setPadding(UiKit.px(18), UiKit.px(10), UiKit.px(18), UiKit.px(10));
-        final Glass g = new Glass(box, UiKit.pxf(16), Glass.Style.CONTROL);
+        box.setPadding(UiKit.px(20), UiKit.px(12), UiKit.px(20), UiKit.px(12));
+        final Glass g = new Glass(box, UiKit.pxf(18), Glass.Style.CONTROL);
         box.setBackground(g);
 
         LinearLayout top = new LinearLayout(ctx);
@@ -218,8 +219,8 @@ public final class Controls {
         top.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         final IosSwitchView sw = new IosSwitchView(ctx, active);
-        LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(UiKit.px(54), UiKit.px(30));
-        swLp.setMargins(UiKit.px(12), 0, 0, 0);
+        LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(UiKit.px(52), UiKit.px(28));
+        swLp.setMargins(UiKit.px(14), 0, 0, 0);
         top.addView(sw, swLp);
 
         box.addView(top);
@@ -228,7 +229,7 @@ public final class Controls {
         s.setText(state);
         s.setSingleLine(false);
         s.setMaxLines(3);
-        s.setLineSpacing(UiKit.pxf(1), 1f);
+        s.setLineSpacing(UiKit.pxf(1.5f), 1f);
         s.setEllipsize(android.text.TextUtils.TruncateAt.END);
         s.setPadding(0, UiKit.px(4), 0, 0);
         if (state == null || state.length() == 0) s.setVisibility(View.GONE);
@@ -240,7 +241,7 @@ public final class Controls {
             g.setStyle(has ? Glass.Style.FOCUSED : Glass.Style.CONTROL);
             t.setTextColor(has ? UiKit.INK_DARK : UiKit.INK);
             s.setTextColor(has ? UiKit.withAlpha(UiKit.INK_DARK, 175) : UiKit.INK_DIM);
-            UiKit.lift(v, has, 1.028f, PerformanceProfile.animationMs(ctx, 160));
+            UiKit.lift(v, has, 1.024f, PerformanceProfile.animationMs(ctx, 160));
         });
         box.setOnClickListener(v -> {
             com.cinetv.launcher.device.SystemAudio.toggle(ctx);
@@ -260,7 +261,7 @@ public final class Controls {
         });
     }
 
-    /** A settings tile: title, state lines, and a dot when the option is on. */
+    /** A settings tile: title, state lines, and a sleek vertical accent bar when active. */
     public static LinearLayout tile(Context ctx, CharSequence title, CharSequence state, boolean active, View.OnClickListener onClick) {
         final LinearLayout box = new LinearLayout(ctx);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -268,21 +269,22 @@ public final class Controls {
         box.setClickable(true);
         box.setClipChildren(false);
         box.setClipToPadding(false);
-        box.setPadding(UiKit.px(18), UiKit.px(12), UiKit.px(18), UiKit.px(12));
-        final Glass g = new Glass(box, UiKit.pxf(16), Glass.Style.CONTROL);
+        box.setPadding(UiKit.px(20), UiKit.px(13), UiKit.px(20), UiKit.px(13));
+        final Glass g = new Glass(box, UiKit.pxf(18), Glass.Style.CONTROL);
         box.setBackground(g);
 
         LinearLayout top = new LinearLayout(ctx);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        final View dot = new View(ctx);
-        dot.setBackground(new android.graphics.drawable.ShapeDrawable(new android.graphics.drawable.shapes.OvalShape()));
+        final View accentMark = new View(ctx);
+        android.graphics.drawable.GradientDrawable markBg = new android.graphics.drawable.GradientDrawable();
+        markBg.setCornerRadius(UiKit.pxf(2));
         com.cinetv.launcher.service.ThemeManager.Theme curTheme = com.cinetv.launcher.service.ThemeManager.current(ctx);
-        ((android.graphics.drawable.ShapeDrawable) dot.getBackground()).getPaint().setColor(
-                curTheme != null ? curTheme.accent : 0xFF7DD3FC);
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(UiKit.px(9), UiKit.px(9));
-        dlp.setMargins(0, 0, UiKit.px(10), 0);
-        dot.setVisibility(active ? View.VISIBLE : View.GONE);
-        top.addView(dot, dlp);
+        markBg.setColor(curTheme != null ? curTheme.accent : 0xFF8AD8FF);
+        accentMark.setBackground(markBg);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(UiKit.px(3.5f), UiKit.px(18));
+        dlp.setMargins(0, 0, UiKit.px(11), 0);
+        accentMark.setVisibility(active ? View.VISIBLE : View.GONE);
+        top.addView(accentMark, dlp);
         final TextView t = UiKit.bold(ctx, 18, UiKit.INK);
         t.setText(title);
         t.setSingleLine(false);
@@ -296,7 +298,7 @@ public final class Controls {
         s.setText(state);
         s.setSingleLine(false);
         s.setMaxLines(3);
-        s.setLineSpacing(UiKit.pxf(1), 1f);
+        s.setLineSpacing(UiKit.pxf(1.5f), 1f);
         s.setEllipsize(android.text.TextUtils.TruncateAt.END);
         s.setPadding(0, UiKit.px(4), 0, 0);
         if (state == null || state.length() == 0) s.setVisibility(View.GONE);
@@ -308,7 +310,7 @@ public final class Controls {
             g.setStyle(has ? Glass.Style.FOCUSED : Glass.Style.CONTROL);
             t.setTextColor(has ? UiKit.INK_DARK : UiKit.INK);
             s.setTextColor(has ? UiKit.withAlpha(UiKit.INK_DARK, 175) : UiKit.INK_DIM);
-            UiKit.lift(v, has, 1.028f, PerformanceProfile.animationMs(ctx, 160));
+            UiKit.lift(v, has, 1.024f, PerformanceProfile.animationMs(ctx, 160));
         });
         box.setOnClickListener(v -> {
             com.cinetv.launcher.device.SystemAudio.click(ctx);
@@ -351,12 +353,14 @@ public final class Controls {
         return iconButton(ctx, icon, description, Color.argb(100, 56, 189, 248), onClick);
     }
 
+    public static final int REST_ICON_TINT = Color.argb(216, 241, 245, 249);
+
     public static FrameLayout iconButton(Context ctx, Drawable icon, CharSequence description, int glowColor, View.OnClickListener onClick) {
         final FrameLayout f = new FrameLayout(ctx);
         f.setFocusable(true);
         f.setClickable(true);
         f.setContentDescription(description);
-        final Glass g = new Glass(f, UiKit.pxf(34), Glass.Style.CONTROL);
+        final Glass g = new Glass(f, UiKit.pxf(30), Glass.Style.CONTROL);
         f.setBackground(g);
 
         // Subtle inner focus ambient glow tagged so applyTheme can re-tint header buttons live
@@ -371,21 +375,20 @@ public final class Controls {
 
         final ImageView iv = new ImageView(ctx);
         final Drawable d = icon.mutate();
-        d.setTint(com.cinetv.launcher.service.ThemeManager.current(ctx).accent);
+        d.setTint(REST_ICON_TINT);
         iv.setImageDrawable(d);
         iv.setTag("hdr_icon");
-        f.addView(iv, new FrameLayout.LayoutParams(UiKit.px(28), UiKit.px(28), Gravity.CENTER));
+        f.addView(iv, new FrameLayout.LayoutParams(UiKit.px(24), UiKit.px(24), Gravity.CENTER));
 
-        final GlassBevelView bevel = new GlassBevelView(ctx, UiKit.pxf(34), true);
+        final GlassBevelView bevel = new GlassBevelView(ctx, UiKit.pxf(30), true);
         f.addView(bevel, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
         f.setOnFocusChangeListener((v, has) -> {
             bevel.setFocusedState(has);
             g.setStyle(has ? Glass.Style.FOCUSED : Glass.Style.CONTROL);
-            int roomAccent = com.cinetv.launcher.service.ThemeManager.current(ctx).accent;
-            d.setTint(has ? UiKit.INK_DARK : roomAccent);
-            UiKit.lift(v, has, 1.065f, PerformanceProfile.animationMs(ctx, 180));
-            glowView.animate().alpha(has ? 0.30f : 0f).setDuration(PerformanceProfile.animationMs(ctx, 180)).start();
+            d.setTint(has ? UiKit.INK_DARK : REST_ICON_TINT);
+            UiKit.lift(v, has, 1.08f, PerformanceProfile.animationMs(ctx, 175));
+            glowView.animate().alpha(has ? 0.18f : 0f).setDuration(PerformanceProfile.animationMs(ctx, 175)).start();
             if (has) com.cinetv.launcher.device.SystemAudio.tick(ctx);
         });
 
@@ -404,10 +407,10 @@ public final class Controls {
     }
 
     public static TextView header(Context ctx, CharSequence text) {
-        TextView tv = UiKit.bold(ctx, 16, UiKit.INK_DIM);
+        TextView tv = UiKit.bold(ctx, 13, UiKit.INK_FAINT);
         tv.setText(text.toString().toUpperCase(java.util.Locale.getDefault()));
-        tv.setLetterSpacing(0.12f);
-        tv.setPadding(UiKit.px(6), 0, 0, UiKit.px(14));
+        tv.setLetterSpacing(0.16f);
+        tv.setPadding(UiKit.px(6), 0, 0, UiKit.px(10));
         return tv;
     }
 }

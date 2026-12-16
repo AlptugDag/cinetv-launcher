@@ -382,7 +382,7 @@ public class AppGrid {
         face.addView(sheen, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         face.setLayerType(View.LAYER_TYPE_HARDWARE, null);
-        face.setAlpha(0.92f);
+        face.setAlpha(0.96f);
         face.setElevation(UiKit.pxf(10));
         frame.addView(face, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -463,11 +463,11 @@ public class AppGrid {
         if (has) {
             bloom.setImageBitmap(Glow.bloom(UiKit.px(TILE_W), UiKit.px(TILE_H), UiKit.px(BLOOM_PAD), UiKit.pxf(32), item.neonColor));
             // Restrained architectural focus bloom so plaques stay razor-sharp and executive
-            bloom.animate().alpha(UiKit.isLight() ? 0.28f : 0.58f).setDuration(ms).setInterpolator(UiKit.EASE_IN_OUT).start();
+            bloom.animate().alpha(UiKit.isLight() ? 0.20f : 0.34f).setDuration(ms).setInterpolator(UiKit.EASE_IN_OUT).start();
         } else {
             bloom.animate().alpha(0f).setDuration(ms).setInterpolator(UiKit.EASE_IN_OUT).withEndAction(() -> bloom.setImageDrawable(null)).start();
         }
-        art.animate().alpha(has ? 1f : 0.94f).setDuration(ms).setInterpolator(UiKit.EASE_IN_OUT).start();
+        art.animate().alpha(has ? 1f : 0.96f).setDuration(ms).setInterpolator(UiKit.EASE_IN_OUT).start();
         if (art instanceof ViewGroup) {
             View focusedArt = ((ViewGroup) art).findViewWithTag("art_focused");
             if (focusedArt != null) {
@@ -476,8 +476,8 @@ public class AppGrid {
             View sheen = ((ViewGroup) art).findViewWithTag("flow_sheen");
             if (sheen != null) {
                 if (has) {
-                    sheen.setTranslationX(-UiKit.pxf(34));
-                    sheen.animate().alpha(0.75f).translationX(UiKit.pxf(14)).setDuration(ms + 80).setInterpolator(UiKit.EASE_IN_OUT).start();
+                    sheen.setTranslationX(-UiKit.pxf(32));
+                    sheen.animate().alpha(0.58f).translationX(UiKit.pxf(14)).setDuration(ms + 80).setInterpolator(UiKit.EASE_IN_OUT).start();
                 } else {
                     sheen.animate().alpha(0f).translationX(0f).setDuration(ms).setInterpolator(UiKit.EASE_IN_OUT).start();
                 }
@@ -497,9 +497,9 @@ public class AppGrid {
                 frame.setRotationX(impulseX);
             }
         }
-        frame.animate().scaleX(has ? 1.09f : 1f).scaleY(has ? 1.09f : 1f)
+        frame.animate().scaleX(has ? 1.075f : 1f).scaleY(has ? 1.075f : 1f)
                 .rotationY(has ? 0f : rest[0]).rotationX(has ? 0f : rest[1])
-                .translationY(has ? -UiKit.pxf(12) : rest[3]).translationZ(has ? UiKit.pxf(52) : rest[2])
+                .translationY(has ? -UiKit.pxf(10) : rest[3]).translationZ(has ? UiKit.pxf(48) : rest[2])
                 .setDuration(has ? Math.max(ms, 240) : ms)
                 .setInterpolator(has ? MotionChoreographer.SPRING_SNAPPY : UiKit.EASE_IN_OUT).start();
     }
@@ -540,7 +540,7 @@ public class AppGrid {
         final GlassBevelView bevel = new GlassBevelView(ctx, UiKit.pxf(22), false);
         face.addView(bevel, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         face.setLayerType(View.LAYER_TYPE_HARDWARE, null);
-        face.setAlpha(0.92f);
+        face.setAlpha(0.96f);
         frame.addView(face, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         final float[] rest = restPose(inDock, index, columns);
@@ -555,16 +555,16 @@ public class AppGrid {
             int ms = PerformanceProfile.animationMs(ctx, 170);
             if (has) {
                 bloom.setImageBitmap(Glow.bloom(UiKit.px(TILE_W), UiKit.px(TILE_H), UiKit.px(BLOOM_PAD), UiKit.pxf(32), neonColor));
-                bloom.animate().alpha(UiKit.isLight() ? 0.28f : 0.55f).setDuration(ms).start();
+                bloom.animate().alpha(UiKit.isLight() ? 0.18f : 0.30f).setDuration(ms).start();
             } else {
                 bloom.animate().alpha(0f).setDuration(ms).withEndAction(() -> bloom.setImageDrawable(null)).start();
             }
             bevel.setFocusedState(has);
-            face.animate().alpha(has ? 1f : 0.94f).setDuration(ms).start();
+            face.animate().alpha(has ? 1f : 0.96f).setDuration(ms).start();
             pushNeighbours(frame, has, ms);
-            frame.animate().scaleX(has ? 1.08f : 1f).scaleY(has ? 1.08f : 1f)
+            frame.animate().scaleX(has ? 1.07f : 1f).scaleY(has ? 1.07f : 1f)
                     .rotationY(has ? 0f : rest[0]).rotationX(has ? 0f : rest[1])
-                    .translationY(has ? -UiKit.pxf(10) : rest[3]).translationZ(has ? UiKit.pxf(44) : rest[2])
+                    .translationY(has ? -UiKit.pxf(10) : rest[3]).translationZ(has ? UiKit.pxf(42) : rest[2])
                     .setDuration(ms).start();
             if (has) {
                 com.cinetv.launcher.device.SystemAudio.tick(ctx);

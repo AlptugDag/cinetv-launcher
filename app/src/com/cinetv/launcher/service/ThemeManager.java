@@ -192,50 +192,50 @@ public final class ThemeManager {
     public static final Theme[] THEMES = {
             // Optical sapphire-crystal atrium with prismatic refraction & glacial aurora caustics
             new Theme("glass", "Liquid Glass",
-                    colors("#040A16", "#08162C", "#0C1E38", "#061122"),
-                    new String[0], 5, false, Color.parseColor("#7DD3FC"), true, false)
+                    colors("#030812", "#071326", "#0A1A30", "#040B18"),
+                    new String[0], 5, false, Color.parseColor("#8AD8FF"), true, false)
                     .drawn("glass", MAT_CLEAR).furnished("glass").layout(LAYOUT_GALLERY)
                     .studio(Color.parseColor("#A5B4FC"),
                             "Optik kristal mimarisi · Prizmatik cam & kutup ışığı",
                             "Optical crystal atrium · Prismatic glass & aurora caustics"),
             // Leica / Bang & Olufsen anodized titanium monolith with warm champagne CNC chamfers
             new Theme("metal", "Metallic",
-                    colors("#14161A", "#1E2228", "#101216", "#1B1F25"),
-                    new String[0], 4, false, Color.parseColor("#E2E8F0"), false, false)
+                    colors("#101216", "#191D23", "#0C0E12", "#151920"),
+                    new String[0], 4, false, Color.parseColor("#E8EDF4"), false, false)
                     .drawn("metal", MAT_METAL).furnished("metal").layout(LAYOUT_ATELIER)
-                    .studio(Color.parseColor("#D6B88C"),
+                    .studio(Color.parseColor("#D8BC92"),
                             "Anodize titanyum salon · Fırçalanmış çelik & şampanya şerit",
                             "Anodized titanium studio · Brushed steel & champagne seam"),
             // Grand proscenium cinema hall with volumetric light shafts, brass trim & velvet acoustics
             new Theme("cinema", "Cinema Hall",
-                    colors("#140305", "#22050A", "#0D0204", "#1A0407"),
-                    new String[]{"themes/cinema.webp"}, 5, false, Color.parseColor("#F2BA49"), true, false)
+                    colors("#120305", "#1E0509", "#0A0103", "#160407"),
+                    new String[]{"themes/cinema.webp"}, 5, false, Color.parseColor("#F0BD5E"), true, false)
                     .drawn("cinema", MAT_VELVET).furnished("cinema").layout(LAYOUT_CINEMA)
                     .studio(Color.parseColor("#B91C1C"),
                             "Tarihi sinema salonu · Kadife perdeler & pirinç sahne ışığı",
                             "Grand cinema hall · Velvet drapes & warm brass stage light"),
             // Criterion-grade archival collector's vault with smoked walnut cabinetry & warm tungsten
             new Theme("closet", "Film Closet",
-                    colors("#12100E", "#1C1814", "#0E0C0B", "#181411"),
-                    new String[0], 4, false, Color.parseColor("#F3E7D3"), false, false)
+                    colors("#0F0D0B", "#191511", "#0B0908", "#14110E"),
+                    new String[0], 4, false, Color.parseColor("#EFE2CC"), false, false)
                     .drawn("closet", MAT_WOOD).furnished("closet").layout(LAYOUT_GALLERY)
-                    .studio(Color.parseColor("#C89B6E"),
+                    .studio(Color.parseColor("#C99D70"),
                             "Koleksiyoner film arşivi · Ceviz raflar & sıcak tungsten",
                             "Collector's film vault · Walnut shelving & warm tungsten"),
             // Rainy Tokyo-Noir architectural glass penthouse with wet-surface neon reflections
             new Theme("neon", "Neon Night",
-                    colors("#050712", "#0D091D", "#050C1B", "#12071F"),
-                    new String[0], 5, false, Color.parseColor("#F43F5E"), true, false)
+                    colors("#04060F", "#0B0819", "#040A17", "#0E061A"),
+                    new String[0], 5, false, Color.parseColor("#FB5675"), true, false)
                     .drawn("neon", MAT_NEON).furnished("neon").layout(LAYOUT_PANORAMA)
-                    .studio(Color.parseColor("#22D3EE"),
+                    .studio(Color.parseColor("#38D9EE"),
                             "Yağmurlu Tokyo-Noir · Islak cam yansıması & sinematik neon",
                             "Rainy Tokyo-Noir · Wet-glass reflection & cinematic neon"),
             // Cannes / Academy Awards gala salon with royal crimson lacquer & champagne gold beams
             new Theme("redcarpet", "Red Carpet",
-                    colors("#1B0206", "#30040C", "#110104", "#260309"),
-                    new String[]{"themes/redcarpet.webp"}, 5, false, Color.parseColor("#FFE082"), true, false)
+                    colors("#160205", "#28040A", "#0E0103", "#1F0308"),
+                    new String[]{"themes/redcarpet.webp"}, 5, false, Color.parseColor("#F7DC88"), true, false)
                     .drawn("redcarpet", MAT_REDCARPET).furnished("redcarpet").layout(LAYOUT_CINEMA)
-                    .studio(Color.parseColor("#DC2626"),
+                    .studio(Color.parseColor("#C81E2E"),
                             "Gala & kırmızı halı · Şampanya altın ışık & kraliyet kadifesi",
                             "Premiere red carpet · Champagne gold beams & royal velvet"),
     };

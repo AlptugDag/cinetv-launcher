@@ -259,7 +259,9 @@ public final class Panels {
         final int[] activePage = { -1 };
         final LinearLayout[] railItems = new LinearLayout[CATEGORY_COUNT];
         final Glass[] railGlasses = new Glass[CATEGORY_COUNT];
+        final GradientDrawable[] railSelectedBgs = new GradientDrawable[CATEGORY_COUNT];
         final View[] railIndicators = new View[CATEGORY_COUNT];
+        final GradientDrawable[] railIndicatorBgs = new GradientDrawable[CATEGORY_COUNT];
         final TextView[] railTitleViews = new TextView[CATEGORY_COUNT];
         final TextView[] railSubViews = new TextView[CATEGORY_COUNT];
         final TextView[] railGlyphViews = new TextView[CATEGORY_COUNT];
@@ -270,18 +272,25 @@ public final class Panels {
                 boolean selected = (i == activePage[0]);
                 boolean focused = railItems[i] != null && railItems[i].hasFocus();
                 int accent = CATEGORY_ACCENTS[i % CATEGORY_ACCENTS.length];
-                if (railGlasses[i] != null) {
-                    railGlasses[i].setStyle(focused ? Glass.Style.FOCUSED : (selected ? Glass.Style.CONTROL : Glass.Style.PANEL));
+                if (railItems[i] != null) {
+                    if (focused && railGlasses[i] != null) {
+                        railGlasses[i].setStyle(Glass.Style.FOCUSED);
+                        railItems[i].setBackground(railGlasses[i]);
+                    } else if (selected && railSelectedBgs[i] != null) {
+                        railItems[i].setBackground(railSelectedBgs[i]);
+                    } else {
+                        railItems[i].setBackground(null);
+                    }
                 }
-                if (railIndicators[i] != null) {
-                    railIndicators[i].setBackgroundColor(focused ? UiKit.INK_DARK : accent);
+                if (railIndicators[i] != null && railIndicatorBgs[i] != null) {
+                    railIndicatorBgs[i].setColor(focused ? UiKit.INK_DARK : accent);
                     railIndicators[i].setAlpha(selected || focused ? 1f : 0f);
                 }
                 if (railGlyphViews[i] != null) {
-                    railGlyphViews[i].setTextColor(focused ? UiKit.INK_DARK : (selected ? accent : UiKit.withAlpha(UiKit.INK, 170)));
+                    railGlyphViews[i].setTextColor(focused ? UiKit.INK_DARK : (selected ? accent : UiKit.withAlpha(UiKit.INK, 155)));
                 }
                 if (railTitleViews[i] != null) {
-                    railTitleViews[i].setTextColor(focused ? UiKit.INK_DARK : (selected ? UiKit.INK : UiKit.withAlpha(UiKit.INK, 205)));
+                    railTitleViews[i].setTextColor(focused ? UiKit.INK_DARK : (selected ? UiKit.INK : UiKit.withAlpha(UiKit.INK, 198)));
                 }
                 if (railSubViews[i] != null) {
                     railSubViews[i].setTextColor(focused ? UiKit.withAlpha(UiKit.INK_DARK, 175) : UiKit.INK_DIM);
@@ -311,11 +320,11 @@ public final class Panels {
 
             View accentPill = new View(ctx);
             GradientDrawable pillBg = new GradientDrawable();
-            pillBg.setCornerRadius(UiKit.pxf(4));
+            pillBg.setCornerRadius(UiKit.pxf(3));
             pillBg.setColor(accent);
             accentPill.setBackground(pillBg);
-            LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(UiKit.px(6), UiKit.px(32));
-            pillLp.rightMargin = UiKit.px(14);
+            LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(Math.max(UiKit.px(3.5f), 4), UiKit.px(28));
+            pillLp.rightMargin = UiKit.px(13);
             catHero.addView(accentPill, pillLp);
 
             LinearLayout heroTexts = new LinearLayout(ctx);
@@ -423,19 +432,27 @@ public final class Panels {
             item.setClickable(true);
             item.setClipChildren(false);
             item.setClipToPadding(false);
-            item.setPadding(UiKit.px(12), UiKit.px(14), UiKit.px(14), UiKit.px(14));
-            Glass g = new Glass(item, UiKit.pxf(16), Glass.Style.PANEL);
-            item.setBackground(g);
+            item.setPadding(UiKit.px(12), UiKit.px(13), UiKit.px(14), UiKit.px(13));
+            Glass g = new Glass(item, UiKit.pxf(15), Glass.Style.FOCUSED);
+            GradientDrawable selBg = new GradientDrawable();
+            selBg.setCornerRadius(UiKit.pxf(15));
+            selBg.setColor(Color.argb(26, 255, 255, 255));
+            selBg.setStroke(Math.max(1, UiKit.px(1)), Color.argb(34, 255, 255, 255));
+            item.setBackground(null);
 
             View ind = new View(ctx);
-            LinearLayout.LayoutParams indLp = new LinearLayout.LayoutParams(UiKit.px(4), UiKit.px(28));
-            indLp.rightMargin = UiKit.px(12);
+            GradientDrawable indBg = new GradientDrawable();
+            indBg.setCornerRadius(UiKit.pxf(2));
+            indBg.setColor(CATEGORY_ACCENTS[i]);
+            ind.setBackground(indBg);
+            LinearLayout.LayoutParams indLp = new LinearLayout.LayoutParams(Math.max(UiKit.px(3), 3), UiKit.px(24));
+            indLp.rightMargin = UiKit.px(11);
             item.addView(ind, indLp);
 
-            TextView glyph = UiKit.bold(ctx, 18, CATEGORY_ACCENTS[i]);
+            TextView glyph = UiKit.bold(ctx, 17, CATEGORY_ACCENTS[i]);
             glyph.setText(catGlyphs[i]);
             glyph.setGravity(Gravity.CENTER);
-            LinearLayout.LayoutParams glLp = new LinearLayout.LayoutParams(UiKit.px(26), ViewGroup.LayoutParams.WRAP_CONTENT);
+            LinearLayout.LayoutParams glLp = new LinearLayout.LayoutParams(UiKit.px(24), ViewGroup.LayoutParams.WRAP_CONTENT);
             glLp.rightMargin = UiKit.px(10);
             item.addView(glyph, glLp);
 
@@ -456,7 +473,9 @@ public final class Panels {
 
             railItems[i] = item;
             railGlasses[i] = g;
+            railSelectedBgs[i] = selBg;
             railIndicators[i] = ind;
+            railIndicatorBgs[i] = indBg;
             railGlyphViews[i] = glyph;
             railTitleViews[i] = t;
             railSubViews[i] = s;
