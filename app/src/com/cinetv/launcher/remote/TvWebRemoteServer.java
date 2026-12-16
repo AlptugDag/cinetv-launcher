@@ -614,6 +614,7 @@ public final class TvWebRemoteServer {
                 String ip = RemotePairing.localIp();
                 com.cinetv.launcher.service.ThemeManager.Theme activeTheme = com.cinetv.launcher.service.ThemeManager.current(app);
                 return new JSONObject().put("ok", true).put("name", RemotePairing.tvName(app))
+                        .put("version", com.cinetv.launcher.service.AppUpdater.currentVersion(app))
                         .put("ip", ip != null ? ip : JSONObject.NULL)
                         .put("port", port)
                         .put("secure", secureUp ? TlsCert.secureBase(ip, securePort) : JSONObject.NULL)

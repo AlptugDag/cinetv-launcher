@@ -19,9 +19,9 @@
 - **Sadece Gemini 4 Mimarisi (`gemini-4-hydrogen` / `gemini-4-neon`) & Ses-Duyarlı TTS (`LlmClient`, `EmaLightningTts`, `VoiceCompanion`, `SpatialOptics`):**
   - Tüm Gemini 3.5 ve 3.8 modelleri kaldırıldı; hafif görevler `gemini-4-hydrogen`, yoğun/derin görevler `gemini-4-neon` üzerinde çalışır.
   - TTS seslendirme güvenilirliği ve proaktif konuşma çeşitliliği artırıldı; konuşma anındaki ses enerjisine göre arayüzdeki glow efektleri canlı olarak nefes alır.
-- **Daima Neon Kırmızı Hyper-3D Mobil Arayüz & Açık DVD Kutusu Detay Sayfası (`remote/index.html`, `sw.js`):**
-  - Mobil web kumanda teması kalıcı olarak yüksek kontrastlı 3D **Neon Kırmızı** tasarımına sabitlendi; tüm tuşlar, kartlar ve dokunmatik yüzey derin 3D kabartmalarla yenilendi.
-  - Film detay sayfası artık boş afiş hatasını ortadan kaldıran, havada hafifçe süzülen fotogerçekçi 3D **Açık DVD Kutusu** görünümüne kavuştu; garantili afiş yükleme, iç kitapçık film görseli katmanı ve IMDb/RT/Letterboxd logoları eklendi.
+- **Three.js 3D DVD Kutu Vitrini & Modern Liquid Glass Mobil Arayüz (`remote/index.html`, `remote-core.mjs`, `sw.js`):**
+  - Keşfet sekmesinin üstüne Three.js ile fotogerçekçi 3D hareketli DVD kutusu vitrini eklendi; PBR malzemeler, parallax eğim, parıltı/glow katmanı, zemin gölgesi ve etkileşimli çevirme desteğiyle film afişleri sergilenir.
+  - Mobil arayüz ince Neon Kırmızı vurgularla Apple Liquid Glass sadeliğine kavuştu; film detay sayfası kutu formatı yerine modern Apple TV+ / Liquid Glass görünümünde afiş, IMDb/RT/Letterboxd logoları ve kadro şeridi sunar.
 
 ## 1.0.0.62
 

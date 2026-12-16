@@ -817,6 +817,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       </div>
     </div>
     <p class="note" style="text-align:center;margin-top:14px" data-i="homeHint"></p>
+    <p class="note" id="aboutVersion" style="text-align:center;margin-top:6px;opacity:.72">CineTV · v1.0.0.65</p>
   </section>
 
 </main>
@@ -1483,13 +1484,6 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
     if (m.year) parts.push(String(m.year));
     if (m.rating && +m.rating > 0) parts.push("★ " + (+m.rating).toFixed(1));
     return parts.join(" · ");
-  };
-  const computeEditionTag = (title, year) => {
-    const str = String(title || "CineTV");
-    let h = 17;
-    for (let i = 0; i < str.length; i++) h = ((h * 31) + str.charCodeAt(i)) | 0;
-    h = (h ^ ((Number(year) || 0) * 31)) | 0;
-    return "N° " + String((((h % 899) + 899) % 899) + 100).padStart(3, "0");
   };
   const card = (m, i) => {
     const sub = formatDvdSub(m);
@@ -3867,6 +3861,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
         if (reconnectCtrl.isOnline) $("status").textContent = info.name;
       }
       if (info && info.ip) latestTvInfo.ip = info.ip;
+      if (info && info.version && $("aboutVersion")) $("aboutVersion").textContent = "CineTV · v" + info.version;
       if (info && info.secure) latestTvInfo.secure = info.secure;
       if (info && info.theme) applyTvTheme(info.theme);
       if (info && info.name) {
