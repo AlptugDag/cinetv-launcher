@@ -156,6 +156,28 @@ public class DvdCaseView extends View {
         invalidate();
     }
 
+    private final float[] dofWeights = new float[3];
+
+    /**
+     * Pure photorealistic aperture blur crossfade weights for 3 pre-baked mip levels:
+     * out[0] = razor-sharp L0, out[1] = near-field soft L1, out[2] = deep optical bokeh L2.
+     * Guaranteed in [0, 1] and summing to 1.0.
+     */
+    public static void computeDofWeights(float blur, float[] out3) {
+        float b = Math.max(0f, Math.min(1f, blur));
+        if (b <= 0.5f) {
+            float t = b * 2f;
+            out3[0] = 1f - t;
+            out3[1] = t;
+            out3[2] = 0f;
+        } else {
+            float t = (b - 0.5f) * 2f;
+            out3[0] = 0f;
+            out3[1] = 1f - t;
+            out3[2] = t;
+        }
+    }
+
     /** 0 = sharp, 1 = fully out of focus (cases far down the shelf). */
     public void setDepthBlur(float blur) {
         if (Math.abs(this.blur - blur) < 0.01f) return;
@@ -207,9 +229,19 @@ public class DvdCaseView extends View {
     }
 
     private String frameThemeId = "glass";
+    private final Runnable voiceGlowListener = () -> {
+        if (lift > 0.05f) invalidate();
+    };
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        SpatialOptics.registerListener(voiceGlowListener);
+    }
 
     @Override
     protected void onDetachedFromWindow() {
+        SpatialOptics.unregisterListener(voiceGlowListener);
         animate().cancel();
         super.onDetachedFromWindow();
     }
@@ -225,18 +257,20 @@ public class DvdCaseView extends View {
         persp = caseH * DvdCase.PERSPECTIVE_FACTOR;
         frameThemeId = com.cinetv.launcher.service.ThemeManager.current(getContext()).id;
         if (lift > 0.01f && dvd.bloom != null && !dvd.bloom.isRecycled()) {
-            // Subtle 3D backlight parallax: halo shifts slightly opposite the box's 3D yaw/pitch tilt
+            // Subtle 3D backlight parallax + real-time TTS voice-reactive bloom pulse
+            float voice = SpatialOptics.speechEnergy();
+            float voiceScale = 1f + voice * 0.14f;
             float haloShiftX = -sa * caseW * scale * 0.08f;
             float haloShiftY = -sb * caseH * scale * 0.08f;
             if (dvd.halo) {
-                // A soft lamp behind the box: gentle ambient glow without overpowering glare.
-                fxPaint.setAlpha((int) (115 * lift));
-                float bw = caseW * scale * 1.85f, bh = caseH * scale * 1.35f;
-                float bx = cx + haloShiftX, by = cy + caseH * scale * 0.06f + haloShiftY;
+                // Vibrant studio backlight behind the focused box
+                fxPaint.setAlpha(Math.min(255, (int) ((192 + voice * 60f) * lift)));
+                float bw = caseW * scale * 2.05f * voiceScale, bh = caseH * scale * 1.48f * voiceScale;
+                float bx = cx + haloShiftX, by = cy + caseH * scale * 0.05f + haloShiftY;
                 rect.set(bx - bw / 2f, by - bh / 2f, bx + bw / 2f, by + bh / 2f);
             } else {
-                fxPaint.setAlpha((int) (135 * lift));
-                float bw = dvd.bloom.getWidth() * scale, bh = dvd.bloom.getHeight() * scale;
+                fxPaint.setAlpha(Math.min(255, (int) ((198 + voice * 56f) * lift)));
+                float bw = dvd.bloom.getWidth() * scale * voiceScale, bh = dvd.bloom.getHeight() * scale * voiceScale;
                 float bx = cx + haloShiftX, by = cy + haloShiftY;
                 rect.set(bx - bw / 2f, by - bh / 2f, bx + bw / 2f, by + bh / 2f);
             }
@@ -247,16 +281,16 @@ public class DvdCaseView extends View {
         drawShelfReflection(canvas);
         if (dvd.spine == null || dvd.spine.isRecycled()) {
             // Plain poster shelf: only the front face, no case, no wrap.
-            drawFace(canvas, 0, 1, 2, 3, dvd.cover, dvd.coverSoft, 0f, 0f, -1f, false);
+            drawFace(canvas, 0, 1, 2, 3, dvd.cover, dvd.coverSoft, dvd.coverBokeh, 0f, 0f, -1f, false);
             return;
         }
         // Faces as corner indexes, seen from outside: front, left, right, top, bottom.
         Bitmap edgeTex = DvdCase.edge(frameThemeId);
-        drawFace(canvas, 0, 1, 2, 3, dvd.cover, dvd.coverSoft, 0f, 0f, -1f, true);
-        drawFace(canvas, 4, 0, 3, 7, spineRight ? edgeTex : dvd.spine, spineRight ? null : dvd.spineSoft, -1f, 0f, 0f, !spineRight);
-        drawFace(canvas, 1, 5, 6, 2, spineRight ? dvd.spine : edgeTex, spineRight ? dvd.spineSoft : null, 1f, 0f, 0f, spineRight);
-        drawFace(canvas, 4, 5, 1, 0, edgeTex, null, 0f, -1f, 0f, false);
-        drawFace(canvas, 3, 2, 6, 7, edgeTex, null, 0f, 1f, 0f, false);
+        drawFace(canvas, 0, 1, 2, 3, dvd.cover, dvd.coverSoft, dvd.coverBokeh, 0f, 0f, -1f, true);
+        drawFace(canvas, 4, 0, 3, 7, spineRight ? edgeTex : dvd.spine, spineRight ? null : dvd.spineSoft, spineRight ? null : dvd.spineBokeh, -1f, 0f, 0f, !spineRight);
+        drawFace(canvas, 1, 5, 6, 2, spineRight ? dvd.spine : edgeTex, spineRight ? dvd.spineSoft : null, spineRight ? dvd.spineBokeh : null, 1f, 0f, 0f, spineRight);
+        drawFace(canvas, 4, 5, 1, 0, edgeTex, null, null, 0f, -1f, 0f, false);
+        drawFace(canvas, 3, 2, 6, 7, edgeTex, null, null, 0f, 1f, 0f, false);
     }
 
     private static final LightingColorFilter[] LIGHTING = new LightingColorFilter[256];
@@ -296,30 +330,30 @@ public class DvdCaseView extends View {
         float up = liftClamped * caseH * 0.075f;
         float spread = 1f + liftClamped * 0.24f;
         float driftX = liftClamped * hw * 0.14f;
-        // 1. Wide soft penumbra falling back-right onto the shelf deck
-        if (dim > 0.55f) {
+        // 1. Deep soft penumbra falling back-right onto the shelf deck
+        if (dim > 0.45f) {
             footprint(cx, cy,
-                    -hw * 1.06f * spread + hw * 0.05f + driftX,
-                    hw * 1.06f * spread + hw * 0.14f + driftX,
-                    -hd * spread - caseW * (0.07f + 0.05f * liftClamped),
-                    hd * spread + caseW * (0.14f + 0.08f * liftClamped),
+                    -hw * 1.10f * spread + hw * 0.06f + driftX,
+                    hw * 1.10f * spread + hw * 0.18f + driftX,
+                    -hd * spread - caseW * (0.08f + 0.06f * liftClamped),
+                    hd * spread + caseW * (0.18f + 0.10f * liftClamped),
                     hh + up);
-            int penAlpha = Math.round((118f * (1f - liftClamped * 0.46f)) * dim);
+            int penAlpha = Math.round((168f * (1f - liftClamped * 0.36f)) * dim);
             if (penAlpha > 4) {
                 fxPaint.setAlpha(penAlpha);
                 drawQuad(canvas, sh, floor, fxPaint);
             }
         }
-        // 2. Tight ambient-occlusion contact crease right where the seated box meets the shelf
-        float coreVis = Math.max(0f, 1f - liftClamped * 0.72f);
+        // 2. Deep ambient-occlusion contact crease right where the seated box meets the shelf
+        float coreVis = Math.max(0f, 1f - liftClamped * 0.62f);
         if (coreVis > 0.02f) {
             footprint(cx, cy,
-                    -hw * (1.03f + 0.08f * liftClamped) + driftX * 0.4f,
-                    hw * (1.03f + 0.08f * liftClamped) + driftX * 0.4f,
-                    -hd - caseW * 0.028f,
-                    hd + caseW * 0.055f,
+                    -hw * (1.05f + 0.08f * liftClamped) + driftX * 0.4f,
+                    hw * (1.05f + 0.08f * liftClamped) + driftX * 0.4f,
+                    -hd - caseW * 0.032f,
+                    hd + caseW * 0.068f,
                     hh + up * 0.85f);
-            fxPaint.setAlpha(Math.round(212f * coreVis * dim));
+            fxPaint.setAlpha(Math.round(242f * coreVis * dim));
             drawQuad(canvas, sh, floor, fxPaint);
         }
     }
@@ -417,7 +451,7 @@ public class DvdCaseView extends View {
         }
     }
 
-    private void drawFace(Canvas canvas, int i0, int i1, int i2, int i3, Bitmap tex, Bitmap soft,
+    private void drawFace(Canvas canvas, int i0, int i1, int i2, int i3, Bitmap tex, Bitmap soft, Bitmap bokeh,
                           float nx, float ny, float nz, boolean wrapped) {
         idx[0] = i0; idx[1] = i1; idx[2] = i2; idx[3] = i3;
         float area = 0;
@@ -451,18 +485,42 @@ public class DvdCaseView extends View {
         // The printed artwork keeps its authored color; only the case plastic, spine, and edges
         // receive the room's color grade.
         bmpPaint.setColorFilter(nz < -0.5f ? filter : (themeFilter != null ? themeFilter : filter));
-        // Depth of field cross-fades the soft print over the sharp one; past half-way the sharp one is
-        // invisible anyway, so it is not drawn (one bitmap per face instead of two down the shelf).
-        if (soft == null || blur < 0.5f) {
+
+        // 3-tier photorealistic optical Depth-of-Field (sharp L0 -> near-field soft L1 -> deep bokeh L2)
+        boolean hasSoft = soft != null && !soft.isRecycled();
+        boolean hasBokeh = bokeh != null && !bokeh.isRecycled();
+        if (!hasSoft || blur <= 0.015f) {
             mapTo(tex, 0, tex.getWidth());
             bmpPaint.setAlpha(255);
             canvas.drawBitmap(tex, matrix, bmpPaint);
-        }
-        if (soft != null && blur > 0.02f) {
-            // Depth of field: the out-of-focus print fades in over the sharp one.
-            mapTo(soft, 0, soft.getWidth());
-            bmpPaint.setAlpha(blur >= 0.5f ? 255 : (int) (255 * blur * 2f));
-            canvas.drawBitmap(soft, matrix, bmpPaint);
+        } else {
+            computeDofWeights(blur, dofWeights);
+            float wSharp = dofWeights[0], wSoft = dofWeights[1], wBokeh = dofWeights[2];
+            if (wSharp > 0.02f) {
+                mapTo(tex, 0, tex.getWidth());
+                bmpPaint.setAlpha(255);
+                canvas.drawBitmap(tex, matrix, bmpPaint);
+                if (wSoft > 0.02f) {
+                    mapTo(soft, 0, soft.getWidth());
+                    bmpPaint.setAlpha(Math.min(255, Math.round(255f * wSoft)));
+                    canvas.drawBitmap(soft, matrix, bmpPaint);
+                }
+            } else if (!hasBokeh || wBokeh <= 0.02f) {
+                mapTo(soft, 0, soft.getWidth());
+                bmpPaint.setAlpha(255);
+                canvas.drawBitmap(soft, matrix, bmpPaint);
+            } else if (wBokeh >= 0.98f) {
+                mapTo(bokeh, 0, bokeh.getWidth());
+                bmpPaint.setAlpha(255);
+                canvas.drawBitmap(bokeh, matrix, bmpPaint);
+            } else {
+                mapTo(soft, 0, soft.getWidth());
+                bmpPaint.setAlpha(255);
+                canvas.drawBitmap(soft, matrix, bmpPaint);
+                mapTo(bokeh, 0, bokeh.getWidth());
+                bmpPaint.setAlpha(Math.min(255, Math.round(255f * wBokeh)));
+                canvas.drawBitmap(bokeh, matrix, bmpPaint);
+            }
             bmpPaint.setAlpha(255);
         }
 

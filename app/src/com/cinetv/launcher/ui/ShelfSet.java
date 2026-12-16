@@ -750,19 +750,19 @@ final class ShelfSet {
         }
 
         private void closetShelf(Canvas c) {
-            // Criterion archival hand-rubbed smoked walnut & warm natural white-oak bullnose deck
+            // Luminous off-white ("kirli beyaz") matte gallery alabaster & limestone collector deck
             renderCurvedShelf(c, shelfDeckDepth() * 1.04f, UiKit.pxf(23),
-                    new int[]{Color.rgb(28, 22, 17), Color.rgb(52, 40, 30), Color.rgb(78, 60, 44)},
-                    new float[]{0f, 0.60f, 1f},
-                    Color.rgb(218, 186, 148), UiKit.pxf(2.4f),
-                    Color.rgb(252, 240, 220),
-                    new int[]{Color.rgb(64, 48, 34), Color.rgb(42, 32, 23), Color.rgb(22, 17, 12)},
+                    new int[]{Color.rgb(206, 201, 191), Color.rgb(228, 224, 215), Color.rgb(242, 239, 232)},
+                    new float[]{0f, 0.58f, 1f},
+                    Color.rgb(252, 250, 245), UiKit.pxf(2.6f),
+                    Color.rgb(255, 255, 255),
+                    new int[]{Color.rgb(218, 213, 203), Color.rgb(186, 180, 170), Color.rgb(138, 132, 123)},
                     new float[]{0f, 0.5f, 1f},
-                    Color.rgb(174, 136, 94),
-                    Color.argb(220, 12, 9, 7),
-                    Color.argb(52, 255, 226, 180),
-                    Color.argb(150, 10, 8, 6),
-                    Color.argb(40, 235, 206, 172),
+                    Color.rgb(244, 241, 234),
+                    Color.argb(195, 58, 58, 60),
+                    Color.argb(72, 255, 253, 246),
+                    Color.argb(128, 28, 30, 34),
+                    Color.argb(34, 255, 255, 250),
                     false, false);
         }
 

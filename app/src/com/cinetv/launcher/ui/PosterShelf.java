@@ -668,6 +668,23 @@ public class PosterShelf extends FrameLayout {
         layoutCases();
     }
 
+    private float focusBlend = 0f;
+    private ValueAnimator focusBlendAnim;
+
+    /**
+     * Pure progressive aperture Depth-of-Field curve for the DVD shelf:
+     * center focused case (absDist == 0) is 100% razor-sharp (0f); neighbors progressively
+     * fall into soft near-field defocus (|d|=1 -> ~0.34, |d|=2 -> ~0.70, |d|>=3 -> 1.0 full bokeh).
+     */
+    public static float computeShelfDepthBlur(float absDist, float hover, float focusBlend) {
+        if (absDist <= 0.10f) return 0f;
+        float raw = Math.max(0f, Math.min(1f, (absDist - 0.10f) / 2.75f));
+        // Gentle photographic curve: noticeable optical softening right at |d|=1, rich bokeh by |d|=3
+        float curved = (float) Math.pow(raw, 0.92f);
+        float blendFactor = 0.58f + 0.42f * Math.max(0f, Math.min(1f, focusBlend));
+        return Math.max(0f, Math.min(1f, curved * blendFactor * (1f - Math.max(0f, Math.min(1f, hover)))));
+    }
+
     @Override
     protected void onFocusChanged(boolean gained, int direction, android.graphics.Rect previous) {
         super.onFocusChanged(gained, direction, previous);
@@ -676,7 +693,22 @@ public class PosterShelf extends FrameLayout {
             postDelayed(startSway, SWAY_AFTER_MS);
             if (index >= 0 && index < movies.size()) MovieCatalog.prefetchTrailer(getContext(), movies.get(index));
         }
-        layoutCases();
+        float target = gained ? 1f : 0f;
+        if (focusBlendAnim != null) focusBlendAnim.cancel();
+        long dur = PerformanceProfile.animationMs(getContext(), gained ? 320 : 260);
+        if (dur <= 20) {
+            focusBlend = target;
+            layoutCases();
+        } else {
+            focusBlendAnim = ValueAnimator.ofFloat(focusBlend, target);
+            focusBlendAnim.setDuration(dur);
+            focusBlendAnim.setInterpolator(gained ? MotionChoreographer.SPRING_CINEMA : UiKit.EASE_OUT);
+            focusBlendAnim.addUpdateListener(a -> {
+                focusBlend = Math.max(0f, Math.min(1.06f, (float) a.getAnimatedValue()));
+                layoutCases();
+            });
+            focusBlendAnim.start();
+        }
         DvdCaseView v = focusedCase();
         if (gained && v != null && listener != null && v.dvdCase() != null) listener.onFocusCase(v, v.dvdCase().accent);
     }
@@ -1189,6 +1221,10 @@ public class PosterShelf extends FrameLayout {
             hoverAnim.cancel();
             hoverAnim = null;
         }
+        if (focusBlendAnim != null) {
+            focusBlendAnim.cancel();
+            focusBlendAnim = null;
+        }
     }
 
     /**
@@ -1248,12 +1284,19 @@ public class PosterShelf extends FrameLayout {
         int n = cases.size();
         if (w == 0 || n == 0) return;
         ensureHoverArray(n);
-        boolean focused = hasFocus();
+        if (focusBlendAnim != null && !focusBlendAnim.isRunning()) {
+            focusBlend = hasFocus() ? 1f : 0f;
+        }
+        float fb = Math.max(0f, Math.min(1.06f, focusBlend));
+        float fbClamped = Math.max(0f, Math.min(1f, fb));
+        boolean focused = hasFocus() || fbClamped > 0.02f;
         float anchor = w * 0.5f;
         boolean light = PerformanceProfile.gpuLimited(getContext());
         float range = circular ? Math.min(VISIBLE_RANGE, n / 2f) : VISIBLE_RANGE;
-        // Slightly widen immediate neighbor spacing during rapid hold-riffle so cases fan out clearly
-        float step1 = caseW * ((focused ? layoutStep1Factor : Math.max(0.96f, layoutStep1Factor - 0.20f)) - 0.08f * riffleEnv);
+        // Smoothly interpolate immediate neighbor spacing between resting and focused states
+        float restStep1 = Math.max(0.96f, layoutStep1Factor - 0.20f);
+        float step1FactorBlend = restStep1 + (layoutStep1Factor - restStep1) * fbClamped;
+        float step1 = caseW * (step1FactorBlend - 0.08f * riffleEnv);
         int perSide = circular ? Math.max(1, (n - 1) / 2) : VISIBLE_RANGE;
         float stepN = Math.max(caseW * 0.30f, Math.min(caseW * layoutStepNMaxFactor, (w * layoutSpanRatio - step1) / Math.max(1, perSide - 1)));
 
@@ -1274,15 +1317,19 @@ public class PosterShelf extends FrameLayout {
             if (!asCases) {
                 float t = Math.min(ad, 3f);
                 float px = anchor + Math.signum(d) * caseW * 0.72f * ad;
-                float pScale = (focused ? interp(t, 1.30f, 0.94f, 0.80f, 0.68f) : interp(t, 1.0f, 0.92f, 0.84f, 0.76f)) + 0.12f * hv;
-                float pDim = focused ? interp(t, 1f, 0.82f, 0.55f, 0.35f) : interp(t, 0.9f, 0.8f, 0.6f, 0.45f);
+                float sRest = interp(t, 1.0f, 0.92f, 0.84f, 0.76f);
+                float sFoc = interp(t, 1.30f, 0.94f, 0.80f, 0.68f);
+                float pScale = sRest + (sFoc - sRest) * fb + 0.12f * hv;
+                float dRest = interp(t, 0.9f, 0.8f, 0.6f, 0.45f);
+                float dFoc = interp(t, 1f, 0.82f, 0.55f, 0.35f);
+                float pDim = dRest + (dFoc - dRest) * fbClamped;
                 pDim += (1f - pDim) * (0.88f * hv);
                 float pYaw = spatial ? Math.signum(d) * interp(t, 0f, 18f, 25f, 30f) : 0f;
-                float pLift = Math.max(focused ? Math.max(0f, 1f - ad) : 0f, 0.65f * hv);
+                float pLift = Math.max(Math.max(0f, 1f - ad) * fbClamped, 0.65f * hv);
                 v.setTranslationX(px - vw / 2f);
                 v.setTranslationY((h - vh) / 2f - UiKit.pxf(24) * pLift + UiKit.pxf(8) * Math.min(ad, 2f) - UiKit.pxf(12) * hv);
                 v.setTranslationZ(100f - ad * 10f + 18f * hv);
-                v.setDepthBlur(0.55f * Math.max(0f, Math.min(1f, (ad - 3f) / 4f)) * (1f - hv));
+                v.setDepthBlur(computeShelfDepthBlur(ad, hv, fbClamped));
                 v.setRoll(0f);
                 v.setPose(pYaw, spatial ? 5.5f * (1f - pLift) : 0f, pScale, pLift, lean * 0.6f, pDim, false, focusPos);
                 continue;
@@ -1296,37 +1343,38 @@ public class PosterShelf extends FrameLayout {
             float hoverOutX = Math.signum(d) * caseW * 0.055f * hv * near;
             float x = anchor + Math.signum(d) * offset + hoverOutX;
 
-            // During hold-to-scroll (riffleEnv > 0), intermediate cases form a flowing crested wave instead of
-            // popping sharply up and down on each slot, then bloom to full layoutFocusScale on release:
-            float activeFocusScale = focused ? (layoutFocusScale - 0.14f * riffleEnv) : 1.08f;
+            // Smooth spring-interpolated focus prominence between resting shelf (1.08) and active hero (layoutFocusScale)
+            float focusedTargetScale = layoutFocusScale - 0.14f * riffleEnv;
+            float activeFocusScale = 1.08f + (focusedTargetScale - 1.08f) * fb;
             float waveWidth = 1f + 0.65f * riffleEnv;
             float waveT = Math.min(1f, ad / waveWidth);
             float smoothWave = waveT * waveT * (3f - 2f * waveT);
             float blendNear = smoothNear * (1f - 0.55f * riffleEnv) + smoothWave * (0.55f * riffleEnv);
 
             float scale = activeFocusScale + (0.86f - activeFocusScale) * blendNear - Math.min(0.08f, 0.012f * far);
-            scale += (near < 0.5f ? (focused ? 0.065f : 0.12f) : 0.135f) * hv;
+            scale += (near < 0.5f ? (0.12f - 0.055f * fbClamped) : 0.135f) * hv;
 
-            float dim = (focused ? 1f : 0.94f) - 0.10f * blendNear - Math.min(0.52f, 0.075f * far);
+            float dim = (0.94f + 0.06f * fbClamped) - 0.10f * blendNear - Math.min(0.52f, 0.075f * far);
             dim = Math.min(1f, dim + (1f - dim) * (0.90f * hv));
-            float blur = (light ? 0f : 0.55f * Math.max(0f, Math.min(1f, (far - 2f) / 4f))) * (1f - hv);
+            float blur = computeShelfDepthBlur(ad, hv, fbClamped);
             float spatialWrap = spatial ? -Math.signum(d) * Math.min(7.5f, far * 1.8f) : 0f;
-            float centerYaw = focused ? PROFILE_ANGLE : (-22f + (PROFILE_ANGLE - (-22f)) * hv);
+            float restCenterYaw = -22f + (PROFILE_ANGLE - (-22f)) * hv;
+            float centerYaw = restCenterYaw + (PROFILE_ANGLE - restCenterYaw) * fbClamped;
             // Slightly open the side angle of immediate neighbors during rapid riffling so covers fan open
             float sideYaw = SIDE_ANGLE * (1f - 0.34f * hv - 0.12f * riffleEnv * (1f - Math.min(1f, far * 0.5f)));
             // Continuous signed angle transition across d=0 using d * smooth profile
             float signedBlend = Math.signum(d) * smoothNear;
             float yaw = signedBlend * sideYaw + centerYaw * (1f - smoothNear) + spatialWrap;
 
-            float lift = Math.max(focused ? 1f - blendNear : 0f, (focused ? 0.58f : 0.68f) * hv);
+            float lift = Math.max((1f - blendNear) * fbClamped, (0.68f - 0.10f * fbClamped) * hv);
             // Physical shelf-pull arc: as a box leaves or enters the center slot (0 < ad < 1), it lifts slightly
             // up and tilts gently back as if fingers are pulling the case clear of the shelf rail
-            float pullArc = focused ? (float) Math.sin(Math.PI * smoothNear) * (1f - Math.min(1f, far)) : 0f;
+            float pullArc = fbClamped * (float) Math.sin(Math.PI * smoothNear) * (1f - Math.min(1f, far));
             float pullArcY = -UiKit.pxf(7.5f) * pullArc;
             float pullArcTilt = -2.4f * pullArc;
             // Subtle physical shelf-parting reaction: immediate left/right neighbors lean gently away from the pulled-out hero
-            float neighborPart = (focused && ad > 0.28f && ad < 1.85f)
-                    ? (1f - Math.min(1f, Math.abs(ad - 1f) / 0.85f)) : 0f;
+            float neighborPart = (ad > 0.28f && ad < 1.85f)
+                    ? fbClamped * (1f - Math.min(1f, Math.abs(ad - 1f) / 0.85f)) : 0f;
             float neighborPartYaw = Math.signum(d) * 2.6f * neighborPart * (1f - hv);
             float neighborPartX = Math.signum(d) * UiKit.pxf(4.5f) * neighborPart * (1f - hv);
 

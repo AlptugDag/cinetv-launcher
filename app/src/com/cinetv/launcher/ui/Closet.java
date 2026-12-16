@@ -20,14 +20,14 @@ import java.io.FileOutputStream;
 import java.util.Random;
 
 /**
- * The "Film Closet" room (VERSION 7): a museum-grade Criterion archival collector's vault.
- * Smoked walnut & charcoal cabinetry, warm natural white-oak shelf front lips, three recessed
- * tungsten ceiling track spots casting warm gallery cones, archival cloth/linen collector spines
- * with catalog numbering, authentic lens depth-of-field on the side walls, and fine 35mm grain.
+ * The "Film Closet" room (VERSION 8): a bright, museum-grade off-white ("kirli beyaz") Criterion
+ * archival collector's gallery. Warm chalk-plaster & matte alabaster cabinetry, crisp off-white
+ * lacquered shelf lips, diffused daylight gallery track spots, archival cloth/linen collector
+ * spines with catalog numbering, authentic lens depth-of-field on side walls, and fine 35mm grain.
  */
 final class Closet {
     private static final int W = 1920, H = 1080;
-    private static final int VERSION = 7;
+    private static final int VERSION = 8;
 
     private static final String[] TITLES = {
             "Seven Samurai", "8½", "The Seventh Seal", "Persona", "Rashomon", "Tokyo Story", "Wild Strawberries",
@@ -48,11 +48,11 @@ final class Closet {
             "Two or Three Things I Know About Her", "Vivre sa vie", "A Brighter Summer Day", "Yi Yi", "Taipei Story",
             "Fallen Angels", "Happy Together", "Days of Being Wild", "Tokyo Drifter", "Branded to Kill"};
 
-    /** Criterion-style tactile archival spines: warm cream linen, charcoal cloth, oxblood, navy, ochre, forest. */
+    /** Gallery archival spines: off-white cotton rag, chalk linen, cool slate, charcoal, navy, sage, muted crimson. */
     private static final int[] SPINES = {
-            0xFFD8D0C0, 0xFFE5DEC9, 0xFF1D1B1A, 0xFF282422, 0xFFCBBFA9, 0xFF7D2528, 0xFF253C5C,
-            0xFFB5893C, 0xFF2E523D, 0xFF533457, 0xFF9F4B30, 0xFF6B7D85, 0xFFCDB191, 0xFF2B2520,
-            0xFF9E9689, 0xFF394652, 0xFFCEC2AE, 0xFF151312, 0xFFDDD6C6, 0xFF641D25
+            0xFFF1EEE7, 0xFFE6E2D8, 0xFF2B2E33, 0xFF3E424A, 0xFFDBD6CA, 0xFF8C2D36, 0xFF2B4668,
+            0xFFC8C2B5, 0xFF365947, 0xFF564463, 0xFFEFECE4, 0xFF6B7B84, 0xFFD5D0C5, 0xFF474B52,
+            0xFFA8A399, 0xFF3A4957, 0xFFE8E4DA, 0xFF22252A, 0xFFF5F2EB, 0xFF6F2933
     };
 
     private Closet() {}
@@ -90,29 +90,29 @@ final class Closet {
         Canvas c = new Canvas(out);
         Random r = new Random(1937);
 
-        c.drawColor(Color.parseColor("#110E0C"));
+        c.drawColor(Color.parseColor("#DCD7CD"));
 
-        // Smoked architectural plaster ceiling with subtle warm tungsten bounce
+        // Luminous off-white ("kirli beyaz") architectural plaster ceiling
         Paint ceil = p();
         ceil.setShader(new LinearGradient(0, 0, 0, BT,
-                Color.parseColor("#1F1B17"), Color.parseColor("#322A22"), Shader.TileMode.CLAMP));
+                Color.parseColor("#CFCAC0"), Color.parseColor("#EDEAE2"), Shader.TileMode.CLAMP));
         Path cp = new Path();
         cp.moveTo(0, 0); cp.lineTo(W, 0); cp.lineTo(BR, BT); cp.lineTo(BL, BT); cp.close();
         c.drawPath(cp, ceil);
 
-        // Dark herringbone/walnut gallery floor
+        // Pale honed travertine / limestone gallery floor (zero brown)
         Paint floor = p();
         floor.setShader(new LinearGradient(0, BB, 0, H,
-                Color.parseColor("#241D17"), Color.parseColor("#0F0C0A"), Shader.TileMode.CLAMP));
+                Color.parseColor("#D8D3C8"), Color.parseColor("#B8B2A6"), Shader.TileMode.CLAMP));
         Path fp = new Path();
         fp.moveTo(BL, BB); fp.lineTo(BR, BB); fp.lineTo(W, H); fp.lineTo(0, H); fp.close();
         c.drawPath(fp, floor);
 
-        // Recessed dark walnut back cabinet wall
+        // Recessed off-white ("kirli beyaz") matte gallery cabinet back wall
         float gap = (BB - BT) / LEVELS;
         Paint back = p();
         back.setShader(new LinearGradient(0, BT, 0, BB,
-                Color.parseColor("#27211B"), Color.parseColor("#15110E"), Shader.TileMode.CLAMP));
+                Color.parseColor("#E5E1D8"), Color.parseColor("#CFCAC0"), Shader.TileMode.CLAMP));
         c.drawRect(BL, BT, BR, BB, back);
 
         for (int lv = 0; lv < LEVELS; lv++) {
@@ -121,50 +121,50 @@ final class Closet {
             board(c, BL, BR, bottom, 13);
         }
 
-        // Side walls in perspective with smoked walnut framing & archival spines
+        // Side walls in perspective with matte off-white cabinetry & archival spines
         for (int side = 0; side < 2; side++) wall(c, r, side == 0);
 
-        // Three recessed warm-tungsten gallery track spots in the ceiling
+        // Three recessed daylight gallery track spots in the off-white ceiling
         float[] spotXs = {VX - W * 0.14f, VX, VX + W * 0.14f};
         for (float sx : spotXs) {
             Paint cone = p();
-            cone.setShader(new RadialGradient(sx, BT * 0.52f, W * 0.34f,
-                    new int[]{Color.argb(66, 255, 224, 174), Color.argb(24, 244, 198, 132), Color.TRANSPARENT},
-                    new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
+            cone.setShader(new RadialGradient(sx, BT * 0.52f, W * 0.36f,
+                    new int[]{Color.argb(88, 255, 254, 248), Color.argb(34, 248, 245, 238), Color.TRANSPARENT},
+                    new float[]{0f, 0.48f, 1f}, Shader.TileMode.CLAMP));
             c.drawRect(0, 0, W, H, cone);
 
-            // Recessed matte brass/charcoal fixture & warm filament core
+            // Recessed brushed-pewter fixture & crisp gallery daylight core
             Paint housing = p();
-            housing.setColor(Color.parseColor("#1A1613"));
+            housing.setColor(Color.parseColor("#8A8780"));
             c.drawOval(new RectF(sx - 24f, BT * 0.34f, sx + 24f, BT * 0.56f), housing);
             Paint bulb = p();
-            bulb.setColor(Color.parseColor("#FFF2D4"));
+            bulb.setColor(Color.parseColor("#FFFFFF"));
             c.drawOval(new RectF(sx - 14f, BT * 0.38f, sx + 14f, BT * 0.51f), bulb);
         }
 
-        // Natural ceiling-to-floor exposure falloff
+        // Subtle architectural top/bottom contrast scrim so header text & bottom dock pop cleanly on kirli beyaz
         Paint fall = p();
         fall.setShader(new LinearGradient(0, 0, 0, H,
-                new int[]{Color.argb(36, 12, 9, 7), Color.TRANSPARENT, Color.argb(155, 8, 6, 5)},
-                new float[]{0f, 0.32f, 1f}, Shader.TileMode.CLAMP));
+                new int[]{Color.argb(96, 26, 28, 32), Color.TRANSPARENT, Color.TRANSPARENT, Color.argb(122, 24, 26, 30)},
+                new float[]{0f, 0.22f, 0.72f, 1f}, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, W, H, fall);
 
         depthOfField(out, c);
 
-        // Fine 35mm archival film grain (scaled per performance tier)
+        // Fine 35mm gallery chalk/plaster grain (scaled per performance tier)
         Paint grain = new Paint();
         int grainIters = com.cinetv.launcher.device.PerformanceProfile.tier(ctx) == com.cinetv.launcher.device.PerformanceProfile.Tier.LOW ? 10000
-                : (com.cinetv.launcher.device.PerformanceProfile.tier(ctx) == com.cinetv.launcher.device.PerformanceProfile.Tier.MID ? 32000 : 62000);
+                : (com.cinetv.launcher.device.PerformanceProfile.tier(ctx) == com.cinetv.launcher.device.PerformanceProfile.Tier.MID ? 30000 : 56000);
         for (int i = 0; i < grainIters; i++) {
-            grain.setColor(r.nextBoolean() ? Color.argb(9, 255, 242, 220) : Color.argb(12, 0, 0, 0));
+            grain.setColor(r.nextBoolean() ? Color.argb(11, 255, 255, 252) : Color.argb(9, 40, 42, 46));
             c.drawPoint(r.nextInt(W), r.nextInt(H), grain);
         }
 
-        // Warm theatrical lens vignette
+        // Soft neutral architectural gallery vignette (preserves luminous kirli beyaz center)
         Paint vig = p();
-        vig.setShader(new RadialGradient(VX, VY, W * 0.70f,
-                new int[]{Color.TRANSPARENT, Color.argb(46, 12, 9, 6), Color.argb(185, 8, 6, 4)},
-                new float[]{0f, 0.56f, 1f}, Shader.TileMode.CLAMP));
+        vig.setShader(new RadialGradient(VX, VY, W * 0.74f,
+                new int[]{Color.TRANSPARENT, Color.argb(26, 46, 48, 52), Color.argb(102, 30, 32, 36)},
+                new float[]{0f, 0.62f, 1f}, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, W, H, vig);
     }
 
@@ -180,14 +180,14 @@ final class Closet {
             spine.setColor(col);
             c.drawRect(s, spine);
 
-            // Tactile rounded linen/cardboard spine shading under overhead tungsten
+            // Tactile rounded linen/cardboard spine shading under gallery daylight
             edge.setShader(new LinearGradient(s.left, 0, s.right, 0,
-                    new int[]{Color.argb(95, 0, 0, 0), Color.argb(34, 255, 240, 212), Color.argb(105, 0, 0, 0)},
+                    new int[]{Color.argb(62, 24, 26, 30), Color.argb(48, 255, 255, 252), Color.argb(68, 24, 26, 30)},
                     new float[]{0f, 0.34f, 1f}, Shader.TileMode.CLAMP));
             c.drawRect(s, edge);
 
             boolean dark = Color.red(col) + Color.green(col) + Color.blue(col) < 340;
-            txt.setColor(dark ? Color.argb(205, 238, 228, 208) : Color.argb(210, 28, 24, 20));
+            txt.setColor(dark ? Color.argb(215, 246, 244, 238) : Color.argb(215, 34, 36, 40));
             txt.setTextSize(Math.min(w * 0.60f, 9.2f));
             c.save();
             c.translate(s.centerX() + txt.getTextSize() * 0.36f, s.bottom - 16);
@@ -203,29 +203,29 @@ final class Closet {
             c.drawText(num, s.centerX() - txt.measureText(num) / 2f, s.top + 10, txt);
             x += w + (r.nextInt(5) == 0 ? 1 : 0);
         }
-        // Cast shadow from the walnut shelf above
+        // Soft architectural cast shadow from the off-white shelf above
         Paint shade = p();
-        shade.setShader(new LinearGradient(0, top - 10, 0, top + (bottom - top) * 0.48f,
-                Color.argb(180, 6, 4, 3), Color.TRANSPARENT, Shader.TileMode.CLAMP));
-        c.drawRect(x0 - 10, top - 10, x1 + 10, top + (bottom - top) * 0.48f, shade);
+        shade.setShader(new LinearGradient(0, top - 10, 0, top + (bottom - top) * 0.46f,
+                Color.argb(105, 32, 34, 38), Color.TRANSPARENT, Shader.TileMode.CLAMP));
+        c.drawRect(x0 - 10, top - 10, x1 + 10, top + (bottom - top) * 0.46f, shade);
     }
 
-    /** A warm hand-rubbed walnut & oak board seen from the front: warm catchlight edge + deep drop shadow. */
+    /** Crisp matte off-white ("kirli beyaz") lacquered gallery shelf board with bright top lip & soft shadow. */
     private static void board(Canvas c, float x0, float x1, float y, float thick) {
         Paint b = p();
         b.setShader(new LinearGradient(0, y, 0, y + thick,
-                new int[]{Color.parseColor("#8A6B4A"), Color.parseColor("#543D28"), Color.parseColor("#2A1E14")},
-                new float[]{0f, 0.34f, 1f}, Shader.TileMode.CLAMP));
+                new int[]{Color.parseColor("#F7F5EE"), Color.parseColor("#E3DFD5"), Color.parseColor("#BDB7AA")},
+                new float[]{0f, 0.38f, 1f}, Shader.TileMode.CLAMP));
         c.drawRect(x0, y, x1, y + thick, b);
 
-        // Micro specular along upper chamfer of oak lip
+        // Crisp alabaster upper chamfer highlight
         Paint spec = p();
-        spec.setColor(Color.argb(105, 245, 224, 188));
-        c.drawRect(x0, y, x1, y + 1.5f, spec);
+        spec.setColor(Color.argb(200, 255, 255, 252));
+        c.drawRect(x0, y, x1, y + 1.6f, spec);
 
         Paint sh = p();
         sh.setShader(new LinearGradient(0, y + thick, 0, y + thick + 18,
-                Color.argb(150, 0, 0, 0), Color.TRANSPARENT, Shader.TileMode.CLAMP));
+                Color.argb(95, 28, 30, 34), Color.TRANSPARENT, Shader.TileMode.CLAMP));
         c.drawRect(x0, y + thick, x1, y + thick + 18, sh);
     }
 
@@ -234,7 +234,7 @@ final class Closet {
         float gap = (BB - BT) / LEVELS;
         Paint wallP = p();
         wallP.setShader(new LinearGradient(ex, 0, bx, 0,
-                Color.parseColor("#18130F"), Color.parseColor("#2A221B"), Shader.TileMode.CLAMP));
+                Color.parseColor("#C8C3B8"), Color.parseColor("#E4E0D6"), Shader.TileMode.CLAMP));
         Path wp = new Path();
         wp.moveTo(ex, 0); wp.lineTo(bx, BT); wp.lineTo(bx, BB); wp.lineTo(ex, H); wp.close();
         c.drawPath(wp, wallP);
@@ -259,23 +259,23 @@ final class Closet {
                 spine.setColor(col);
                 c.drawPath(s, spine);
 
-                shade.setColor(Color.argb((int) (135 * (1f - t)) + 34, 6, 4, 3));
+                shade.setColor(Color.argb((int) (72 * (1f - t)) + 16, 36, 38, 42));
                 c.drawPath(s, shade);
-                shade.setColor(Color.argb(55, 0, 0, 0));
+                shade.setColor(Color.argb(38, 30, 32, 36));
                 c.drawLine(xb, topB, xb, botB, shade);
                 t = t1 + 0.0015f;
             }
             float yb0 = yBotE, yb1 = yBotB;
             Paint board = p();
             board.setShader(new LinearGradient(0, Math.min(yb0, yb1), 0, Math.max(yb0, yb1) + 30,
-                    Color.parseColor("#6E543A"), Color.parseColor("#2A1E14"), Shader.TileMode.CLAMP));
+                    Color.parseColor("#ECE8DF"), Color.parseColor("#C2BCB0"), Shader.TileMode.CLAMP));
             Path bp = new Path();
             bp.moveTo(ex, yb0); bp.lineTo(bx, yb1); bp.lineTo(bx, yb1 + 13); bp.lineTo(ex, yb0 + 13 * 2.25f); bp.close();
             c.drawPath(bp, board);
 
             float ya0 = VY + (BT + lv * gap - VY) * k, ya1 = BT + lv * gap;
             Paint top = p();
-            top.setColor(Color.argb(110, 4, 3, 2));
+            top.setColor(Color.argb(66, 34, 36, 40));
             Path tp = new Path();
             tp.moveTo(ex, ya0); tp.lineTo(bx, ya1); tp.lineTo(bx, ya1 + gap * 0.32f); tp.lineTo(ex, ya0 + gap * 0.32f * k); tp.close();
             c.drawPath(tp, top);

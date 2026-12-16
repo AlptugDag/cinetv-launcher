@@ -64,19 +64,20 @@ public final class FontManager {
         return marker;
     }
 
-    /** Theme-harmonized typeface for the DVD inner booklet title. */
+    /** Theme-harmonized typeface for the DVD inner booklet title (distinct per room). */
     public static Typeface getThemeBookletTitleTypeface(String theme, Context context) {
         String t = theme == null ? "" : theme.toLowerCase(java.util.Locale.ROOT);
         switch (t) {
             case "closet":
-                return Typeface.create("serif", Typeface.BOLD);
+                return Typeface.create("serif", Typeface.NORMAL);
             case "cinema":
+                return Typeface.create("serif", Typeface.BOLD_ITALIC);
             case "redcarpet":
                 return Typeface.create("serif", Typeface.BOLD);
             case "glass":
                 return getBold(context);
             case "metal":
-                return Typeface.create("sans-serif-black", Typeface.BOLD);
+                return Typeface.create("sans-serif-condensed", Typeface.BOLD);
             case "neon":
                 return getBlack(context);
             case "oled":
@@ -91,20 +92,61 @@ public final class FontManager {
         String t = theme == null ? "" : theme.toLowerCase(java.util.Locale.ROOT);
         switch (t) {
             case "closet":
-                return Typeface.create("serif", Typeface.NORMAL);
+                return Typeface.create("sans-serif", Typeface.NORMAL);
             case "cinema":
-            case "redcarpet":
                 return Typeface.create("serif", Typeface.NORMAL);
+            case "redcarpet":
+                return Typeface.create("serif", Typeface.ITALIC);
             case "glass":
                 return Typeface.create("sans-serif-light", Typeface.NORMAL);
             case "metal":
                 return Typeface.create("monospace", Typeface.NORMAL);
             case "neon":
-                return getMedium(context);
+                return Typeface.create("sans-serif-condensed", Typeface.NORMAL);
             case "oled":
                 return Typeface.create("sans-serif", Typeface.NORMAL);
             default:
                 return getMedium(context);
+        }
+    }
+
+    /** Theme-harmonized typeface for DVD booklet colophon / metadata micro-headers. */
+    public static Typeface getThemeBookletLabelTypeface(String theme, Context context) {
+        String t = theme == null ? "" : theme.toLowerCase(java.util.Locale.ROOT);
+        switch (t) {
+            case "closet":
+                return Typeface.create("monospace", Typeface.NORMAL);
+            case "cinema":
+                return Typeface.create("sans-serif-condensed", Typeface.BOLD);
+            case "redcarpet":
+                return Typeface.create("serif", Typeface.BOLD);
+            case "metal":
+                return Typeface.create("monospace", Typeface.BOLD);
+            case "neon":
+                return Typeface.create("monospace", Typeface.BOLD);
+            case "glass":
+            default:
+                return getMedium(context);
+        }
+    }
+
+    /** Theme-harmonized typeface for the trailer bay title above the screen. */
+    public static Typeface getThemeTrailerLabelTypeface(String theme, Context context) {
+        String t = theme == null ? "" : theme.toLowerCase(java.util.Locale.ROOT);
+        switch (t) {
+            case "closet":
+                return getMarker(context);
+            case "cinema":
+                return Typeface.create("serif", Typeface.BOLD_ITALIC);
+            case "redcarpet":
+                return Typeface.create("serif", Typeface.BOLD);
+            case "metal":
+                return Typeface.create("monospace", Typeface.BOLD);
+            case "neon":
+                return getBlack(context);
+            case "glass":
+            default:
+                return getBold(context);
         }
     }
 
@@ -127,6 +169,46 @@ public final class FontManager {
                 return Typeface.create("sans-serif", Typeface.BOLD);
             default:
                 return getBlack(context);
+        }
+    }
+
+    /** Theme-specific display typeface for the 3D showcase title ("vitrin başlığı") above the DVD shelf. */
+    public static Typeface getThemeShowcaseTitleTypeface(String theme, Context context) {
+        String t = theme == null ? "" : theme.toLowerCase(java.util.Locale.ROOT);
+        switch (t) {
+            case "cinema":
+                return Typeface.create("serif", Typeface.BOLD_ITALIC);
+            case "redcarpet":
+                return Typeface.create("serif", Typeface.BOLD);
+            case "closet":
+                return Typeface.create("serif", Typeface.BOLD);
+            case "metal":
+                return Typeface.create("sans-serif-condensed", Typeface.BOLD);
+            case "neon":
+                return getBlack(context);
+            case "glass":
+            default:
+                return getBold(context);
+        }
+    }
+
+    /** Theme-specific typographic tracking for the 3D showcase title. */
+    public static float getThemeShowcaseLetterSpacing(String theme) {
+        String t = theme == null ? "" : theme.toLowerCase(java.util.Locale.ROOT);
+        switch (t) {
+            case "redcarpet":
+                return 0.28f;
+            case "cinema":
+                return 0.22f;
+            case "metal":
+                return 0.26f;
+            case "closet":
+                return 0.20f;
+            case "neon":
+                return 0.16f;
+            case "glass":
+            default:
+                return 0.22f;
         }
     }
 }

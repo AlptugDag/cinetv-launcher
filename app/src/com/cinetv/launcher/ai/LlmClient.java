@@ -1,6 +1,7 @@
 package com.cinetv.launcher.ai;
 
 import android.content.Context;
+import android.os.SystemClock;
 import android.util.Base64;
 import android.util.Log;
 
@@ -21,11 +22,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
 /**
- * Unified Google Gemini Ecosystem client for CineTV:
- *  - Balanced & Fast reasoning / curation / multimodal vision: {@code gemini-4-hydrogen}
- *  - Ultra-fast high-throughput & ambient CineSUB scanning: {@code gemini-3.5-flash-lite}
- *  - Deep cinema discussion & complex analysis: {@code gemini-4-argon}
- *  - Native Neural Speech Synthesis (TTS): {@code gemini-3.8-flash-lite-tts} / {@code gemini-3.8-flash-tts}
+ * Unified Google Gemini 4 Ecosystem client for CineTV:
+ *  - Light, fast reasoning, curation, ambient CineSUB & fast TTS: {@code gemini-4-hydrogen}
+ *  - Heavy cinema discussion, deep multimodal vision & expressive TTS: {@code gemini-4-neon}
  *  - Live Google Search Grounding for up-to-date cinema facts, cast trivia, and releases.
  *
  * API keys are read strictly from hardware-backed {@link SecretStore} and travel only in
@@ -40,13 +39,13 @@ public final class LlmClient {
     public static final String PROVIDER_GROK = "grok";
     public static final String PROVIDER_OPENROUTER = "openrouter";
 
-    /** Official Google Gemini models (Gemini 4 & 3.5/3.8 ecosystem) */
+    /** Official Google Gemini 4 models only: Hydrogen (light/fast) & Neon (heavy/deep). */
     public static final String DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen";
-    public static final String FAST_GEMINI_MODEL = "gemini-3.5-flash-lite";
-    public static final String DEEP_GEMINI_MODEL = "gemini-4-argon";
-    public static final String FALLBACK_GEMINI_MODEL = "gemini-3.5-flash-lite";
-    public static final String TTS_FAST_GEMINI_MODEL = "gemini-3.8-flash-lite-tts";
-    public static final String TTS_EXPRESSIVE_GEMINI_MODEL = "gemini-3.8-flash-tts";
+    public static final String FAST_GEMINI_MODEL = "gemini-4-hydrogen";
+    public static final String DEEP_GEMINI_MODEL = "gemini-4-neon";
+    public static final String FALLBACK_GEMINI_MODEL = "gemini-4-hydrogen";
+    public static final String TTS_FAST_GEMINI_MODEL = "gemini-4-hydrogen";
+    public static final String TTS_EXPRESSIVE_GEMINI_MODEL = "gemini-4-neon";
 
     private static final String GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta/models/";
     private static final String TAG = "CineTvGemini";
@@ -113,7 +112,7 @@ public final class LlmClient {
         if (model != null) {
             modelCooldownUntil.put(model, now + wait);
         }
-        if (daily && isModelCoolingDown(FAST_GEMINI_MODEL) && isModelCoolingDown(DEFAULT_GEMINI_MODEL)) {
+        if (daily && isModelCoolingDown(DEFAULT_GEMINI_MODEL) && isModelCoolingDown(DEEP_GEMINI_MODEL)) {
             quotaOutUntil = now + Math.max(60_000L, wait);
         }
     }
@@ -180,8 +179,8 @@ public final class LlmClient {
 
         String primary = normalizeConfiguredModel(ctx);
         String[] chain = fast
-                ? new String[]{DEFAULT_GEMINI_MODEL, FAST_GEMINI_MODEL}
-                : new String[]{primary, DEFAULT_GEMINI_MODEL, FAST_GEMINI_MODEL};
+                ? new String[]{FAST_GEMINI_MODEL, DEEP_GEMINI_MODEL}
+                : new String[]{primary, DEEP_GEMINI_MODEL, DEFAULT_GEMINI_MODEL};
 
         Result r = null;
         java.util.Set<String> tried = new java.util.HashSet<>();
@@ -208,25 +207,24 @@ public final class LlmClient {
 
     /**
      * Native multi-turn chat call for Gamze Gemini Chatbot.
-     * Supports mode selection ("deep" -> gemini-4-argon, "balanced" -> gemini-4-hydrogen,
-     * "fast" -> gemini-3.5-flash-lite / gemini-4-hydrogen).
+     * Supports mode selection ("deep" -> gemini-4-neon, "balanced"/"fast" -> gemini-4-hydrogen).
      */
     public static Result chatMultiTurn(Context ctx, String system, java.util.List<GamzeConversation.Turn> history,
                                        String userMessage, String mode, int maxTokens) {
         String key = SecretStore.get(ctx, SecretStore.AI_KEY);
         if (key == null || key.isEmpty()) return new Result(false, ctx.getString(R.string.ai_err_no_key), 401);
 
-        boolean deep = "deep".equalsIgnoreCase(mode) || "pro".equalsIgnoreCase(mode);
-        boolean fast = "fast".equalsIgnoreCase(mode) || "lite".equalsIgnoreCase(mode);
+        boolean deep = "deep".equalsIgnoreCase(mode) || "pro".equalsIgnoreCase(mode) || "neon".equalsIgnoreCase(mode);
+        boolean fast = "fast".equalsIgnoreCase(mode) || "lite".equalsIgnoreCase(mode) || "hydrogen".equalsIgnoreCase(mode);
         boolean wantsJson = expectsJson(system, userMessage);
 
         String[] chain;
         if (deep) {
-            chain = new String[]{DEEP_GEMINI_MODEL, DEFAULT_GEMINI_MODEL, FAST_GEMINI_MODEL};
+            chain = new String[]{DEEP_GEMINI_MODEL, DEFAULT_GEMINI_MODEL};
         } else if (fast) {
-            chain = new String[]{FAST_GEMINI_MODEL, DEFAULT_GEMINI_MODEL};
+            chain = new String[]{FAST_GEMINI_MODEL, DEEP_GEMINI_MODEL};
         } else {
-            chain = new String[]{DEFAULT_GEMINI_MODEL, FAST_GEMINI_MODEL};
+            chain = new String[]{DEFAULT_GEMINI_MODEL, DEEP_GEMINI_MODEL};
         }
 
         Result r = null;
@@ -264,8 +262,8 @@ public final class LlmClient {
         if (key == null || key.isEmpty()) return new Result(false, ctx.getString(R.string.ai_err_no_key), 401);
         String b64 = Base64.encodeToString(jpeg, Base64.NO_WRAP);
         String[] models = liteOnly
-                ? new String[]{FAST_GEMINI_MODEL, DEFAULT_GEMINI_MODEL}
-                : new String[]{DEFAULT_GEMINI_MODEL, FAST_GEMINI_MODEL};
+                ? new String[]{FAST_GEMINI_MODEL, DEEP_GEMINI_MODEL}
+                : new String[]{DEEP_GEMINI_MODEL, DEFAULT_GEMINI_MODEL};
         Result r = null;
         for (String model : models) {
             if (isModelCoolingDown(model)) continue;
@@ -286,15 +284,18 @@ public final class LlmClient {
         return r;
     }
 
+    private static volatile long geminiTtsUnsupportedUntil = 0L;
+
     /**
-     * Synthesizes natural spoken audio directly via Google Gemini Native Neural TTS
-     * ({@code gemini-3.8-flash-lite-tts} or {@code gemini-3.8-flash-tts}).
+     * Synthesizes natural spoken audio directly via Google Gemini 4 Neural TTS
+     * ({@code gemini-4-hydrogen} or {@code gemini-4-neon}).
      * Converts Gemini's raw 24 kHz 16-bit mono PCM audio into a ready-to-play RIFF/WAVE byte array.
      * Returns {@code null} if no Gemini key is configured or synthesis is unavailable so the caller
      * can seamlessly fall back to EMA Lightning or Android TTS.
      */
     public static byte[] synthesizeGeminiTts(Context ctx, String text, String voiceName, boolean expressive) {
         if (ctx == null || text == null || text.trim().isEmpty()) return null;
+        if (SystemClock.elapsedRealtime() < geminiTtsUnsupportedUntil) return null;
         String key = SecretStore.get(ctx, SecretStore.AI_KEY);
         if (key == null || key.trim().isEmpty()) return null;
         String voice = (voiceName == null || voiceName.trim().isEmpty()) ? "Aoede" : voiceName.trim();
@@ -321,8 +322,8 @@ public final class LlmClient {
                 body.put("generationConfig", genCfg);
 
                 conn.setRequestMethod("POST");
-                conn.setConnectTimeout(5000);
-                conn.setReadTimeout(12000);
+                conn.setConnectTimeout(4000);
+                conn.setReadTimeout(9000);
                 conn.setDoOutput(true);
                 try (OutputStream os = conn.getOutputStream()) {
                     os.write(body.toString().getBytes(StandardCharsets.UTF_8));
@@ -331,6 +332,12 @@ public final class LlmClient {
                 if (status != 200) {
                     String errBody = "";
                     try { if (conn.getErrorStream() != null) errBody = read(conn.getErrorStream()); } catch (Throwable ignored) {}
+                    if (status == 400 || status == 404) {
+                        // Model does not expose inline AUDIO modality on generateContent; bypass cleanly without cooling down text LLM.
+                        geminiTtsUnsupportedUntil = SystemClock.elapsedRealtime() + 3_600_000L;
+                        Log.d(TAG, "Gemini TTS AUDIO modality unsupported (" + status + "), using EMA/Native TTS");
+                        return null;
+                    }
                     noteQuota(model, status, errBody);
                     Log.d(TAG, "Gemini TTS HTTP " + status + " on " + model);
                     continue;
@@ -443,13 +450,9 @@ public final class LlmClient {
             if (maxTokens > 0) genCfg.put("maxOutputTokens", maxTokens);
             if (wantsJson) genCfg.put("responseMimeType", "application/json");
 
-            // Gemini 4 series supports LOW / MEDIUM / HIGH (MINIMAL returns HTTP 400 on gemini-4-*).
-            // Gemini 3.5 Flash-Lite supports MINIMAL / LOW / MEDIUM / HIGH.
+            // Gemini 4 series (Hydrogen / Neon) supports LOW / MEDIUM / HIGH thinking levels.
             if (model != null && model.startsWith("gemini-4")) {
                 String level = deep ? "HIGH" : (quick ? "LOW" : "MEDIUM");
-                genCfg.put("thinkingConfig", new JSONObject().put("thinkingLevel", level));
-            } else if (model != null && model.startsWith("gemini-3")) {
-                String level = deep ? "MEDIUM" : (quick ? "MINIMAL" : "LOW");
                 genCfg.put("thinkingConfig", new JSONObject().put("thinkingLevel", level));
             }
             return genCfg;

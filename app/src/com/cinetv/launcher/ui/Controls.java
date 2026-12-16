@@ -50,17 +50,19 @@ public final class Controls {
         b.setClickable(true);
         final Glass g = new Glass(b, UiKit.pxf(28), Glass.Style.CONTROL);
         b.setBackground(g);
+        b.setElevation(UiKit.pxf(10));
+        b.setShadowLayer(UiKit.pxf(4), 0f, UiKit.pxf(1.5f), Color.argb(145, 0, 0, 0));
         b.setOnFocusChangeListener((v, has) -> {
             ensureParentUnclipped(v);
             if (has) com.cinetv.launcher.device.SystemAudio.tick(ctx);
             g.setStyle(has ? Glass.Style.FOCUSED : Glass.Style.CONTROL);
             b.setTextColor(has ? UiKit.INK_FOCUSED : UiKit.INK);
-            b.setShadowLayer(has ? UiKit.pxf(6) : 0f, 0f, UiKit.pxf(1), Color.argb(180, 0, 0, 0));
-            UiKit.lift(v, has, 1.045f, PerformanceProfile.animationMs(ctx, 150));
+            b.setShadowLayer(has ? UiKit.pxf(8) : UiKit.pxf(4), 0f, UiKit.pxf(1.5f), Color.argb(has ? 210 : 145, 0, 0, 0));
+            UiKit.lift(v, has, 1.065f, PerformanceProfile.animationMs(ctx, 165));
         });
         b.setOnClickListener(v -> {
             com.cinetv.launcher.device.SystemAudio.click(ctx);
-            if (onClick != null) onClick.onClick(v);
+            UiKit.pressBounce(v, () -> { if (onClick != null) onClick.onClick(v); });
         });
         return b;
     }
@@ -140,7 +142,7 @@ public final class Controls {
                     if ("glass".equals(cur.id)) return android.graphics.Color.parseColor("#38BDF8");
                     if ("metal".equals(cur.id)) return android.graphics.Color.parseColor("#D8BC92");
                     if ("cinema".equals(cur.id)) return android.graphics.Color.parseColor("#F0BD5E");
-                    if ("closet".equals(cur.id)) return android.graphics.Color.parseColor("#C99D70");
+                    if ("closet".equals(cur.id)) return android.graphics.Color.parseColor("#DDD8CD");
                     if ("neon".equals(cur.id)) return android.graphics.Color.parseColor("#FB5675");
                     if ("redcarpet".equals(cur.id)) return android.graphics.Color.parseColor("#F7DC88");
                     if (cur.accent != 0) return cur.accent;
@@ -206,6 +208,7 @@ public final class Controls {
         box.setPadding(UiKit.px(20), UiKit.px(12), UiKit.px(20), UiKit.px(12));
         final Glass g = new Glass(box, UiKit.pxf(18), Glass.Style.CONTROL);
         box.setBackground(g);
+        box.setElevation(UiKit.pxf(8));
 
         LinearLayout top = new LinearLayout(ctx);
         top.setGravity(Gravity.CENTER_VERTICAL);
@@ -242,13 +245,13 @@ public final class Controls {
             g.setStyle(has ? Glass.Style.FOCUSED : Glass.Style.CONTROL);
             t.setTextColor(has ? UiKit.INK_FOCUSED : UiKit.INK);
             s.setTextColor(has ? UiKit.INK_FOCUSED_DIM : UiKit.INK_DIM);
-            UiKit.lift(v, has, 1.026f, PerformanceProfile.animationMs(ctx, 160));
+            UiKit.lift(v, has, 1.036f, PerformanceProfile.animationMs(ctx, 175));
         });
         box.setOnClickListener(v -> {
             com.cinetv.launcher.device.SystemAudio.toggle(ctx);
             boolean next = !sw.isActive();
             sw.setActive(next, true);
-            if (onToggle != null) onToggle.onToggle(next, s, sw);
+            UiKit.pressBounce(v, () -> { if (onToggle != null) onToggle.onToggle(next, s, sw); });
         });
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.setMargins(UiKit.px(4), UiKit.px(4), UiKit.px(4), UiKit.px(10));
@@ -311,11 +314,11 @@ public final class Controls {
             g.setStyle(has ? Glass.Style.FOCUSED : Glass.Style.CONTROL);
             t.setTextColor(has ? UiKit.INK_FOCUSED : UiKit.INK);
             s.setTextColor(has ? UiKit.INK_FOCUSED_DIM : UiKit.INK_DIM);
-            UiKit.lift(v, has, 1.026f, PerformanceProfile.animationMs(ctx, 160));
+            UiKit.lift(v, has, 1.036f, PerformanceProfile.animationMs(ctx, 175));
         });
         box.setOnClickListener(v -> {
             com.cinetv.launcher.device.SystemAudio.click(ctx);
-            if (onClick != null) onClick.onClick(v);
+            UiKit.pressBounce(v, () -> { if (onClick != null) onClick.onClick(v); });
         });
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.setMargins(UiKit.px(4), UiKit.px(4), UiKit.px(4), UiKit.px(10));
@@ -363,8 +366,9 @@ public final class Controls {
         f.setContentDescription(description);
         final Glass g = new Glass(f, UiKit.pxf(30), Glass.Style.CONTROL);
         f.setBackground(g);
+        f.setElevation(UiKit.pxf(12));
 
-        // Subtle inner focus ambient glow tagged so applyTheme can re-tint header buttons live
+        // Vibrant inner focus ambient glow tagged so applyTheme can re-tint header buttons live
         final View glowView = new View(ctx);
         final android.graphics.drawable.GradientDrawable glowDrawable = new android.graphics.drawable.GradientDrawable();
         glowDrawable.setShape(android.graphics.drawable.GradientDrawable.OVAL);
@@ -373,6 +377,16 @@ public final class Controls {
         glowView.setTag("hdr_glow");
         glowView.setAlpha(0f);
         f.addView(glowView, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        // 3D sculpted drop-shadow silhouette behind the icon for tactile floating depth
+        if (icon != null && icon.getConstantState() != null) {
+            final ImageView ivShadow = new ImageView(ctx);
+            final Drawable sd = icon.getConstantState().newDrawable(ctx.getResources()).mutate();
+            sd.setTint(Color.argb(150, 0, 0, 0));
+            ivShadow.setImageDrawable(sd);
+            ivShadow.setTranslationY(UiKit.pxf(2.4f));
+            f.addView(ivShadow, new FrameLayout.LayoutParams(UiKit.px(24), UiKit.px(24), Gravity.CENTER));
+        }
 
         final ImageView iv = new ImageView(ctx);
         final Drawable d = icon.mutate();
@@ -388,8 +402,10 @@ public final class Controls {
             bevel.setFocusedState(has);
             g.setStyle(has ? Glass.Style.FOCUSED : Glass.Style.CONTROL);
             d.setTint(has ? UiKit.INK_FOCUSED : REST_ICON_TINT);
-            UiKit.lift(v, has, 1.09f, PerformanceProfile.animationMs(ctx, 175));
-            glowView.animate().alpha(has ? 0.30f : 0f).setDuration(PerformanceProfile.animationMs(ctx, 175)).start();
+            iv.animate().scaleX(has ? 1.12f : 1f).scaleY(has ? 1.12f : 1f).translationY(has ? -UiKit.pxf(1.2f) : 0f)
+                    .setDuration(PerformanceProfile.animationMs(ctx, 180)).setInterpolator(MotionChoreographer.SPRING_SNAPPY).start();
+            UiKit.lift(v, has, 1.13f, PerformanceProfile.animationMs(ctx, 185));
+            glowView.animate().alpha(has ? 0.56f : 0f).setDuration(PerformanceProfile.animationMs(ctx, 185)).start();
             if (has) com.cinetv.launcher.device.SystemAudio.tick(ctx);
         });
 
@@ -402,7 +418,7 @@ public final class Controls {
 
         f.setOnClickListener(v -> {
             com.cinetv.launcher.device.SystemAudio.click(ctx);
-            if (onClick != null) onClick.onClick(v);
+            UiKit.pressBounce(v, () -> { if (onClick != null) onClick.onClick(v); });
         });
         return f;
     }

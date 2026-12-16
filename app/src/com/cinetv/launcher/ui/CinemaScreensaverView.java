@@ -47,6 +47,71 @@ public class CinemaScreensaverView extends View {
     private static final long ROLL_MS = 1_500L;
     private static final int STARS = 55;
 
+    /** Theme-harmonized screensaver visual grammar (pure testable data for all 6 rooms). */
+    public static final class ThemeStyle {
+        public final String themeId;
+        public final int canvasBg;
+        public final int washTop;
+        public final int washBottom;
+        public final int glowAccent;
+        public final int clockColor;
+        public final int dateColor;
+        public final int particleColor;
+        public final int filmStripColor;
+        public final int sprocketColor;
+        public final int trimLineColor;
+        public final boolean brightGallery;
+
+        ThemeStyle(String themeId, int canvasBg, int washTop, int washBottom, int glowAccent,
+                   int clockColor, int dateColor, int particleColor, int filmStripColor,
+                   int sprocketColor, int trimLineColor, boolean brightGallery) {
+            this.themeId = themeId;
+            this.canvasBg = canvasBg;
+            this.washTop = washTop;
+            this.washBottom = washBottom;
+            this.glowAccent = glowAccent;
+            this.clockColor = clockColor;
+            this.dateColor = dateColor;
+            this.particleColor = particleColor;
+            this.filmStripColor = filmStripColor;
+            this.sprocketColor = sprocketColor;
+            this.trimLineColor = trimLineColor;
+            this.brightGallery = brightGallery;
+        }
+
+        public static ThemeStyle forTheme(String themeId) {
+            String tid = themeId == null ? "glass" : themeId.toLowerCase(Locale.ROOT);
+            switch (tid) {
+                case "metal":
+                    return new ThemeStyle("metal", 0xFF101319, 0x38202836, 0xEA0C0F14,
+                            0xFFE6C99E, 0xFFF8FAFC, 0xFFD6B88C, 0xFFE2E8F0,
+                            0xFF161A22, 0xFFD8BC92, 0x9AD8BC92, false);
+                case "cinema":
+                    return new ThemeStyle("cinema", 0xFF120306, 0x48380812, 0xEC0E0204,
+                            0xFFF5C76B, 0xFFFFFDF5, 0xFFF5C76B, 0xFFFFDF96,
+                            0xFF1C0508, 0xFFF2BA49, 0xA8F2BA49, false);
+                case "closet":
+                    // Off-white ("kirli beyaz") luminous gallery museum screensaver
+                    return new ThemeStyle("closet", 0xFFDCD7CD, 0x44EAE6DC, 0xC8202226,
+                            0xFFF5F2EB, 0xFFFFFFFF, 0xFFF3EFE6, 0xFFFFFFFF,
+                            0xFFDDD8CE, 0xFF42454A, 0xCCF5F2EB, true);
+                case "neon":
+                    return new ThemeStyle("neon", 0xFF060714, 0x4C220B38, 0xEC050712,
+                            0xFFFF4D7D, 0xFFFFF0F6, 0xFF38F2FF, 0xFF38F2FF,
+                            0xFF0B0A1B, 0xFFFB5675, 0xB838F2FF, false);
+                case "redcarpet":
+                    return new ThemeStyle("redcarpet", 0xFF180206, 0x4E460714, 0xEE120205,
+                            0xFFFFE494, 0xFFFFFFFF, 0xFFFFE494, 0xFFFFE598,
+                            0xFF28040A, 0xFFFFE082, 0xBAFFE082, false);
+                case "glass":
+                default:
+                    return new ThemeStyle("glass", 0xFF040B18, 0x400E284C, 0xEA040914,
+                            0xFF7DD3FC, 0xFFFFFFFF, 0xFFBAE6FD, 0xFFB8EAFF,
+                            0xFF081426, 0xFF8AD8FF, 0xA68AD8FF, false);
+            }
+        }
+    }
+
     /** Everything one moment shows; built off the main thread, swapped in when complete. */
     private static final class Frame {
         CinemaMoments.Moment moment;
@@ -95,6 +160,11 @@ public class CinemaScreensaverView extends View {
     private final Bitmap signature;
     private LinearGradient veilShader;
     private int veilFor;
+    private String veilTheme = "";
+    private ThemeStyle themeStyle = ThemeStyle.forTheme("glass");
+    private final Paint trimLinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint bokehPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final RectF bokehDst = new RectF();
 
     public CinemaScreensaverView(Context ctx) {
         super(ctx);
@@ -148,10 +218,9 @@ public class CinemaScreensaverView extends View {
     private static volatile Frame warm;
     private static volatile boolean warming;
 
-    /** Loads the freshest unseen frame ahead of time (skipped on low-RAM TVs to preserve shelf cache). */
+    /** Loads the freshest unseen frame ahead of time on ALL devices (compact 960x540 on low-RAM TVs). */
     public static void warmUp(final Context context) {
         if (warm != null || warming || context == null) return;
-        if (PerformanceProfile.lowMemory(context)) return;
         warming = true;
         final Context ctx = context.getApplicationContext();
         new Thread(() -> {
@@ -170,19 +239,67 @@ public class CinemaScreensaverView extends View {
         }, "cinetv-saver-warm").start();
     }
 
+    /**
+     * Instantly seeds frame #1 from the already-loaded focused movie on Home so the very first
+     * frame appears in 0ms with zero loading wait when the screensaver opens.
+     */
+    public void seedInstantFrame(Context ctx, MovieCatalog.Movie movie, Bitmap still) {
+        if (movie == null || still == null || still.isRecycled()) return;
+        if (warm != null && warm.still != null && !warm.still.isRecycled()) return;
+        if (current != null && current.still != null && !current.still.isRecycled()) return;
+        Frame f = new Frame();
+        String quoteText = (movie.overview != null && !movie.overview.trim().isEmpty())
+                ? movie.overview.trim() : movie.coverTitle();
+        if (quoteText.length() > 110) {
+            int dot = quoteText.indexOf('.');
+            if (dot > 18 && dot <= 115) quoteText = quoteText.substring(0, dot + 1);
+            else quoteText = quoteText.substring(0, 106).trim() + "…";
+        }
+        int yr = 0;
+        if (movie.year != null && movie.year.length() >= 4) {
+            try { yr = Integer.parseInt(movie.year.substring(0, 4)); } catch (Throwable ignored) {}
+        }
+        f.moment = new CinemaMoments.Moment(movie.imdbId != null ? movie.imdbId : "", movie.coverTitle(), yr, quoteText, "");
+        f.still = still;
+        f.panDirX = 0.65f;
+        f.panDirY = -0.35f;
+        f.since = SystemClock.uptimeMillis();
+        incoming = f;
+        // Hydrate optional official title logo + tagline silently in background without blocking frame #1
+        if (ctx != null && movie.imdbId != null && !movie.imdbId.isEmpty()) {
+            final Context app = ctx.getApplicationContext();
+            final Frame target = f;
+            new Thread(() -> {
+                try {
+                    int tmdb = MovieCatalog.tmdbIdFromImdb(app, movie.imdbId);
+                    if (tmdb > 0) {
+                        String tag = MovieCatalog.taglineFor(app, tmdb);
+                        if (tag != null && !tag.isEmpty()) target.tagline = tag;
+                        String logoUrl = MovieCatalog.logoFor(app, tmdb);
+                        if (logoUrl != null) target.logo = PosterCache.load(app, logoUrl, 720, 280);
+                        postInvalidate();
+                    }
+                } catch (Throwable ignored) {}
+            }, "cinetv-saver-seed").start();
+        }
+    }
+
     private static Frame build(Context ctx, CinemaMoments.Moment m, Random random) {
         Frame f = new Frame();
         f.moment = m;
         f.panDirX = (random.nextBoolean() ? 1f : -1f) * (0.4f + random.nextFloat() * 0.6f);
         f.panDirY = (random.nextBoolean() ? 1f : -1f) * (0.25f + random.nextFloat() * 0.45f);
+        boolean lowMem = PerformanceProfile.lowMemory(ctx);
+        int stillW = lowMem ? 960 : 1280;
+        int stillH = lowMem ? 540 : 720;
         try {
             int tmdb = MovieCatalog.tmdbIdFromImdb(ctx, m.imdbId);
             String tag = MovieCatalog.taglineFor(ctx, tmdb);
             if (tag == null && "en".equals(Locale.getDefault().getLanguage()) && !m.fallbackTagline.isEmpty()) tag = m.fallbackTagline;
             f.tagline = tag;
             String logoUrl = MovieCatalog.logoFor(ctx, tmdb);
-            if (logoUrl != null) f.logo = PosterCache.load(ctx, logoUrl, 900, 360);
-            f.still = PosterCache.load(ctx, MovieCatalog.backdropFor(ctx, m.imdbId, tmdb, random.nextInt(6)), 1280, 720);
+            if (logoUrl != null) f.logo = PosterCache.load(ctx, logoUrl, lowMem ? 640 : 900, lowMem ? 260 : 360);
+            f.still = PosterCache.load(ctx, MovieCatalog.backdropFor(ctx, m.imdbId, tmdb, random.nextInt(6)), stillW, stillH);
         } catch (Throwable ignored) {
         }
         return f;
@@ -234,12 +351,20 @@ public class CinemaScreensaverView extends View {
     public void start() {
         running = true;
         current = previous = null;
-        incoming = null;
         rollStart = -1;
-        cachedThemeAccent = com.cinetv.launcher.service.ThemeManager.current(getContext()).accent;
+        com.cinetv.launcher.service.ThemeManager.Theme curTheme = com.cinetv.launcher.service.ThemeManager.current(getContext());
+        themeStyle = ThemeStyle.forTheme(curTheme != null ? curTheme.id : "glass");
+        cachedThemeAccent = themeStyle.glowAccent;
         cachedAuraShader = null;
+        veilShader = null;
+        film.setColor(themeStyle.filmStripColor);
+        hole.setColor(themeStyle.sprocketColor);
+        clock.setColor(themeStyle.clockColor);
+        date.setColor(themeStyle.dateColor);
+        trimLinePaint.setColor(themeStyle.trimLineColor);
+        trimLinePaint.setStrokeWidth(Math.max(1.5f, UiKit.pxf(2.0f)));
         Frame w = warm;
-        if (w != null && w.still != null) {
+        if (w != null && w.still != null && !w.still.isRecycled()) {
             warm = null;
             if (w.moment != null) {
                 seenFilmKeys.add(w.moment.canonicalKey());
@@ -262,10 +387,10 @@ public class CinemaScreensaverView extends View {
                                 }
                             }
                         }
-                        prepare(nextMoment());
+                        if (incoming == null && current == null) prepare(nextMoment());
                     });
                 }, "cinetv-saver-list").start();
-            } else {
+            } else if (incoming == null) {
                 prepare(nextMoment());
             }
         }
@@ -307,8 +432,12 @@ public class CinemaScreensaverView extends View {
     @Override
     protected void onDraw(Canvas c) {
         int w = getWidth(), h = getHeight();
-        c.drawColor(Color.parseColor("#030407"));
-        if (moments.isEmpty()) return;
+        c.drawColor(themeStyle.canvasBg);
+        if (moments.isEmpty() && incoming == null && current == null) {
+            drawClock(c, w, h, SystemClock.uptimeMillis());
+            if (running) postInvalidateDelayed(120);
+            return;
+        }
         long now = SystemClock.uptimeMillis();
 
         // A loaded frame waits until the current one has had its time, then the strip moves.
@@ -393,12 +522,21 @@ public class CinemaScreensaverView extends View {
             scene.setAlpha((int) (alpha * 168));
             c.drawBitmap(b, src, dst, scene);
         }
-        if (veilShader == null || veilFor != h) {
-            veilShader = new LinearGradient(0, h * 0.30f, 0, h, Color.TRANSPARENT, Color.argb(242, 2, 4, 9), Shader.TileMode.CLAMP);
+        if (veilShader == null || veilFor != h || !themeStyle.themeId.equals(veilTheme)) {
+            veilShader = new LinearGradient(0, 0, 0, h,
+                    new int[]{themeStyle.washTop, Color.TRANSPARENT, themeStyle.washBottom},
+                    new float[]{0f, 0.36f, 1f}, Shader.TileMode.CLAMP);
             veilFor = h;
+            veilTheme = themeStyle.themeId;
         }
         veil.setShader(veilShader);
         c.drawRect(0, 0, w, h, veil);
+
+        // Theme-matched architectural top & bottom framing accent hairline
+        float inset = h * 0.022f;
+        trimLinePaint.setAlpha((int) (alpha * 155));
+        c.drawLine(w * 0.10f, inset, w * 0.90f, inset, trimLinePaint);
+        c.drawLine(w * 0.16f, h - inset, w * 0.84f, h - inset, trimLinePaint);
 
         int a = (int) (alpha * 245);
         int qw = (int) (w * 0.78f);
@@ -472,15 +610,30 @@ public class CinemaScreensaverView extends View {
     }
 
     private void drawStars(Canvas c, int w, int h, long now) {
+        int pr = Color.red(themeStyle.particleColor);
+        int pg = Color.green(themeStyle.particleColor);
+        int pb = Color.blue(themeStyle.particleColor);
+        Bitmap orb = SpatialEnvironment.bokehOrbSprite();
         for (int i = 0; i < STARS; i++) {
             sy[i] -= sv[i];
             if (sy[i] < 0) {
                 sy[i] = 1f;
                 sx[i] = random.nextFloat();
             }
-            float tw = (float) (Math.sin(now * 0.002 + i) * 0.3 + 0.7);
-            star.setColor(Color.argb((int) (sa[i] * tw * 230), 230, 236, 248));
-            c.drawCircle(sx[i] * w, sy[i] * h, sr[i], star);
+            float tw = (float) (Math.sin(now * 0.002 + i) * 0.32 + 0.68);
+            float px = sx[i] * w;
+            float py = sy[i] * h;
+            if (orb != null && i < 10) {
+                float rad = sr[i] * 14f;
+                bokehPaint.setAlpha((int) (sa[i] * tw * 105));
+                bokehPaint.setColorFilter(new android.graphics.PorterDuffColorFilter(
+                        Color.rgb(pr, pg, pb), PorterDuff.Mode.SRC_IN));
+                bokehDst.set(px - rad, py - rad, px + rad, py + rad);
+                c.drawBitmap(orb, null, bokehDst, bokehPaint);
+            } else {
+                star.setColor(Color.argb((int) (sa[i] * tw * 235), pr, pg, pb));
+                c.drawCircle(px, py, sr[i], star);
+            }
         }
     }
 

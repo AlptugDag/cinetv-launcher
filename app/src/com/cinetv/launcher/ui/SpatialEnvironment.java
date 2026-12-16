@@ -58,12 +58,24 @@ public class SpatialEnvironment extends View {
 
     private float glowX = 960, glowY = 540;
     private int glowColor = Color.parseColor("#38BDF8");
+    private int genreWashColor = Color.parseColor("#38BDF8");
+    private float genreWashStrength = 0f;
     private ValueAnimator focusAnimator;
+    private ValueAnimator genreAnimator;
+    private ValueAnimator ambientAnimator;
+    private float ambientPhase = 0f;
     private boolean focusLight;
     /** Lower tiers draw the whole environment from one pre-composited bitmap: one textured quad per frame. */
     private boolean composited;
     private Bitmap baseCache;
     private static final float OVERSIZE = 1.06f;
+
+    // Pre-allocated floating bokeh orb parameters (zero per-frame allocation)
+    private static final float[] ORB_X = {0.11f, 0.24f, 0.39f, 0.56f, 0.72f, 0.87f, 0.18f, 0.81f};
+    private static final float[] ORB_Y = {0.22f, 0.76f, 0.18f, 0.82f, 0.28f, 0.68f, 0.52f, 0.36f};
+    private static final float[] ORB_R = {0.065f, 0.088f, 0.052f, 0.094f, 0.070f, 0.082f, 0.048f, 0.062f};
+    private static final float[] ORB_SPD = {1.0f, -0.75f, 1.3f, -0.9f, 0.85f, -1.15f, 1.45f, -0.65f};
+    private final Runnable voiceReactiveInvalidator = this::invalidate;
 
     public SpatialEnvironment(Context ctx) {
         super(ctx);
@@ -296,8 +308,38 @@ public class SpatialEnvironment extends View {
         focusAnimator.start();
     }
 
+    /**
+     * Smoothly reflects the selected showcase genre's signature color onto the shelf backdrop
+     * without overpowering the focused movie's own poster radiance.
+     */
+    public void setGenreColor(int rawColor, boolean active) {
+        final int targetColor = rawColor != 0 ? neon(rawColor) : glowColor;
+        final float targetStrength = active ? 1f : 0f;
+        if (genreAnimator != null) genreAnimator.cancel();
+        if (!isAttachedToWindow()) {
+            genreWashColor = targetColor;
+            genreWashStrength = targetStrength;
+            invalidate();
+            return;
+        }
+        final int startColor = genreWashStrength > 0.02f ? genreWashColor : targetColor;
+        final float startStrength = genreWashStrength;
+        genreAnimator = ValueAnimator.ofFloat(0f, 1f);
+        genreAnimator.setDuration(PerformanceProfile.animationMs(getContext(), 360));
+        genreAnimator.setInterpolator(new DecelerateInterpolator(2f));
+        genreAnimator.addUpdateListener(a -> {
+            float f = (float) a.getAnimatedValue();
+            genreWashColor = (int) argb.evaluate(f, startColor, targetColor);
+            genreWashStrength = startStrength + (targetStrength - startStrength) * f;
+            invalidate();
+        });
+        genreAnimator.start();
+    }
+
     public void pause() {
         if (focusAnimator != null) focusAnimator.cancel();
+        if (genreAnimator != null) genreAnimator.cancel();
+        stopAmbientMotion();
     }
 
     public void resume() {
@@ -308,14 +350,49 @@ public class SpatialEnvironment extends View {
         if (missingBackdrop && !rebuilding && getWidth() > 0 && getHeight() > 0) {
             rebuild(getWidth(), getHeight());
         }
+        startAmbientMotion();
+    }
+
+    private void startAmbientMotion() {
+        if (lite || (theme != null && theme.pureBlack)) return;
+        if (ambientAnimator != null && ambientAnimator.isRunning()) return;
+        ambientAnimator = ValueAnimator.ofFloat(0f, (float) (Math.PI * 2.0));
+        ambientAnimator.setDuration(18_000L);
+        ambientAnimator.setRepeatCount(ValueAnimator.INFINITE);
+        ambientAnimator.setInterpolator(new LinearInterpolator());
+        ambientAnimator.addUpdateListener(a -> {
+            ambientPhase = (float) a.getAnimatedValue();
+            invalidate();
+        });
+        ambientAnimator.start();
+    }
+
+    private void stopAmbientMotion() {
+        if (ambientAnimator != null) {
+            ambientAnimator.cancel();
+            ambientAnimator = null;
+        }
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        SpatialOptics.registerListener(voiceReactiveInvalidator);
+        startAmbientMotion();
     }
 
     @Override
     protected void onDetachedFromWindow() {
+        SpatialOptics.unregisterListener(voiceReactiveInvalidator);
         if (focusAnimator != null) {
             focusAnimator.cancel();
             focusAnimator = null;
         }
+        if (genreAnimator != null) {
+            genreAnimator.cancel();
+            genreAnimator = null;
+        }
+        stopAmbientMotion();
         super.onDetachedFromWindow();
     }
 
@@ -363,35 +440,130 @@ public class SpatialEnvironment extends View {
             drawBase(canvas, w, h, true);
             headerShade(canvas, w, h);
         }
+        float voice = SpatialOptics.speechEnergy();
         if (focusLight) {
             int r = Color.red(glowColor), g = Color.green(glowColor), b = Color.blue(glowColor);
-            // Wide atmospheric cinema wall bounce
-            float rx = Math.max(w, h) * 0.58f, ry = rx * 0.78f;
-            lightPaint.setColorFilter(filter(Color.argb(light ? 26 : 46, r, g, b)));
+            // 1. Wide vivid cinema wall bounce — pulses expansively with Gamze's voice
+            float voiceExpand = 1f + voice * 0.28f;
+            float rx = Math.max(w, h) * 0.68f * voiceExpand, ry = rx * 0.80f;
+            int bounceAlpha = Math.min(185, Math.round((light ? 42 : 84) + voice * 54f));
+            lightPaint.setColorFilter(filter(Color.argb(bounceAlpha, r, g, b)));
             dst.set(glowX - rx, glowY - ry, glowX + rx, glowY + ry);
             canvas.drawBitmap(lightSprite, null, dst, lightPaint);
-            // Refined soft core behind focused item (weak GPUs: spill + gentle core)
-            float core = Math.max(w, h) * 0.21f;
+
+            // 2. Luminous core directly behind the focused DVD / tile
+            float core = Math.max(w, h) * 0.25f * (1f + voice * 0.22f);
             if (lite) {
-                lightPaint.setColorFilter(filter(Color.argb(light ? 22 : 34, r, g, b)));
+                int liteAlpha = Math.min(180, Math.round((light ? 36 : 62) + voice * 52f));
+                lightPaint.setColorFilter(filter(Color.argb(liteAlpha, r, g, b)));
                 dst.set(glowX - core, glowY - core * 0.85f, glowX + core, glowY + core * 0.85f);
                 canvas.drawBitmap(lightSprite, null, dst, lightPaint);
+                if (voice > 0.02f) drawVoiceAura(canvas, w, h, r, g, b, voice);
                 if (com.cinetv.launcher.device.NightCare.isVisualActive(getContext())) canvas.drawColor(Color.argb(26, 255, 140, 20), PorterDuff.Mode.SRC_OVER);
                 return;
             }
-            lightPaint.setColorFilter(filter(Color.argb(light ? 30 : 54, r, g, b)));
-            dst.set(glowX - core * 1.28f, glowY - core, glowX + core * 1.28f, glowY + core);
+            int coreAlpha = Math.min(200, Math.round((light ? 48 : 92) + voice * 58f));
+            lightPaint.setColorFilter(filter(Color.argb(coreAlpha, r, g, b)));
+            dst.set(glowX - core * 1.32f, glowY - core, glowX + core * 1.32f, glowY + core);
             canvas.drawBitmap(lightSprite, null, dst, lightPaint);
-            // Subtle horizontal optical anamorphic lens bloom following focus
-            float streakW = w * 0.38f, streakH = h * 0.048f;
-            lightPaint.setColorFilter(filter(Color.argb(light ? 14 : 24, Math.min(255, r + 36), Math.min(255, g + 36), Math.min(255, b + 36))));
+
+            // 3. Vibrant optical anamorphic lens bloom following focus
+            float streakW = w * 0.44f * (1f + voice * 0.34f), streakH = h * 0.060f * (1f + voice * 0.28f);
+            int streakAlpha = Math.min(165, Math.round((light ? 24 : 46) + voice * 46f));
+            lightPaint.setColorFilter(filter(Color.argb(streakAlpha,
+                    Math.min(255, r + 48), Math.min(255, g + 48), Math.min(255, b + 48))));
             dst.set(glowX - streakW, glowY - streakH, glowX + streakW, glowY + streakH);
             canvas.drawBitmap(lightSprite, null, dst, lightPaint);
+
+            // 4. Moving animated multi-stop room aurora sweep (accent + complementary tint)
+            float auroraX = w * (0.50f + 0.28f * (float) Math.sin(ambientPhase));
+            float auroraY = h * (0.28f + 0.14f * (float) Math.cos(ambientPhase * 1.2f));
+            float arx = w * 0.56f * (1f + voice * 0.18f), ary = h * 0.30f * (1f + voice * 0.22f);
+            int auroraAlpha = Math.min(130, Math.round((light ? 18 : 34) + voice * 42f));
+            int ar = Math.min(255, (r * 3 + 120) / 4);
+            int ag = Math.min(255, (g * 3 + 160) / 4);
+            int ab = Math.min(255, (b * 3 + 220) / 4);
+            lightPaint.setColorFilter(filter(Color.argb(auroraAlpha, ar, ag, ab)));
+            dst.set(auroraX - arx, auroraY - ary, auroraX + arx, auroraY + ary);
+            canvas.drawBitmap(lightSprite, null, dst, lightPaint);
+
+            // 5. Floating luminous ambient bokeh orbs drifting smoothly & pulsing with voice
+            float minDim = Math.min(w, h);
+            for (int i = 0; i < ORB_X.length; i++) {
+                float p = ambientPhase * ORB_SPD[i] + i * 0.9f;
+                float ox = w * ORB_X[i] + (float) Math.sin(p) * w * 0.036f;
+                float oy = h * ORB_Y[i] + (float) Math.cos(p * 0.85f) * h * 0.042f;
+                float rad = minDim * ORB_R[i] * (0.88f + 0.14f * (float) Math.sin(p * 1.6f) + voice * 0.34f);
+                int oa = Math.min(120, Math.round((light ? 16 : 28) + 10f * (float) Math.sin(p * 1.3f) + voice * 40f));
+                int or_ = (i & 1) == 0 ? Math.min(255, r + 55) : Math.min(255, (r + 225) / 2);
+                int og_ = (i & 1) == 0 ? Math.min(255, g + 55) : Math.min(255, (g + 235) / 2);
+                int ob_ = (i & 1) == 0 ? Math.min(255, b + 55) : Math.min(255, (b + 255) / 2);
+                lightPaint.setColorFilter(filter(Color.argb(Math.max(6, oa), or_, og_, ob_)));
+                dst.set(ox - rad, oy - rad, ox + rad, oy + rad);
+                canvas.drawBitmap(lightSprite, null, dst, lightPaint);
+            }
+
+            // 6. Selected genre's graceful chromatic reflection across the showcase stage
+            if (genreWashStrength > 0.015f) {
+                drawGenreShowcaseWash(canvas, w, h, voice);
+            }
+
+            // 7. Voice-reactive floor/horizon cinema aura when Gamze speaks
+            if (voice > 0.015f) {
+                drawVoiceAura(canvas, w, h, r, g, b, voice);
+            }
+        } else if (voice > 0.015f) {
+            int r = Color.red(glowColor), g = Color.green(glowColor), b = Color.blue(glowColor);
+            drawVoiceAura(canvas, w, h, r, g, b, voice);
         }
         if (com.cinetv.launcher.device.NightCare.isVisualActive(getContext())) {
             // Gentle warm amber/sepia eye-care tone for late night movie viewing
             canvas.drawColor(Color.argb(26, 255, 140, 20), PorterDuff.Mode.SRC_OVER);
         }
+    }
+
+    /** Radiant voice-synced bottom horizon light that swells smoothly with Gamze's syllables. */
+    private void drawVoiceAura(Canvas canvas, int w, int h, int r, int g, int b, float voice) {
+        float vx = w * 0.5f + (glowX - w * 0.5f) * 0.25f;
+        float vy = h * 1.02f;
+        float vrx = w * (0.46f + 0.24f * voice);
+        float vry = h * (0.16f + 0.22f * voice);
+        int va = Math.min(185, Math.round(135f * voice));
+        lightPaint.setColorFilter(filter(Color.argb(va,
+                Math.min(255, r + 40), Math.min(255, g + 40), Math.min(255, b + 40))));
+        dst.set(vx - vrx, vy - vry, vx + vrx, vy + vry);
+        canvas.drawBitmap(lightSprite, null, dst, lightPaint);
+        // Tight white-hot vocal core right on the bottom rim
+        float crx = w * (0.20f + 0.16f * voice);
+        float cry = h * (0.06f + 0.10f * voice);
+        lightPaint.setColorFilter(filter(Color.argb(Math.min(165, Math.round(115f * voice)), 255, 255, 255)));
+        dst.set(vx - crx, vy - cry, vx + crx, vy + cry);
+        canvas.drawBitmap(lightSprite, null, dst, lightPaint);
+    }
+
+    /** Elegant wide shelf-stage reflection bathed in the selected category/genre's signature color. */
+    private void drawGenreShowcaseWash(Canvas canvas, int w, int h, float voice) {
+        int gr = Color.red(genreWashColor), gg = Color.green(genreWashColor), gb = Color.blue(genreWashColor);
+        float strength = genreWashStrength * (1f + voice * 0.24f);
+        // Upper-stage showcase wash centered behind the title & shelf deck
+        float sx = w * 0.50f;
+        float sy = h * 0.34f;
+        float srx = w * 0.62f;
+        float sry = h * 0.28f;
+        int topAlpha = Math.min(135, Math.round((light ? 26f : 52f) * strength));
+        lightPaint.setColorFilter(filter(Color.argb(topAlpha, gr, gg, gb)));
+        dst.set(sx - srx, sy - sry, sx + srx, sy + sry);
+        canvas.drawBitmap(lightSprite, null, dst, lightPaint);
+
+        // Delicate lower shelf-rail rim reflection tying the active genre chip to the showcase
+        float ry = h * 0.66f;
+        float rrx = w * 0.56f;
+        float rry = h * 0.11f;
+        int railAlpha = Math.min(125, Math.round((light ? 22f : 44f) * strength));
+        lightPaint.setColorFilter(filter(Color.argb(railAlpha,
+                Math.min(255, gr + 32), Math.min(255, gg + 32), Math.min(255, gb + 32))));
+        dst.set(sx - rrx, ry - rry, sx + rrx, ry + rry);
+        canvas.drawBitmap(lightSprite, null, dst, lightPaint);
     }
 
     /**
@@ -478,13 +650,13 @@ public class SpatialEnvironment extends View {
         return f;
     }
 
-    /** Any colour as a light: luminous cinema bounce without harsh cartoon saturation. */
+    /** Any colour as a light: vibrant, lively cinema neon radiance. */
     static int neon(int color) {
         float[] hsv = new float[3];
         Color.colorToHSV(color, hsv);
-        if (hsv[1] < 0.12f) return Color.rgb(205, 214, 232);
-        hsv[1] = Math.min(0.76f, Math.max(0.56f, hsv[1]));
-        hsv[2] = 0.96f;
+        if (hsv[1] < 0.12f) return Color.rgb(218, 228, 248);
+        hsv[1] = Math.min(0.92f, Math.max(0.68f, hsv[1] * 1.15f));
+        hsv[2] = 1.0f;
         return Color.HSVToColor(hsv);
     }
 

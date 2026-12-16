@@ -86,7 +86,8 @@ public class HomeScreen {
     public final FrameLayout screensaver;
     public final FrameLayout splash;
     public final CinemaScreensaverView screensaverView;
-    public final TextView clock, date, weather, shelfLabel, caption, moveHint;
+    public final TextView clock, date, weather, caption, moveHint;
+    public final ShelfTitleView shelfLabel;
     public final TextView nuvioSearchBtn;
     private String activeNuvioSearchQuery = "";
     public final LinearLayout specialBadge;
@@ -103,7 +104,6 @@ public class HomeScreen {
     private final LinearLayout headerBar;
     private final LinearLayout leftGroup, rightGroup;
     private final FrameLayout shelfHeaderRow;
-    private final View shelfAccentRule;
     private final LinearLayout.LayoutParams shelfHeaderLp;
     private final LinearLayout.LayoutParams shelfLp;
     private final LinearLayout.LayoutParams railLp;
@@ -460,16 +460,9 @@ public class HomeScreen {
         header.setTranslationZ(200f);
         content.addView(header);
 
-        // ---- shelf (unboxed editorial typography with subtle theme-accent hairline rule)
-        shelfLabel = UiKit.bold(ctx, 17, UiKit.INK);
-        shelfLabel.setShadowLayer(UiKit.pxf(10), 0, UiKit.pxf(2), Color.argb(200, 0, 0, 0));
-        shelfLabel.setPadding(0, UiKit.px(2), 0, UiKit.px(2));
-        shelfLabel.setLetterSpacing(0.22f);
-        shelfLabel.setTranslationZ(200f);
-
-        shelfAccentRule = new View(ctx);
-        shelfAccentRule.setBackgroundColor(Color.argb(180, 138, 216, 255));
-        shelfAccentRule.setFocusable(false);
+        // ---- shelf (sculpted 3D shadowed & glowing showcase title, positioned high with zero underline)
+        shelfLabel = new ShelfTitleView(ctx);
+        shelfLabel.setTranslationZ(220f);
 
         // Quick handoff action shown beside the shelf title during searches to jump directly into Nuvio search
         nuvioSearchBtn = UiKit.bold(ctx, 15, Color.parseColor("#F8FAFC"));
@@ -499,16 +492,8 @@ public class HomeScreen {
         shelfHeaderRow = new FrameLayout(ctx);
         shelfHeaderRow.setClipChildren(false);
         shelfHeaderRow.setClipToPadding(false);
-        shelfHeaderRow.setTranslationZ(200f);
-        LinearLayout titleGroup = new LinearLayout(ctx);
-        titleGroup.setOrientation(LinearLayout.VERTICAL);
-        titleGroup.setGravity(Gravity.CENTER_HORIZONTAL);
-        titleGroup.addView(shelfLabel, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        LinearLayout.LayoutParams ruleLp = new LinearLayout.LayoutParams(UiKit.px(28), Math.max(2, UiKit.px(2.5f)));
-        ruleLp.gravity = Gravity.CENTER_HORIZONTAL;
-        ruleLp.topMargin = UiKit.px(5);
-        titleGroup.addView(shelfAccentRule, ruleLp);
-        shelfHeaderRow.addView(titleGroup, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+        shelfHeaderRow.setTranslationZ(220f);
+        shelfHeaderRow.addView(shelfLabel, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         FrameLayout.LayoutParams nblp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END | Gravity.CENTER_VERTICAL);
@@ -516,7 +501,7 @@ public class HomeScreen {
         shelfHeaderRow.addView(nuvioSearchBtn, nblp);
 
         shelfHeaderLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        shelfHeaderLp.setMargins(UiKit.px(12), UiKit.px(22), 0, 0);
+        shelfHeaderLp.setMargins(0, -UiKit.px(6), 0, UiKit.px(10));
         // The shelf's name and the shelf, in one stage: the film card and the continue card float over the
         // free space above the side cases, left and right of the focused one.
         stage = new FrameLayout(ctx);
@@ -619,6 +604,7 @@ public class HomeScreen {
         keyboard.setTranslationZ(1200f);
         root.addView(keyboard, match());
         opening = new DvdOpeningView(ctx);
+        opening.setBackgroundStage(scroll);
         opening.setTranslationZ(900f);
         root.addView(opening, match());
         trailer = new TrailerPlayer(ctx);
@@ -637,7 +623,17 @@ public class HomeScreen {
 
             @Override
             public void hide() {
+                trailer.setTranslationX(0f);
+                trailer.setTranslationY(0f);
                 trailer.stop();
+            }
+
+            @Override
+            public void setFloatOffset(float dx, float dy) {
+                if (trailer.getVisibility() == View.VISIBLE) {
+                    trailer.setTranslationX(dx);
+                    trailer.setTranslationY(dy);
+                }
             }
 
             @Override
@@ -702,6 +698,83 @@ public class HomeScreen {
         root.addView(screensaver, match());
 
         wireFocus();
+        attachSmoothZoneTransitions();
+    }
+
+    private static final int ZONE_NONE = -1, ZONE_HEADER = 0, ZONE_SHELF = 1, ZONE_RAIL = 2, ZONE_DOCK = 3;
+    private int activeFocusZone = ZONE_NONE;
+
+    /** Smoothly animates prominence, elevation and subtle glide when moving between header/search, DVD shelf, rail, and app dock. */
+    private void attachSmoothZoneTransitions() {
+        root.getViewTreeObserver().addOnGlobalFocusChangeListener((oldFocus, newFocus) -> {
+            if (newFocus == null) return;
+            if ((modal != null && modal.isShowing()) || (opening != null && opening.isPlaying())) return;
+            int zone = classifyZone(newFocus);
+            if (zone == ZONE_NONE || zone == activeFocusZone) return;
+            activeFocusZone = zone;
+            animateZones(zone);
+        });
+    }
+
+    private int classifyZone(View v) {
+        if (isDescendantOf(v, headerBar)) return ZONE_HEADER;
+        if (isDescendantOf(v, stage)) return ZONE_SHELF;
+        if (isDescendantOf(v, rail)) return ZONE_RAIL;
+        if (isDescendantOf(v, apps.dockView())) return ZONE_DOCK;
+        return ZONE_NONE;
+    }
+
+    private static boolean isDescendantOf(View child, View ancestor) {
+        if (child == null || ancestor == null) return false;
+        android.view.ViewParent p = (child == ancestor) ? null : child.getParent();
+        if (child == ancestor) return true;
+        while (p instanceof View) {
+            if (p == ancestor) return true;
+            p = p.getParent();
+        }
+        return false;
+    }
+
+    private void animateZones(int zone) {
+        int dur = PerformanceProfile.animationMs(ctx, 290);
+        boolean reduced = MotionChoreographer.reduced(ctx);
+        float shift = reduced ? 0f : UiKit.pxf(5.5f);
+        android.view.animation.Interpolator interp = MotionChoreographer.EASE_OUT_EXPO;
+
+        if (headerBar != null) {
+            boolean active = (zone == ZONE_HEADER);
+            headerBar.animate()
+                    .alpha(active ? 1f : 0.86f)
+                    .translationY(active ? UiKit.pxf(2f) : (zone == ZONE_DOCK ? -shift : 0f))
+                    .setDuration(dur).setInterpolator(interp).start();
+        }
+        if (stage != null) {
+            boolean active = (zone == ZONE_SHELF);
+            float ty = active ? 0f : (zone == ZONE_HEADER ? shift : -shift * 0.85f);
+            float sc = active ? 1f : 0.988f;
+            stage.animate()
+                    .alpha(active ? 1f : 0.84f)
+                    .scaleX(sc).scaleY(sc)
+                    .translationY(ty)
+                    .setDuration(dur).setInterpolator(interp).start();
+        }
+        if (rail != null) {
+            boolean active = (zone == ZONE_RAIL);
+            rail.animate()
+                    .alpha(active ? 1f : (zone == ZONE_SHELF ? 0.90f : 0.76f))
+                    .setDuration(dur).setInterpolator(interp).start();
+        }
+        View dock = apps.dockView();
+        if (dock != null) {
+            boolean active = (zone == ZONE_DOCK);
+            float ty = active ? -shift * 0.9f : (zone == ZONE_HEADER ? shift : 0f);
+            float sc = active ? 1.012f : 0.986f;
+            dock.animate()
+                    .alpha(active ? 1f : 0.84f)
+                    .scaleX(sc).scaleY(sc)
+                    .translationY(ty)
+                    .setDuration(dur).setInterpolator(interp).start();
+        }
     }
 
     public void hideButtonHint() {
@@ -1907,37 +1980,23 @@ public class HomeScreen {
         // Apply the active spacious Home spatial layout for this room
         applyHomeLayout(t, ThemeManager.layoutForTheme(ctx, t.id));
 
-        // 1. Editorial shelf title + hairline accent rule
+        // 1. Sculpted 3D showcase title (per-theme font + genre/movie chromatic harmony, zero underline)
         boolean isRedCarpet = "redcarpet".equals(t.id);
         int ruleColor = t.accent;
         if (isRedCarpet) {
-            shelfLabel.setTextColor(Color.parseColor("#FFE8A3"));
-            shelfLabel.setShadowLayer(UiKit.pxf(10), 0, UiKit.pxf(2), Color.argb(235, 0, 0, 0));
             ruleColor = Color.parseColor("#FFE082");
         } else if (isCinema) {
-            shelfLabel.setTextColor(Color.parseColor("#F5C26B"));
-            shelfLabel.setShadowLayer(UiKit.pxf(8), 0, UiKit.pxf(2), Color.argb(210, 0, 0, 0));
             ruleColor = Color.parseColor("#F2BA49");
         } else if ("neon".equals(t.id)) {
-            shelfLabel.setTextColor(Color.parseColor("#FDE7F3"));
-            shelfLabel.setShadowLayer(UiKit.pxf(10), 0, 0, Color.argb(190, 244, 63, 94));
             ruleColor = Color.parseColor("#F43F5E");
         } else if ("metal".equals(t.id)) {
-            shelfLabel.setTextColor(Color.parseColor("#E2E8F0"));
-            shelfLabel.setShadowLayer(UiKit.pxf(6), 0, UiKit.pxf(1), Color.argb(180, 0, 0, 0));
             ruleColor = Color.parseColor("#D6B88C");
         } else if ("closet".equals(t.id)) {
-            shelfLabel.setTextColor(Color.parseColor("#F3E7D3"));
-            shelfLabel.setShadowLayer(UiKit.pxf(6), 0, UiKit.pxf(2), Color.argb(190, 0, 0, 0));
-            ruleColor = Color.parseColor("#C89B6E");
+            ruleColor = Color.parseColor("#ECE8DF");
         } else {
-            shelfLabel.setTextColor(Color.parseColor("#E0F2FE"));
-            shelfLabel.setShadowLayer(UiKit.pxf(8), 0, UiKit.pxf(1), Color.argb(175, 0, 0, 0));
             ruleColor = Color.parseColor("#7DD3FC");
         }
-        if (shelfAccentRule != null) {
-            shelfAccentRule.setBackgroundColor(ruleColor);
-        }
+        shelfLabel.setTheme(t.id, ruleColor);
 
         // 2. Clock, date & weather harmonized with each room's lighting temperature
         if (isRedCarpet) {
@@ -1961,10 +2020,10 @@ public class HomeScreen {
             date.setTextColor(Color.parseColor("#D6B88C"));
             weather.setTextColor(Color.parseColor("#94A3B8"));
         } else if ("closet".equals(t.id)) {
-            clock.setTextColor(Color.parseColor("#FAF6EE"));
-            clock.setShadowLayer(UiKit.pxf(6), 0, UiKit.pxf(2), Color.argb(170, 0, 0, 0));
-            date.setTextColor(Color.parseColor("#E7D6BE"));
-            weather.setTextColor(Color.parseColor("#C89B6E"));
+            clock.setTextColor(Color.parseColor("#FFFFFF"));
+            clock.setShadowLayer(UiKit.pxf(12), 0, UiKit.pxf(2), Color.argb(230, 18, 20, 24));
+            date.setTextColor(Color.parseColor("#F5F2EB"));
+            weather.setTextColor(Color.parseColor("#E2DDD3"));
         } else {
             clock.setTextColor(Color.WHITE);
             clock.setShadowLayer(UiKit.pxf(6), 0, UiKit.pxf(1), Color.argb(150, 0, 0, 0));
@@ -2032,13 +2091,13 @@ public class HomeScreen {
 
         content.setPadding(sidePx, UiKit.px(topPx), sidePx, UiKit.px(36));
         if (headerBar != null) {
-            headerBar.setPadding(UiKit.px(10), UiKit.px(16), UiKit.px(10), UiKit.px(16));
+            headerBar.setPadding(UiKit.px(10), UiKit.px(12), UiKit.px(10), UiKit.px(10));
         }
 
-        // Keep the showcase title optically centered in every room and layout.
+        // Keep the 3D showcase title proudly higher above the DVD shelf in every room.
         if (shelfHeaderLp != null && shelfHeaderRow != null) {
             shelfHeaderLp.gravity = Gravity.CENTER_HORIZONTAL;
-            shelfHeaderLp.setMargins(0, UiKit.px(12), 0, 0);
+            shelfHeaderLp.setMargins(0, -UiKit.px(6), 0, UiKit.px(12));
             shelfHeaderRow.setLayoutParams(shelfHeaderLp);
         }
 
@@ -2065,6 +2124,17 @@ public class HomeScreen {
             apps.dockView().setLayoutParams(dockLp);
         }
         apps.setLayoutGeometry(5, sideDesign, 14, 10);
+    }
+
+    /** Reflects the selected movie genre's signature color onto both the showcase room and the 3D title. */
+    public void setActiveGenre(int genreColor, boolean active) {
+        if (shelfLabel != null) shelfLabel.setGenreColor(genreColor, active);
+        if (environment != null) environment.setGenreColor(genreColor, active);
+    }
+
+    /** Harmonizes the 3D showcase title's chromatic gradient and glow with the currently focused movie. */
+    public void setFocusedMovieColor(int movieAccent) {
+        if (shelfLabel != null) shelfLabel.setMovieColor(movieAccent);
     }
 
     // ---- AI answer card ---------------------------------------------------------------------------

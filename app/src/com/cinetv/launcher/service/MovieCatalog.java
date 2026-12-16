@@ -68,8 +68,12 @@ public final class MovieCatalog {
         public String tagline = "";
         public String logoUrl = "";
         public List<CastMember> cast = new ArrayList<>();
-        /** "IMDb 8.3 · RT 91%" with an MDBList key; empty otherwise. */
+        /** "IMDb 8.3 · RT 91% · LBD 4.1" with an MDBList key; empty otherwise. */
         public String ratings = "";
+        /** Structured scores for vector logo rendering inside the DVD booklet (0 when unavailable). */
+        public double imdbScore;
+        public int rtScore;
+        public double letterboxdScore;
         public double rating;
         /** Exact Nuvio/Stremio catalog item id (e.g. tt..., kitsu:..., anthology:...) when linked via NuvioSearchBridge. */
         public String nuvioId = "";
@@ -715,6 +719,14 @@ public final class MovieCatalog {
                     }
                     res.put("imdbId", !extImdb.isEmpty() ? extImdb : (imdbId == null ? "" : imdbId));
                     res.put("title", d.optString("title", d.optString("name", title == null ? "" : title)));
+                    String posterPath = d.optString("poster_path", "");
+                    if (!posterPath.isEmpty() && !"null".equals(posterPath)) {
+                        res.put("poster", "https://image.tmdb.org/t/p/w500" + posterPath);
+                    }
+                    String backdropPath = d.optString("backdrop_path", "");
+                    if (!backdropPath.isEmpty() && !"null".equals(backdropPath)) {
+                        res.put("backdrop", "https://image.tmdb.org/t/p/w1280" + backdropPath);
+                    }
                     String date = d.optString("release_date", d.optString("first_air_date", ""));
                     if (date.length() >= 4) {
                         try { res.put("year", Integer.parseInt(date.substring(0, 4))); } catch (Throwable ignored) {}
@@ -727,6 +739,19 @@ public final class MovieCatalog {
                         runtime = d.optJSONArray("episode_run_time").optInt(0, 0);
                     }
                     if (runtime > 0) res.put("runtime", runtime);
+
+                    String resolvedImdb = !extImdb.isEmpty() ? extImdb : (imdbId == null ? "" : imdbId);
+                    if (!resolvedImdb.isEmpty()) {
+                        try {
+                            Movie tmp = new Movie();
+                            tmp.imdbId = resolvedImdb;
+                            tmp.type = "tv".equals(kind) ? "series" : "movie";
+                            enrichRatings(ctx, tmp);
+                            if (tmp.imdbScore > 0) res.put("imdbScore", tmp.imdbScore);
+                            if (tmp.rtScore > 0) res.put("rtScore", tmp.rtScore);
+                            if (tmp.letterboxdScore > 0) res.put("letterboxdScore", tmp.letterboxdScore);
+                        } catch (Throwable ignored) {}
+                    }
 
                     JSONArray genresOut = new JSONArray();
                     JSONArray gArr = d.optJSONArray("genres");
@@ -805,8 +830,21 @@ public final class MovieCatalog {
                     res.put("ok", true);
                     res.put("imdbId", imdbId);
                     res.put("title", cm.optString("name", title == null ? "" : title));
+                    String cmPoster = cm.optString("poster", "");
+                    if (!cmPoster.isEmpty()) res.put("poster", cmPoster);
+                    String cmBg = cm.optString("background", "");
+                    if (!cmBg.isEmpty()) res.put("backdrop", cmBg);
                     res.put("overview", cm.optString("description", ""));
                     res.put("rating", cm.optString("imdbRating", ""));
+                    try {
+                        Movie tmp = new Movie();
+                        tmp.imdbId = imdbId;
+                        tmp.type = cmKind;
+                        enrichRatings(ctx, tmp);
+                        if (tmp.imdbScore > 0) res.put("imdbScore", tmp.imdbScore);
+                        if (tmp.rtScore > 0) res.put("rtScore", tmp.rtScore);
+                        if (tmp.letterboxdScore > 0) res.put("letterboxdScore", tmp.letterboxdScore);
+                    } catch (Throwable ignored) {}
                     JSONArray dirs = new JSONArray();
                     JSONArray dArr = cm.optJSONArray("director");
                     if (dArr != null) {
@@ -1813,36 +1851,71 @@ public final class MovieCatalog {
         }
     }
 
-    private static final java.util.Map<String, String> ratingCache = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final class RatingBundle {
+        final String text;
+        final double imdb;
+        final int rt;
+        final double letterboxd;
 
-    /** IMDb and Rotten Tomatoes ratings from MDBList (needs its key and an IMDb id). Blocks. */
+        RatingBundle(String text, double imdb, int rt, double letterboxd) {
+            this.text = text;
+            this.imdb = imdb;
+            this.rt = rt;
+            this.letterboxd = letterboxd;
+        }
+    }
+
+    private static final java.util.Map<String, RatingBundle> ratingCache = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** IMDb, Rotten Tomatoes, and Letterboxd ratings from MDBList (needs its key and an IMDb id). Blocks. */
     static void ratings(Context ctx, Movie m) {
         if (!m.imdbId.startsWith("tt")) return;
         String key = SecretStore.get(ctx, SecretStore.MDBLIST_KEY);
         if (key == null || key.isEmpty()) return;
-        String cached = ratingCache.get(m.imdbId);
+        RatingBundle cached = ratingCache.get(m.imdbId);
         if (cached != null) {
-            m.ratings = cached;
+            m.ratings = cached.text;
+            m.imdbScore = cached.imdb;
+            m.rtScore = cached.rt;
+            m.letterboxdScore = cached.letterboxd;
             return;
         }
         try {
             String kind = "series".equals(m.type) ? "show" : "movie";
             JSONObject r = Http.getJson("https://api.mdblist.com/imdb/" + kind + "/" + m.imdbId + "?apikey=" + enc(key), null, TIMEOUT);
             JSONArray list = r.optJSONArray("ratings");
+            double imdb = 0;
+            int rt = 0;
+            double lbd = 0;
             StringBuilder b = new StringBuilder();
             for (int i = 0; list != null && i < list.length(); i++) {
                 JSONObject x = list.getJSONObject(i);
                 String src = x.optString("source");
                 double v = x.optDouble("value", 0);
-                if (v <= 0) continue;
-                String part = "imdb".equals(src) ? "IMDb " + String.format(Locale.US, "%.1f", v)
-                        : "tomatoes".equals(src) ? "RT " + Math.round(v) + "%" : null;
+                double score = x.optDouble("score", 0);
+                String part = null;
+                if ("imdb".equals(src) && v > 0) {
+                    imdb = v;
+                    part = "IMDb " + String.format(Locale.US, "%.1f", v);
+                } else if ("tomatoes".equals(src) && (v > 0 || score > 0)) {
+                    rt = (int) Math.round(v > 0 ? v : score);
+                    part = "RT " + rt + "%";
+                } else if ("letterboxd".equals(src) && (v > 0 || score > 0)) {
+                    double lval = v > 0 ? (v > 5.0 ? v / 20.0 : v) : (score / 20.0);
+                    if (lval > 0 && lval <= 5.0) {
+                        lbd = Math.round(lval * 10.0) / 10.0;
+                        part = "Letterboxd " + String.format(Locale.US, "%.1f", lbd);
+                    }
+                }
                 if (part == null) continue;
                 if (b.length() > 0) b.append("  ·  ");
                 b.append(part);
             }
             m.ratings = b.toString();
-            ratingCache.put(m.imdbId, m.ratings);
+            m.imdbScore = imdb;
+            m.rtScore = rt;
+            m.letterboxdScore = lbd;
+            ratingCache.put(m.imdbId, new RatingBundle(m.ratings, imdb, rt, lbd));
         } catch (Throwable t) {
             Log.w(TAG, "Ratings failed: " + t.getMessage());
         }

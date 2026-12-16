@@ -112,46 +112,50 @@ public final class UiKit {
             SpatialEnvironment env = SpatialEnvironment.current();
             int accent = env != null ? env.glowColor() : SpatialOptics.focusAccent();
             SpatialOptics.updateFocus(cx, cy, dm.widthPixels, dm.heightPixels, accent);
-            SpatialOptics.focusTiltDegrees(SpatialOptics.focusNx(), SpatialOptics.focusNy(), 3.2f, LIFT_TILT);
+            SpatialOptics.focusTiltDegrees(SpatialOptics.focusNx(), SpatialOptics.focusNy(), 4.2f, LIFT_TILT);
             targetRotX = LIFT_TILT[0];
             targetRotY = LIFT_TILT[1];
             if (android.os.Build.VERSION.SDK_INT >= 28) {
-                v.setOutlineSpotShadowColor(SpatialOptics.tintedShadowColor(accent, 230));
-                v.setOutlineAmbientShadowColor(SpatialOptics.tintedShadowColor(accent, 175));
+                v.setOutlineSpotShadowColor(SpatialOptics.tintedShadowColor(accent, 248));
+                v.setOutlineAmbientShadowColor(SpatialOptics.tintedShadowColor(accent, 200));
             }
         } else if (android.os.Build.VERSION.SDK_INT >= 28) {
-            v.setOutlineSpotShadowColor(Color.argb(150, 0, 0, 0));
-            v.setOutlineAmbientShadowColor(Color.argb(95, 0, 0, 0));
+            v.setOutlineSpotShadowColor(Color.argb(185, 0, 0, 0));
+            v.setOutlineAmbientShadowColor(Color.argb(120, 0, 0, 0));
         }
         v.animate()
                 .scaleX(focused ? scaleTo : 1f)
                 .scaleY(focused ? scaleTo : 1f)
                 .rotationX(targetRotX)
                 .rotationY(targetRotY)
-                .translationY(focused ? -pxf(2.2f) : 0f)
-                .translationZ(focused ? pxf(28) : 0f)
+                .translationY(focused ? -pxf(4.2f) : 0f)
+                .translationZ(focused ? pxf(38) : 0f)
                 .setDuration(d)
                 .setInterpolator(focused ? MotionChoreographer.SPRING_SNAPPY : MotionChoreographer.EASE_OUT_EXPO)
                 .start();
     }
 
-    /** Tactile press-in and Remotion spring-launch animation on tile activation. */
+    /** Tactile 3D keycap press-sink and spring-rebound animation on activation. */
     public static void pressBounce(final View v, final Runnable onReady) {
         if (v == null) {
             if (onReady != null) onReady.run();
             return;
         }
         v.animate().cancel();
-        int pressDur = MotionChoreographer.scaledDuration(v.getContext(), 70);
-        int launchDur = MotionChoreographer.scaledDuration(v.getContext(), 135);
+        final float origZ = v.getTranslationZ();
+        final float origS = v.getScaleX() > 1.01f ? v.getScaleX() : 1.04f;
+        int pressDur = MotionChoreographer.scaledDuration(v.getContext(), 68);
+        int launchDur = MotionChoreographer.scaledDuration(v.getContext(), 130);
         v.animate()
-                .scaleX(0.945f)
-                .scaleY(0.945f)
+                .scaleX(0.935f)
+                .scaleY(0.935f)
+                .translationZ(Math.max(0f, origZ - pxf(14)))
                 .setDuration(pressDur)
                 .setInterpolator(MotionChoreographer.EASE_OUT_EXPO)
                 .withEndAction(() -> v.animate()
-                        .scaleX(1.09f)
-                        .scaleY(1.09f)
+                        .scaleX(origS)
+                        .scaleY(origS)
+                        .translationZ(origZ)
                         .setDuration(launchDur)
                         .setInterpolator(MotionChoreographer.SPRING_HERO)
                         .withEndAction(() -> {

@@ -99,6 +99,14 @@ public final class AppArtwork {
         return AppLauncher.NUVIO.equalsIgnoreCase(pkg);
     }
 
+    /** True for apps that have a distinct focused artwork state (e.g. Alptuğflix neon FLIX ignition). */
+    public static boolean hasFocusedVariant(String pkg, String rawLabel) {
+        if (pkg == null) return false;
+        if (isAlptugflixPackage(pkg, rawLabel)) return true;
+        String lower = pkg.toLowerCase(Locale.ROOT);
+        return lower.contains("nuvio") || pkg.startsWith("com.cinetv.party.");
+    }
+
     public static String getCleanLabel(String pkg, String originalLabel) {
         if (pkg == null) return "";
         String lower = pkg.toLowerCase(Locale.ROOT);
@@ -196,13 +204,14 @@ public final class AppArtwork {
     }
 
     /**
-     * Draws an executive, photorealistic hardware app plaque physically matched to the active room:
-     * - Liquid Glass (clear): deep optical sapphire crystal with delicate top meniscus & hairline rim.
-     * - Metallic (metal): anodized gunmetal brushed titanium with micro-grain lines & champagne seam.
-     * - Cinema Hall (velvet): deep espresso-burgundy velvet lacquer with antique-brass hairline inset.
-     * - Film Closet (wood): Criterion smoked-walnut archival plaque with warm cream-oak edge catch.
-     * - Neon Night (neon): Tokyo-Noir wet-obsidian architectural slate with dual rose/cyan edge glint.
-     * - Red Carpet (redcarpet): royal crimson piano-lacquer gala plaque with gilded champagne trim.
+     * Draws a sculpted 3D tactile hardware app plaque physically matched to the active room theme,
+     * complete with extruded 3D bottom chassis lip, convex specular dome, and theme-matched bevel collar:
+     * - Liquid Glass (clear): deep optical sapphire crystal with luminous ice refraction.
+     * - Metallic (metal): machined brushed-titanium ingot with anodized bevel & champagne seam.
+     * - Cinema Hall (velvet): plush burgundy-velvet theatre plaque with twin antique-brass frame.
+     * - Film Closet (wood): kirli-beyaz alabaster gallery collar framing a rich matte archival stone recess.
+     * - Neon Night (neon): wet-obsidian cyber-acrylic slab with electric rose/cyan neon bevels.
+     * - Red Carpet (redcarpet): royal crimson piano-lacquer gala plaque with 24k gilded trim.
      */
     private static void drawLiquidGlassCardBase(Canvas canvas, int brandColor, float glowCenterX, float glowCenterY) {
         int r = Color.red(brandColor);
@@ -210,184 +219,232 @@ public final class AppArtwork {
         int b = Color.blue(brandColor);
         String mat = activeMaterialKey();
 
-        RectF cardRect = new RectF(2f, 2f, CARD_W - 2f, CARD_H - 2f);
+        // 0. True 3D extruded lower chassis thickness (creates physical slab depth without shrinking artwork area)
+        RectF fullRect = new RectF(2f, 2f, CARD_W - 2f, CARD_H - 2f);
+        RectF faceRect = new RectF(2f, 2f, CARD_W - 2f, CARD_H - 12f);
 
-        // 1. Photorealistic room-matched plaque body
         Paint body = new Paint(Paint.ANTI_ALIAS_FLAG);
         int[] bodyColors;
         int rimTop, rimMid, rimBottom;
+        int lipColor, lipHighlight;
         int sheenTopAlpha;
         int brandPoolAlpha;
         boolean brushedMetal = false;
         boolean doubleBrassFrame = false;
         boolean dualNeonEdge = false;
+        boolean alabasterCollar = false;
 
         if (com.cinetv.launcher.service.ThemeManager.MAT_METAL.equals(mat)) {
             bodyColors = new int[]{
-                    Color.argb(236, 36, 41, 50),
-                    Color.argb(240, 22, 26, 33),
-                    Color.argb(246, 13, 16, 21)
+                    Color.argb(242, 48, 55, 68),
+                    Color.argb(246, 28, 33, 42),
+                    Color.argb(250, 15, 19, 25)
             };
-            rimTop = Color.argb(148, 232, 237, 244);
-            rimMid = Color.argb(72, 216, 188, 146);
-            rimBottom = Color.argb(88, 188, 198, 212);
-            sheenTopAlpha = 26;
-            brandPoolAlpha = 28;
+            rimTop = Color.argb(185, 240, 245, 252);
+            rimMid = Color.argb(95, 216, 188, 146);
+            rimBottom = Color.argb(120, 200, 210, 224);
+            lipColor = Color.argb(255, 11, 14, 19);
+            lipHighlight = Color.argb(120, 224, 232, 244);
+            sheenTopAlpha = 38;
+            brandPoolAlpha = 42;
             brushedMetal = true;
         } else if (com.cinetv.launcher.service.ThemeManager.MAT_VELVET.equals(mat)) {
             bodyColors = new int[]{
-                    Color.argb(238, 38, 9, 14),
-                    Color.argb(242, 23, 5, 9),
-                    Color.argb(248, 12, 3, 5)
+                    Color.argb(242, 54, 12, 20),
+                    Color.argb(246, 32, 7, 12),
+                    Color.argb(252, 16, 3, 7)
             };
-            rimTop = Color.argb(150, 240, 189, 94);
-            rimMid = Color.argb(68, 206, 148, 58);
-            rimBottom = Color.argb(84, 186, 128, 48);
-            sheenTopAlpha = 22;
-            brandPoolAlpha = 26;
+            rimTop = Color.argb(185, 250, 206, 112);
+            rimMid = Color.argb(95, 218, 158, 62);
+            rimBottom = Color.argb(115, 196, 138, 52);
+            lipColor = Color.argb(255, 14, 2, 5);
+            lipHighlight = Color.argb(110, 246, 204, 112);
+            sheenTopAlpha = 30;
+            brandPoolAlpha = 40;
             doubleBrassFrame = true;
         } else if (com.cinetv.launcher.service.ThemeManager.MAT_WOOD.equals(mat)) {
+            // Film Closet ("Kirli Beyaz"): sculpted off-white alabaster outer 3D frame + matte charcoal gallery recess
+            // so every white/colored app logo pops crisply while matching the bright off-white room!
             bodyColors = new int[]{
-                    Color.argb(238, 35, 28, 23),
-                    Color.argb(242, 23, 18, 15),
-                    Color.argb(248, 14, 11, 9)
+                    Color.argb(244, 62, 60, 56),
+                    Color.argb(248, 44, 42, 39),
+                    Color.argb(252, 30, 29, 27)
             };
-            rimTop = Color.argb(138, 239, 226, 204);
-            rimMid = Color.argb(66, 201, 157, 112);
-            rimBottom = Color.argb(80, 178, 138, 98);
-            sheenTopAlpha = 20;
-            brandPoolAlpha = 24;
+            rimTop = Color.argb(235, 250, 248, 242);
+            rimMid = Color.argb(175, 228, 223, 212);
+            rimBottom = Color.argb(195, 212, 207, 196);
+            lipColor = Color.argb(255, 184, 178, 166);
+            lipHighlight = Color.argb(230, 252, 250, 244);
+            sheenTopAlpha = 34;
+            brandPoolAlpha = 42;
+            alabasterCollar = true;
         } else if (com.cinetv.launcher.service.ThemeManager.MAT_NEON.equals(mat)) {
             bodyColors = new int[]{
-                    Color.argb(232, 16, 14, 30),
-                    Color.argb(238, 10, 11, 22),
-                    Color.argb(246, 6, 7, 15)
+                    Color.argb(238, 24, 18, 48),
+                    Color.argb(244, 13, 13, 30),
+                    Color.argb(250, 7, 8, 18)
             };
-            rimTop = Color.argb(148, 251, 86, 117);
-            rimMid = Color.argb(58, 148, 163, 184);
-            rimBottom = Color.argb(132, 56, 217, 238);
-            sheenTopAlpha = 24;
-            brandPoolAlpha = 34;
+            rimTop = Color.argb(198, 255, 92, 132);
+            rimMid = Color.argb(95, 168, 130, 255);
+            rimBottom = Color.argb(185, 56, 228, 250);
+            lipColor = Color.argb(255, 6, 7, 16);
+            lipHighlight = Color.argb(150, 56, 228, 250);
+            sheenTopAlpha = 34;
+            brandPoolAlpha = 52;
             dualNeonEdge = true;
         } else if (com.cinetv.launcher.service.ThemeManager.MAT_REDCARPET.equals(mat)) {
             bodyColors = new int[]{
-                    Color.argb(238, 54, 8, 14),
-                    Color.argb(242, 34, 5, 9),
-                    Color.argb(248, 18, 2, 5)
+                    Color.argb(242, 72, 10, 20),
+                    Color.argb(246, 44, 6, 12),
+                    Color.argb(252, 22, 3, 7)
             };
-            rimTop = Color.argb(162, 247, 220, 136);
-            rimMid = Color.argb(78, 218, 168, 72);
-            rimBottom = Color.argb(96, 202, 148, 56);
-            sheenTopAlpha = 24;
-            brandPoolAlpha = 26;
+            rimTop = Color.argb(198, 255, 230, 148);
+            rimMid = Color.argb(105, 230, 178, 78);
+            rimBottom = Color.argb(132, 212, 156, 62);
+            lipColor = Color.argb(255, 18, 2, 5);
+            lipHighlight = Color.argb(130, 255, 226, 142);
+            sheenTopAlpha = 34;
+            brandPoolAlpha = 42;
             doubleBrassFrame = true;
         } else {
-            // Liquid Glass (MAT_CLEAR): deep optical sapphire-smoked crystal
+            // Liquid Glass (MAT_CLEAR): luminous optical sapphire-smoked crystal slab
             bodyColors = new int[]{
-                    Color.argb(214, 16, 25, 42),
-                    Color.argb(224, 10, 17, 30),
-                    Color.argb(234, 6, 11, 20)
+                    Color.argb(226, 22, 36, 60),
+                    Color.argb(234, 13, 22, 40),
+                    Color.argb(244, 8, 14, 26)
             };
-            rimTop = Color.argb(142, 226, 240, 254);
-            rimMid = Color.argb(56, 138, 216, 255);
-            rimBottom = Color.argb(88, 186, 226, 252);
-            sheenTopAlpha = 30;
-            brandPoolAlpha = 30;
+            rimTop = Color.argb(185, 232, 246, 255);
+            rimMid = Color.argb(92, 138, 216, 255);
+            rimBottom = Color.argb(128, 186, 228, 255);
+            lipColor = Color.argb(255, 6, 11, 22);
+            lipHighlight = Color.argb(125, 168, 224, 255);
+            sheenTopAlpha = 42;
+            brandPoolAlpha = 48;
         }
 
+        // Draw thick extruded 3D chassis under-lip first
+        Paint lipPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        lipPaint.setColor(lipColor);
+        canvas.drawRoundRect(fullRect, CORNER, CORNER, lipPaint);
+
+        // Kirli-beyaz alabaster outer 3D gallery collar for Film Closet
+        if (alabasterCollar) {
+            Paint collar = new Paint(Paint.ANTI_ALIAS_FLAG);
+            collar.setShader(new LinearGradient(
+                    0f, 0f, CARD_W, CARD_H,
+                    new int[]{Color.parseColor("#F5F2EA"), Color.parseColor("#E3DED2"), Color.parseColor("#CFC9BB")},
+                    new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(faceRect, CORNER, CORNER, collar);
+            faceRect = new RectF(11f, 10f, CARD_W - 11f, CARD_H - 20f);
+        }
+
+        // Main sculpted upper face
         body.setShader(new LinearGradient(
                 0f, 0f, CARD_W, CARD_H,
                 bodyColors,
                 new float[]{0f, 0.48f, 1f},
                 Shader.TileMode.CLAMP
         ));
-        canvas.drawRoundRect(cardRect, CORNER, CORNER, body);
+        float faceCorner = alabasterCollar ? CORNER - 7f : CORNER;
+        canvas.drawRoundRect(faceRect, faceCorner, faceCorner, body);
 
         // Optional micro-brushed anodized texture for Metallic room
         if (brushedMetal) {
             Paint brush = new Paint(Paint.ANTI_ALIAS_FLAG);
-            brush.setStrokeWidth(1.1f);
+            brush.setStrokeWidth(1.2f);
             canvas.save();
             Path clip = new Path();
-            clip.addRoundRect(cardRect, CORNER, CORNER, Path.Direction.CW);
+            clip.addRoundRect(faceRect, faceCorner, faceCorner, Path.Direction.CW);
             canvas.clipPath(clip);
-            for (int y = 8; y < CARD_H - 8; y += 7) {
-                brush.setColor(Color.argb((y % 14 == 0) ? 11 : 5, 255, 255, 255));
+            for (int y = 8; y < CARD_H - 14; y += 6) {
+                brush.setColor(Color.argb((y % 12 == 0) ? 14 : 6, 255, 255, 255));
                 canvas.drawLine(4f, y, CARD_W - 4f, y, brush);
             }
             canvas.restore();
         }
 
-        // 2. Restrained internal brand illumination pool behind emblem (executive, never loud/garish)
+        // 2. Vibrant internal volumetric brand illumination pool behind logo
         Paint internalPool = new Paint(Paint.ANTI_ALIAS_FLAG);
         internalPool.setShader(new RadialGradient(
-                glowCenterX, glowCenterY, 240f,
+                glowCenterX, glowCenterY, 260f,
                 new int[]{
                         Color.argb(brandPoolAlpha, r, g, b),
                         Color.argb(brandPoolAlpha / 2, r, g, b),
                         Color.argb(0, r, g, b)
                 },
-                new float[]{0f, 0.46f, 1f},
+                new float[]{0f, 0.48f, 1f},
                 Shader.TileMode.CLAMP
         ));
-        canvas.drawRoundRect(cardRect, CORNER, CORNER, internalPool);
+        canvas.drawRoundRect(faceRect, faceCorner, faceCorner, internalPool);
 
-        // 3. Subtle studio overhead specular glaze (top 36%)
+        // 3. Convex 3D overhead specular dome glaze (top 42%)
         Paint sheen = new Paint(Paint.ANTI_ALIAS_FLAG);
         sheen.setShader(new LinearGradient(
-                0f, 0f, 0f, CARD_H * 0.36f,
+                0f, faceRect.top, 0f, faceRect.top + faceRect.height() * 0.44f,
                 new int[]{
                         Color.argb(sheenTopAlpha, 255, 255, 255),
                         Color.argb(sheenTopAlpha / 3, 255, 255, 255),
                         Color.argb(0, 255, 255, 255)
                 },
-                new float[]{0f, 0.48f, 1f},
+                new float[]{0f, 0.46f, 1f},
                 Shader.TileMode.CLAMP
         ));
-        canvas.drawRoundRect(cardRect, CORNER, CORNER, sheen);
+        canvas.drawRoundRect(faceRect, faceCorner, faceCorner, sheen);
 
-        // 4. Precision optical top crest line
+        // 4. Lower 3D bevel bounce edge along the bottom of the face
+        Paint bottomEdge = new Paint(Paint.ANTI_ALIAS_FLAG);
+        bottomEdge.setStyle(Paint.Style.STROKE);
+        bottomEdge.setStrokeWidth(2.2f);
+        bottomEdge.setShader(new LinearGradient(
+                CARD_W * 0.14f, fullRect.bottom - 2f, CARD_W * 0.86f, fullRect.bottom - 2f,
+                new int[]{Color.TRANSPARENT, lipHighlight, Color.TRANSPARENT},
+                new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
+        canvas.drawRoundRect(new RectF(3f, 3f, CARD_W - 3f, CARD_H - 3f), CORNER, CORNER, bottomEdge);
+
+        // 5. Precision optical top crest line
         Paint topCrest = new Paint(Paint.ANTI_ALIAS_FLAG);
         topCrest.setStyle(Paint.Style.STROKE);
-        topCrest.setStrokeWidth(1.2f);
+        topCrest.setStrokeWidth(1.6f);
         topCrest.setShader(new LinearGradient(
-                CARD_W * 0.10f, 3f, CARD_W * 0.90f, 3f,
+                CARD_W * 0.08f, faceRect.top + 1f, CARD_W * 0.92f, faceRect.top + 1f,
                 new int[]{
                         Color.TRANSPARENT,
                         rimTop,
-                        Color.argb(185, 255, 255, 255),
+                        Color.argb(215, 255, 255, 255),
                         rimTop,
                         Color.TRANSPARENT
                 },
-                new float[]{0f, 0.24f, 0.50f, 0.76f, 1f},
+                new float[]{0f, 0.22f, 0.50f, 0.78f, 1f},
                 Shader.TileMode.CLAMP
         ));
-        canvas.drawRoundRect(new RectF(2.5f, 2.5f, CARD_W - 2.5f, CARD_H - 2.5f), CORNER, CORNER, topCrest);
+        canvas.drawRoundRect(new RectF(faceRect.left + 1f, faceRect.top + 1f, faceRect.right - 1f, faceRect.bottom - 1f),
+                faceCorner, faceCorner, topCrest);
 
-        // 5. Outer precision machined hairline rim matched to the room's material
+        // 6. Outer precision machined 3D chamfer rim matched to the room's material
         Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
         rim.setStyle(Paint.Style.STROKE);
-        rim.setStrokeWidth(1.45f);
+        rim.setStrokeWidth(2.0f);
         rim.setShader(new LinearGradient(
                 0f, 0f, CARD_W, CARD_H,
                 new int[]{
                         rimTop,
                         rimMid,
-                        dualNeonEdge ? Color.argb(56, r, g, b) : Color.argb(28, r, g, b),
+                        dualNeonEdge ? Color.argb(95, r, g, b) : Color.argb(46, r, g, b),
                         rimBottom
                 },
                 new float[]{0f, 0.36f, 0.68f, 1f},
                 Shader.TileMode.CLAMP
         ));
-        canvas.drawRoundRect(new RectF(2.5f, 2.5f, CARD_W - 2.5f, CARD_H - 2.5f), CORNER, CORNER, rim);
+        canvas.drawRoundRect(new RectF(faceRect.left + 1f, faceRect.top + 1f, faceRect.right - 1f, faceRect.bottom - 1f),
+                faceCorner, faceCorner, rim);
 
         // Optional recessed gilded hairline frame for Cinema Hall & Red Carpet
         if (doubleBrassFrame) {
             Paint inset = new Paint(Paint.ANTI_ALIAS_FLAG);
             inset.setStyle(Paint.Style.STROKE);
-            inset.setStrokeWidth(0.95f);
-            inset.setColor(Color.argb(42, 245, 212, 134));
-            canvas.drawRoundRect(new RectF(10f, 10f, CARD_W - 10f, CARD_H - 10f), CORNER - 6f, CORNER - 6f, inset);
+            inset.setStrokeWidth(1.15f);
+            inset.setColor(Color.argb(62, 248, 218, 138));
+            canvas.drawRoundRect(new RectF(12f, 11f, CARD_W - 12f, CARD_H - 21f), CORNER - 6f, CORNER - 6f, inset);
         }
     }
 
@@ -692,34 +749,43 @@ public final class AppArtwork {
     }
 
     /**
-     * Draws a brand-colored hardware badge with refined elevation shadow, top specular meniscus,
-     * and micro-chamfer bevel rim.
+     * Draws a sculpted 3D brand-colored hardware badge with extruded lower bevel lip, elevation shadow,
+     * glossy top dome specular meniscus, and precision chamfer rim.
      */
     private static void drawMetallicBadge(Canvas canvas, RectF rect, float corner, Paint brandPaint, int neonColor) {
-        brandPaint.setShadowLayer(16f, 0f, 5f, Color.argb(145, 0, 0, 0));
+        // 3D Extruded lower lip beneath the badge for real tactile thickness
+        Paint extrude = new Paint(Paint.ANTI_ALIAS_FLAG);
+        extrude.setColor(Color.argb(225,
+                Math.max(0, Color.red(neonColor) / 4),
+                Math.max(0, Color.green(neonColor) / 4),
+                Math.max(0, Color.blue(neonColor) / 4)));
+        extrude.setShadowLayer(20f, 0f, 9f, Color.argb(185, 0, 0, 0));
+        canvas.drawRoundRect(new RectF(rect.left, rect.top + 5f, rect.right, rect.bottom + 6f), corner, corner, extrude);
+
+        brandPaint.setShadowLayer(12f, 0f, 4f, Color.argb(140, 0, 0, 0));
         canvas.drawRoundRect(rect, corner, corner, brandPaint);
 
-        // Top 40% Specular Meniscus Glaze
+        // Top 44% Convex 3D Specular Meniscus Glaze
         Paint sheen = new Paint(Paint.ANTI_ALIAS_FLAG);
         sheen.setShader(new LinearGradient(
-                rect.left, rect.top, rect.left, rect.top + rect.height() * 0.40f,
-                new int[]{Color.argb(85, 255, 255, 255), Color.argb(0, 255, 255, 255)},
-                new float[]{0f, 1.0f},
+                rect.left, rect.top, rect.left, rect.top + rect.height() * 0.44f,
+                new int[]{Color.argb(115, 255, 255, 255), Color.argb(26, 255, 255, 255), Color.argb(0, 255, 255, 255)},
+                new float[]{0f, 0.55f, 1f},
                 Shader.TileMode.CLAMP
         ));
         canvas.drawRoundRect(rect, corner, corner, sheen);
 
-        // 1.2px Micro-Chamfer Bevel Rim
+        // 1.5px Micro-Chamfer Bevel Rim
         Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
         rim.setStyle(Paint.Style.STROKE);
-        rim.setStrokeWidth(1.2f);
+        rim.setStrokeWidth(1.5f);
         rim.setShader(new LinearGradient(
                 rect.left, rect.top, rect.right, rect.bottom,
                 new int[]{
-                    Color.argb(135, 255, 255, 255),
-                    Color.argb(35, 255, 255, 255),
-                    Color.argb(15, 255, 255, 255),
-                    Color.argb(45, 255, 255, 255)
+                    Color.argb(185, 255, 255, 255),
+                    Color.argb(48, 255, 255, 255),
+                    Color.argb(18, 255, 255, 255),
+                    Color.argb(85, 255, 255, 255)
                 },
                 new float[]{0f, 0.32f, 0.72f, 1.0f},
                 Shader.TileMode.CLAMP
@@ -952,8 +1018,9 @@ public final class AppArtwork {
 
     /**
      * Authentic Alptugflix Wordmark processor:
-     * - Preserves the authentic high-contrast 3D Argent Chrome / Liquid Platinum "ALPTUG" glyphs with deep shadow bevels (no wash-out).
-     * - When focused, ignites the semi-transparent "FLIX" glyphs into incandescent Cinema Crimson Ruby (#FF1423 / #FF002B).
+     * - Preserves 100% of the crisp 3D Argent Chrome "ALPTUG" glyphs without distortion.
+     * - When focused, ignites every pixel of the "FLIX" neon tube (starting cleanly at 61.8% width
+     *   and matching its crimson hue) into blazing incandescent Cinema Neon Red (#FF1736 with hot core).
      */
     private static Bitmap processAlptugflixWordmark(Bitmap src, boolean focused) {
         if (src == null || src.isRecycled()) return src;
@@ -962,7 +1029,7 @@ public final class AppArtwork {
         int[] pixels = new int[w * h];
         src.getPixels(pixels, 0, w, 0, 0, w, h);
 
-        int splitX = Math.round(w * 0.638f);
+        int splitX = Math.round(w * 0.618f);
         if (focused) {
             for (int y = 0; y < h; y++) {
                 for (int x = splitX; x < w; x++) {
@@ -974,11 +1041,15 @@ public final class AppArtwork {
                     int r = (c >> 16) & 0xFF;
                     int g = (c >> 8) & 0xFF;
                     int b = c & 0xFF;
+                    // Only ignite FLIX's crimson pixels (never accidentally tint the right edge of silver 'G')
+                    if (x < Math.round(w * 0.642f) && r <= g + 12) continue;
 
-                    int nr = Math.min(255, (int) (r * 1.6f + 115));
-                    int ng = Math.min(40, (int) (g * 0.35f));
-                    int nb = Math.min(50, (int) (b * 0.35f));
-                    int na = Math.min(255, (int) (a * 1.5f + 50));
+                    // Preserve internal bevel shading while lighting the tube to bright neon crimson with a luminous core
+                    float lum = Math.min(1f, (r * 0.65f + g * 0.25f + b * 0.10f) / 185f);
+                    int nr = 255;
+                    int ng = Math.min(135, Math.round(18 + lum * lum * 95));
+                    int nb = Math.min(148, Math.round(32 + lum * lum * 92));
+                    int na = Math.min(255, Math.max(a, (int) (a * 1.45f + 45)));
                     pixels[idx] = (na << 24) | (nr << 16) | (ng << 8) | nb;
                 }
             }
@@ -997,12 +1068,26 @@ public final class AppArtwork {
         return createNuvioCard(ctx, focused, "Alptuğflix");
     }
 
-    /** 4. Alptugflix (Nuvio) Liquid Glass Card: Liquid Glass crystal + Authentic 3D Chrome ALPTUG & Crimson Ruby FLIX Wordmark */
+    /** 4. Alptugflix (Nuvio) 3D Card: Sculpted theme plaque + Authentic 3D Chrome ALPTUG & Neon-Ignited FLIX Wordmark */
     public static Bitmap createNuvioCard(Context ctx, boolean focused, String cleanLabel) {
         Bitmap bmp = Bitmap.createBitmap(CARD_W, CARD_H, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bmp);
         int neon = Color.parseColor("#E50914"); // Authentic Netflix / Cinema Ruby
-        drawLiquidGlassCardBase(canvas, neon, CARD_W * 0.64f, CARD_H / 2f);
+        drawLiquidGlassCardBase(canvas, neon, CARD_W * 0.66f, CARD_H / 2f);
+
+        // Focused mode: flood the right side of the plaque with electric crimson neon spill from FLIX
+        if (focused) {
+            Paint neonSpill = new Paint(Paint.ANTI_ALIAS_FLAG);
+            neonSpill.setShader(new RadialGradient(
+                    CARD_W * 0.68f, CARD_H * 0.50f, 245f,
+                    new int[]{
+                            Color.argb(148, 255, 16, 46),
+                            Color.argb(72, 229, 9, 20),
+                            Color.argb(0, 229, 9, 20)
+                    },
+                    new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(new RectF(4f, 4f, CARD_W - 4f, CARD_H - 12f), CORNER, CORNER, neonSpill);
+        }
 
         Drawable wordmark = null;
         try {
@@ -1014,13 +1099,13 @@ public final class AppArtwork {
             int w = wordmark.getIntrinsicWidth();
             int h = wordmark.getIntrinsicHeight();
             if (w <= 0 || h <= 0) { w = 540; h = 200; }
-            float maxW = 396f;
-            float maxH = 146f;
+            float maxW = 412f;
+            float maxH = 152f;
             float scale = Math.min(maxW / w, maxH / h);
             int targetW = Math.max(1, Math.round(w * scale));
             int targetH = Math.max(1, Math.round(h * scale));
             int left = (CARD_W - targetW) / 2;
-            int top = (CARD_H - targetH) / 2;
+            int top = (CARD_H - targetH) / 2 - 2;
             Bitmap rawBmp = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888);
             Canvas wmCanvas = new Canvas(rawBmp);
             wordmark.setBounds(0, 0, targetW, targetH);
@@ -1029,37 +1114,45 @@ public final class AppArtwork {
             Bitmap wmBmp = processAlptugflixWordmark(rawBmp, focused);
             if (wmBmp != rawBmp && !rawBmp.isRecycled()) rawBmp.recycle();
 
-            // 1. 3D Bevel Drop Shadow underneath the entire wordmark (pop off the glass surface)
+            // 1. Deep 3D Bevel Extrusion Shadow underneath the entire wordmark
             Paint shadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-            shadowPaint.setColorFilter(new PorterDuffColorFilter(Color.argb(200, 0, 0, 0), PorterDuff.Mode.SRC_IN));
-            canvas.drawBitmap(wmBmp, left, top + 4f, shadowPaint);
+            shadowPaint.setColorFilter(new PorterDuffColorFilter(Color.argb(215, 0, 0, 0), PorterDuff.Mode.SRC_IN));
+            canvas.drawBitmap(wmBmp, left, top + 6f, shadowPaint);
 
-            // 2. Focused mode: Add vivid crimson neon glow directly behind the semi-transparent FLIX letters
+            // 2. Focused mode: Vivid multi-layer crimson neon tube glow behind FLIX
             if (focused) {
-                int splitX = Math.round(targetW * 0.638f);
+                int splitX = Math.round(targetW * 0.618f);
                 Bitmap flixBmp = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888);
                 Canvas fc = new Canvas(flixBmp);
                 fc.save();
                 fc.clipRect(splitX, 0, targetW, targetH);
                 fc.drawBitmap(wmBmp, 0, 0, null);
                 fc.restore();
-                drawBitmapNeonGlow(canvas, flixBmp, left, top, Color.parseColor("#FF1423"), 32f, 14f);
-                drawBitmapNeonGlow(canvas, flixBmp, left, top, Color.parseColor("#FF002B"), 16f, 8f);
+                drawBitmapNeonGlow(canvas, flixBmp, left, top, Color.parseColor("#FF0A2E"), 44f, 18f);
+                drawBitmapNeonGlow(canvas, flixBmp, left, top, Color.parseColor("#FF2E52"), 20f, 8f);
                 flixBmp.recycle();
             }
 
-            // 3. Crisp authentic metallic wordmark on top
+            // 3. Crisp authentic 3D wordmark on top
             Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
             canvas.drawBitmap(wmBmp, left, top, p);
             wmBmp.recycle();
         } else {
-            String title = "ALPTUĞFLIX";
-            Paint text = createCrispTextPaint(ctx, 56f, neon);
-            text.setLetterSpacing(0.06f);
-            float tw = text.measureText(title);
-            Paint.FontMetrics fm = text.getFontMetrics();
+            String leftPart = "ALPTUĞ";
+            String rightPart = "FLIX";
+            Paint pLeft = createCrispTextPaint(ctx, 56f, neon);
+            pLeft.setLetterSpacing(0.06f);
+            Paint pRight = createCrispTextPaint(ctx, 56f, neon);
+            pRight.setLetterSpacing(0.06f);
+            pRight.setColor(focused ? Color.parseColor("#FF2442") : Color.parseColor("#B54B52"));
+            if (focused) pRight.setShadowLayer(26f, 0f, 0f, Color.parseColor("#FF002B"));
+            float lw = pLeft.measureText(leftPart);
+            float rw = pRight.measureText(rightPart);
+            float sx = (CARD_W - (lw + rw)) / 2f;
+            Paint.FontMetrics fm = pLeft.getFontMetrics();
             float ty = (CARD_H / 2f) - ((fm.ascent + fm.descent) / 2f);
-            canvas.drawText(title, (CARD_W - tw) / 2f, ty, text);
+            canvas.drawText(leftPart, sx, ty, pLeft);
+            canvas.drawText(rightPart, sx + lw, ty, pRight);
         }
 
         return bmp;
@@ -1359,61 +1452,134 @@ public final class AppArtwork {
         return bmp;
     }
 
-    /** Generic Proportional Card: Room-matched executive hardware plaque + framed authentic app icon */
+    /**
+     * Generic Proportional 3D App Card:
+     * Preserves 100% of every third-party app logo's original colors, proportions, and sharp artwork
+     * while seating it inside a sculpted 3D theme-harmonized jewel housing (with extruded base shadow,
+     * room-matched bevel rim, and subtle non-destructive crystal dome luster).
+     */
     private static Bitmap createGenericProportionalCard(Context ctx, String label, Drawable rawIcon, int neon) {
         Bitmap bmp = Bitmap.createBitmap(CARD_W, CARD_H, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bmp);
         drawLiquidGlassCardBase(canvas, neon, 164f, CARD_H / 2f);
 
         if (rawIcon != null) {
-            int iconSize = 104;
-            int left = 104;
-            int top = (CARD_H - iconSize) / 2;
+            int iconBox = 112;
+            int left = 96;
+            int top = (CARD_H - iconBox) / 2 - 4;
 
-            // Precision recessed dark-glass medallion pedestal behind third-party icons
-            RectF pod = new RectF(left - 12f, top - 12f, left + iconSize + 12f, top + iconSize + 12f);
+            // Theme-harmonized 3D sculpted bezel housing around the un-distorted logo
+            String mat = activeMaterialKey();
+            int housingTop, housingBot, rimCol;
+            if (com.cinetv.launcher.service.ThemeManager.MAT_METAL.equals(mat)) {
+                housingTop = Color.argb(220, 66, 74, 88);
+                housingBot = Color.argb(235, 24, 28, 36);
+                rimCol = Color.argb(175, 232, 238, 248);
+            } else if (com.cinetv.launcher.service.ThemeManager.MAT_VELVET.equals(mat)
+                    || com.cinetv.launcher.service.ThemeManager.MAT_REDCARPET.equals(mat)) {
+                housingTop = Color.argb(225, 76, 16, 26);
+                housingBot = Color.argb(240, 26, 5, 9);
+                rimCol = Color.argb(185, 248, 212, 126);
+            } else if (com.cinetv.launcher.service.ThemeManager.MAT_WOOD.equals(mat)) {
+                housingTop = Color.argb(240, 242, 238, 229);
+                housingBot = Color.argb(245, 206, 200, 188);
+                rimCol = Color.argb(220, 255, 253, 248);
+            } else if (com.cinetv.launcher.service.ThemeManager.MAT_NEON.equals(mat)) {
+                housingTop = Color.argb(228, 30, 22, 58);
+                housingBot = Color.argb(242, 10, 10, 24);
+                rimCol = Color.argb(185, 56, 228, 250);
+            } else {
+                housingTop = Color.argb(220, 32, 52, 84);
+                housingBot = Color.argb(235, 11, 18, 34);
+                rimCol = Color.argb(175, 186, 230, 255);
+            }
+
+            // 1. Extruded 3D pedestal shadow beneath the logo housing
+            RectF pod = new RectF(left - 14f, top - 14f, left + iconBox + 14f, top + iconBox + 14f);
+            Paint podExtrude = new Paint(Paint.ANTI_ALIAS_FLAG);
+            podExtrude.setColor(Color.argb(215, 4, 6, 12));
+            podExtrude.setShadowLayer(22f, 0f, 10f, Color.argb(190, 0, 0, 0));
+            canvas.drawRoundRect(new RectF(pod.left, pod.top + 6f, pod.right, pod.bottom + 7f), 30f, 30f, podExtrude);
+
+            // 2. Sculpted 3D jewel housing body
             Paint podBg = new Paint(Paint.ANTI_ALIAS_FLAG);
-            podBg.setColor(Color.argb(95, 6, 8, 14));
-            podBg.setShadowLayer(16f, 0f, 6f, Color.argb(150, 0, 0, 0));
-            canvas.drawRoundRect(pod, 26f, 26f, podBg);
+            podBg.setShader(new LinearGradient(pod.left, pod.top, pod.left, pod.bottom,
+                    housingTop, housingBot, Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(pod, 30f, 30f, podBg);
 
-            Paint podRim = new Paint(Paint.ANTI_ALIAS_FLAG);
-            podRim.setStyle(Paint.Style.STROKE);
-            podRim.setStrokeWidth(1.4f);
-            podRim.setColor(Color.argb(65, 255, 255, 255));
-            canvas.drawRoundRect(pod, 26f, 26f, podRim);
+            // 3. Render original icon preserving exact intrinsic aspect ratio (zero distortion!)
+            int iw = rawIcon.getIntrinsicWidth();
+            int ih = rawIcon.getIntrinsicHeight();
+            int drawW = iconBox, drawH = iconBox;
+            if (iw > 0 && ih > 0 && iw != ih) {
+                float s = Math.min(iconBox / (float) iw, iconBox / (float) ih);
+                drawW = Math.max(1, Math.round(iw * s));
+                drawH = Math.max(1, Math.round(ih * s));
+            }
+            int dx = left + (iconBox - drawW) / 2;
+            int dy = top + (iconBox - drawH) / 2;
 
-            Bitmap iconBmp = Bitmap.createBitmap(iconSize, iconSize, Bitmap.Config.ARGB_8888);
+            Bitmap iconBmp = Bitmap.createBitmap(drawW, drawH, Bitmap.Config.ARGB_8888);
             Canvas icCanvas = new Canvas(iconBmp);
-            rawIcon.setBounds(0, 0, iconSize, iconSize);
+            rawIcon.setBounds(0, 0, drawW, drawH);
             rawIcon.draw(icCanvas);
 
+            // Subtle 3D floating elevation shadow directly from the icon's authentic silhouette
+            try {
+                Bitmap alpha = iconBmp.extractAlpha();
+                if (alpha != null) {
+                    Paint sh = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    sh.setColor(Color.argb(145, 0, 0, 0));
+                    sh.setMaskFilter(new BlurMaskFilter(7f, BlurMaskFilter.Blur.NORMAL));
+                    canvas.drawBitmap(alpha, dx, dy + 4f, sh);
+                    alpha.recycle();
+                }
+            } catch (Throwable ignored) {}
+
+            // Draw authentic un-distorted logo cleanly inside rounded mask
             Paint icPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
             canvas.save();
             Path icClip = new Path();
-            icClip.addRoundRect(new RectF(left, top, left + iconSize, top + iconSize), 20f, 20f, Path.Direction.CW);
+            icClip.addRoundRect(new RectF(left, top, left + iconBox, top + iconBox), 22f, 22f, Path.Direction.CW);
             canvas.clipPath(icClip);
-            canvas.drawBitmap(iconBmp, left, top, icPaint);
+            canvas.drawBitmap(iconBmp, dx, dy, icPaint);
+
+            // Non-destructive top-dome optical glass gloss (gives 3D enamel sheen while keeping 100% brand accuracy)
+            Paint dome = new Paint(Paint.ANTI_ALIAS_FLAG);
+            dome.setShader(new LinearGradient(
+                    left, top, left, top + iconBox * 0.42f,
+                    new int[]{Color.argb(56, 255, 255, 255), Color.argb(0, 255, 255, 255)},
+                    new float[]{0f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRect(left, top, left + iconBox, top + iconBox * 0.42f, dome);
             canvas.restore();
             if (!iconBmp.isRecycled()) iconBmp.recycle();
 
+            // 4. Precision theme-matched 3D bezel rim around the pedestal
+            Paint podRim = new Paint(Paint.ANTI_ALIAS_FLAG);
+            podRim.setStyle(Paint.Style.STROKE);
+            podRim.setStrokeWidth(2.0f);
+            podRim.setShader(new LinearGradient(pod.left, pod.top, pod.right, pod.bottom,
+                    new int[]{rimCol, Color.argb(45, 255, 255, 255), Color.argb(95, Color.red(neon), Color.green(neon), Color.blue(neon))},
+                    new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(pod, 30f, 30f, podRim);
+
             Paint text = createCrispTextPaint(ctx, label.length() > 13 ? 36f : (label.length() > 9 ? 42f : 46f), neon);
-            float maxTextW = CARD_W - (left + iconSize + 44f) - 28f;
+            float maxTextW = CARD_W - (left + iconBox + 48f) - 28f;
             String drawn = label;
             while (drawn.length() > 3 && text.measureText(drawn) > maxTextW) {
                 drawn = drawn.substring(0, drawn.length() - 1);
             }
             if (!drawn.equals(label)) drawn = drawn.trim() + "…";
             Paint.FontMetrics fm = text.getFontMetrics();
-            float ty = (CARD_H / 2f) - ((fm.ascent + fm.descent) / 2f);
-            canvas.drawText(drawn, left + iconSize + 36f, ty, text);
+            float ty = (CARD_H / 2f) - ((fm.ascent + fm.descent) / 2f) - 4f;
+            canvas.drawText(drawn, left + iconBox + 40f, ty, text);
             return bmp;
         }
 
         Paint text = createCrispTextPaint(ctx, 48f, neon);
         float tw = text.measureText(label);
         Paint.FontMetrics fm = text.getFontMetrics();
-        float ty = (CARD_H / 2f) - ((fm.ascent + fm.descent) / 2f);
+        float ty = (CARD_H / 2f) - ((fm.ascent + fm.descent) / 2f) - 4f;
         canvas.drawText(label, (CARD_W - tw) / 2f, ty, text);
         return bmp;
     }

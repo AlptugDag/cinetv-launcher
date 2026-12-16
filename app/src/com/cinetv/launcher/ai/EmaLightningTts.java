@@ -72,16 +72,25 @@ public final class EmaLightningTts {
     private static final int MAX_CACHE_FILES = 128;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
-    /** Synthesis orchestration runs here; sentence WAVs are fetched in parallel on bounded SYNTH pool. */
+    /** Synthesis orchestration runs here; never shared with background pre-warming so speech never queues behind prewarm. */
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "cinetv-gamze-voice");
-        t.setPriority(Thread.NORM_PRIORITY - 1);
+        t.setPriority(Thread.NORM_PRIORITY);
+        return t;
+    });
+    /** Background low-priority pre-warming executor, completely isolated from live speech playback. */
+    private static final ExecutorService PREWARM = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "cinetv-tts-prewarm");
+        t.setDaemon(true);
+        t.setPriority(Thread.MIN_PRIORITY);
         return t;
     });
     private static final AtomicInteger GENERATION = new AtomicInteger(0);
     private static final Object PLAYER_LOCK = new Object();
     private static MediaPlayer activePlayer;
     private static volatile boolean speaking;
+    private static volatile Runnable activeMeterRunnable;
+    private static volatile float smoothedEnergy = 0f;
 
     // AudioFocus transient ducking (API 23-25 & API 26+) so trailers/background video lower cleanly while Gamze speaks
     private static final Object FOCUS_LOCK = new Object();
@@ -100,8 +109,8 @@ public final class EmaLightningTts {
     private static volatile CountDownLatch nativeInitLatch;
 
     /** What Gamze says while she thinks; synthesised once and kept. */
-    public static final String[] FILLERS_TR = {"Hemen bakıyorum.", "Bir saniye.", "Hmm, güzel soru.", "Tamam, açıyorum.",
-            "Şuna bir bakayım.", "Anladım.", "Harika seçim."};
+    public static final String[] FILLERS_TR = {"Hemen bakıyorum.", "Bir saniye, rafları tarıyorum.", "Hmm, güzel soru, hemen bakayım.",
+            "Tamam, hemen açıyorum.", "Şuna bir göz atayım.", "Harika fikir, hemen buluyorum.", "Tamamdır, senin için araştırıyorum."};
 
     /** Returns configured speech speed (0.85x .. 1.30x, default 1.0x). */
     public static float speechSpeed(Context ctx) {
@@ -141,9 +150,13 @@ public final class EmaLightningTts {
     }
 
     public enum ProactiveMoment {
-        SEARCH,       // Level >= 1: Voice & written searches (TV & phone remote)
-        SYSTEM,       // Level >= 2: Background update completion
-        GREETING      // Level >= 3: TV wakeup greeting (only in Full Proactive mode)
+        SEARCH,           // Level >= 1: Voice & written searches (TV & phone remote)
+        SYSTEM,           // Level >= 2: Background update completion
+        GREETING,         // Level >= 2: TV wakeup greeting
+        DVD_OPEN,         // Level >= 2: Warm conversational remark when opening a DVD case
+        THEME_CHANGE,     // Level >= 2: Atmospheric comment when changing the room theme
+        SHELF_SWITCH,     // Level >= 2: Lively remark when browsing a new shelf
+        SCREENSAVER_WAKE  // Level >= 2: Welcome-back line when waking from screensaver
     }
 
     public static boolean allowsMoment(Context ctx, ProactiveMoment moment) {
@@ -151,9 +164,13 @@ public final class EmaLightningTts {
         int level = Prefs.ttsLevel(ctx);
         switch (moment) {
             case SEARCH:
+            case GREETING:
                 return level >= Prefs.TTS_LEVEL_SEARCH_ONLY;
             case SYSTEM:
-            case GREETING:
+            case DVD_OPEN:
+            case THEME_CHANGE:
+            case SHELF_SWITCH:
+            case SCREENSAVER_WAKE:
                 return level >= Prefs.TTS_LEVEL_BALANCED;
             default:
                 return false;
@@ -188,23 +205,23 @@ public final class EmaLightningTts {
         start(ctx.getApplicationContext(), rawText.toString(), onDone);
     }
 
-    private static final ExecutorService SYNTH = Executors.newFixedThreadPool(3, r -> {
+    private static final ExecutorService SYNTH = Executors.newFixedThreadPool(6, r -> {
         Thread t = new Thread(r, "cinetv-tts-synth");
         t.setDaemon(true);
         return t;
     });
 
-    /** Pre-synthesises and caches the EMA audio for {@code rawText} in the background so subsequent playback is instant. */
+    /** Pre-synthesises and caches the EMA audio for {@code rawText} on the isolated prewarm queue so live speech never blocks. */
     public static void prewarmText(final Context ctx, final CharSequence rawText) {
         if (ctx == null || rawText == null) return;
         final Context app = ctx.getApplicationContext();
         final String clean = normalizeForSpeech(rawText.toString());
         if (clean.isEmpty()) return;
-        final int snapGen = GENERATION.get();
-        SYNTH.execute(() -> {
+        PREWARM.execute(() -> {
             try {
                 for (String part : sentences(clean)) {
-                    getOrSynthesizeWav(app, part, snapGen);
+                    if (speaking) return;
+                    getOrSynthesizeWav(app, part, GENERATION.get());
                 }
             } catch (Throwable ignored) {
             }
@@ -256,37 +273,59 @@ public final class EmaLightningTts {
                     futures.add(SYNTH.submit(() -> getOrSynthesizeWav(app, part, gen)));
                 }
                 CountDownLatch previous = null;
-                boolean playedAny = false;
                 for (int i = 0; i < futures.size(); i++) {
-                    if (gen != GENERATION.get()) return;
+                    if (gen != GENERATION.get()) {
+                        cancelRemainingFutures(futures, i);
+                        return;
+                    }
                     File wav = null;
                     try {
-                        wav = futures.get(i).get(16, TimeUnit.SECONDS);
+                        wav = futures.get(i).get(10, TimeUnit.SECONDS);
                     } catch (Throwable ignored) {
+                        futures.get(i).cancel(true);
                     }
-                    if (gen != GENERATION.get()) return;
-                    if (previous != null) previous.await(30, TimeUnit.SECONDS);
-                    if (gen != GENERATION.get()) return;
+                    if (gen != GENERATION.get()) {
+                        cancelRemainingFutures(futures, i + 1);
+                        return;
+                    }
+                    if (previous != null) previous.await(25, TimeUnit.SECONDS);
+                    if (gen != GENERATION.get()) {
+                        cancelRemainingFutures(futures, i + 1);
+                        return;
+                    }
                     if (wav != null && wav.exists() && wav.length() > 512) {
-                        playedAny = true;
                         previous = playWavFile(app, wav, gen);
-                    } else if (!playedAny && i == 0) {
-                        // Seamless offline/error safety fallback: never leave the viewer in silence
-                        speakWithNativeFallback(app, clean, gen);
+                    } else {
+                        // Seamless per-sentence fallback: if sentence 0 or ANY later sentence fails/times out,
+                        // speak all remaining sentences via Android native TTS so no phrase is ever dropped!
+                        cancelRemainingFutures(futures, i + 1);
+                        StringBuilder remaining = new StringBuilder();
+                        for (int j = i; j < parts.size(); j++) {
+                            if (remaining.length() > 0) remaining.append(' ');
+                            remaining.append(parts.get(j));
+                        }
+                        speakWithNativeFallback(app, remaining.toString(), gen);
                         return;
                     }
                 }
-                if (previous != null) previous.await(30, TimeUnit.SECONDS);
+                if (previous != null) previous.await(25, TimeUnit.SECONDS);
             } catch (Throwable t) {
                 Log.w(TAG, "Voice failed: " + t.getMessage());
             } finally {
                 if (gen == GENERATION.get()) {
                     speaking = false;
+                    stopVoiceMeter(true);
                     abandonTransientDucking();
                     if (onDone != null) MAIN.post(onDone);
                 }
             }
         });
+    }
+
+    private static void cancelRemainingFutures(List<Future<File>> futures, int fromIdx) {
+        for (int k = fromIdx; k < futures.size(); k++) {
+            try { futures.get(k).cancel(true); } catch (Throwable ignored) {}
+        }
     }
 
     /**
@@ -311,11 +350,13 @@ public final class EmaLightningTts {
     public static void stop() {
         GENERATION.incrementAndGet();
         speaking = false;
+        stopVoiceMeter(true);
         stopActivePlayback();
         abandonTransientDucking();
     }
 
     private static void stopActivePlayback() {
+        stopVoiceMeter(false);
         synchronized (PLAYER_LOCK) {
             if (activePlayer != null) {
                 try {
@@ -342,7 +383,7 @@ public final class EmaLightningTts {
                 focusAudioManager = am;
                 if (Build.VERSION.SDK_INT >= 26) {
                     AudioAttributes attrs = new AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
                             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                             .build();
                     AudioFocusRequest req = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
@@ -748,6 +789,7 @@ public final class EmaLightningTts {
             }
             long now = SystemClock.elapsedRealtime();
             String wavUrl = null;
+            // Fast single pass per healthy space (never 4x sequential blocking retries inside one utterance)
             if (now - cpuFailedAt > SKIP_FAILED_MS) {
                 wavUrl = callGradioSpace(CPU_SPACE, payload(text, true), gen);
                 if (wavUrl == null && gen == GENERATION.get()) cpuFailedAt = now;
@@ -756,16 +798,8 @@ public final class EmaLightningTts {
                 wavUrl = callGradioSpace(GPU_SPACE, payload(text, false), gen);
                 if (wavUrl == null && gen == GENERATION.get()) gpuFailedAt = now;
             }
-            if (wavUrl == null && gen == GENERATION.get()) {
-                wavUrl = callGradioSpace(CPU_SPACE, payload(text, true), gen);
-                if (wavUrl != null) cpuFailedAt = -SKIP_FAILED_MS;
-            }
-            if (wavUrl == null && gen == GENERATION.get()) {
-                wavUrl = callGradioSpace(GPU_SPACE, payload(text, false), gen);
-                if (wavUrl != null) gpuFailedAt = -SKIP_FAILED_MS;
-            }
             if (wavUrl != null && gen == GENERATION.get()) {
-                wavBytes = downloadBytes(wavUrl, 12_000);
+                wavBytes = downloadBytes(wavUrl, 8_000);
                 cached = emaCached;
             }
         }
@@ -806,11 +840,11 @@ public final class EmaLightningTts {
         }
     }
 
-    /** Synthesises the thinking fillers once, at idle, so they play instantly later. */
+    /** Synthesises the thinking fillers once on the isolated prewarm queue so live speech never blocks. */
     public static void prewarmFillers(final Context ctx) {
         if (ctx == null || !isEnabled(ctx) || !"tr".equals(Locale.getDefault().getLanguage())) return;
         final Context app = ctx.getApplicationContext();
-        WORKER.execute(() -> {
+        PREWARM.execute(() -> {
             for (String f : FILLERS_TR) {
                 if (speaking) return;
                 getOrSynthesizeWav(app, normalizeForSpeech(f), GENERATION.get());
@@ -818,11 +852,10 @@ public final class EmaLightningTts {
         });
     }
 
-    /** A random filler; a cached clip, so it plays at once. */
+    /** A varied non-repeating filler; cached clips play instantly. */
     public static String filler(String query) {
-        String q = query == null ? "" : query.toLowerCase(new Locale("tr"));
-        if (q.matches(".*\\b(aç|oynat|başlat|izle)\\b.*")) return "Tamam, açıyorum.";
-        return FILLERS_TR[(int) (Math.random() * 3)];
+        boolean tr = "tr".equals(Locale.getDefault().getLanguage());
+        return VoiceCompanion.thinkingFiller(query, tr);
     }
 
     private static String callGradioSpace(String callUrl, String jsonPayload, int gen) {
@@ -832,8 +865,8 @@ public final class EmaLightningTts {
             URL url = new URL(callUrl);
             postConn = (HttpURLConnection) url.openConnection();
             postConn.setRequestMethod("POST");
-            postConn.setConnectTimeout(6000);
-            postConn.setReadTimeout(8000);
+            postConn.setConnectTimeout(4000);
+            postConn.setReadTimeout(6500);
             postConn.setDoOutput(true);
             postConn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
             postConn.setRequestProperty("Accept", "application/json");
@@ -854,8 +887,8 @@ public final class EmaLightningTts {
             URL streamUrl = new URL(callUrl + "/" + eventId);
             sseConn = (HttpURLConnection) streamUrl.openConnection();
             sseConn.setRequestMethod("GET");
-            sseConn.setConnectTimeout(6000);
-            sseConn.setReadTimeout(12000);
+            sseConn.setConnectTimeout(4000);
+            sseConn.setReadTimeout(8500);
             sseConn.setRequestProperty("Accept", "text/event-stream");
             sseConn.setRequestProperty("User-Agent", "CineTV-EMA-Lightning/1.0 (" + MODEL_ID + ")");
 
@@ -893,6 +926,169 @@ public final class EmaLightningTts {
         return null;
     }
 
+    /**
+     * Pure JVM-testable 16-bit PCM WAV amplitude envelope extractor: computes normalized RMS
+     * energy buckets in {@code [0, 1]} so room glows, bokeh orbs, and focused halos pulse in
+     * tight visual harmony with Gamze's voice.
+     */
+    public static float[] extractWavEnvelope(byte[] wavBytes, int defaultSampleRate, int bucketMs) {
+        if (wavBytes == null || wavBytes.length < 48 || bucketMs <= 0) return new float[0];
+        int sampleRate = Math.max(8000, defaultSampleRate);
+        int channels = 1;
+        int dataOffset = 44;
+        int dataLen = wavBytes.length - 44;
+        // Parse RIFF/WAVE chunks cleanly so extra metadata chunks never shift sample reads
+        if (wavBytes[0] == 'R' && wavBytes[1] == 'I' && wavBytes[2] == 'F' && wavBytes[3] == 'F') {
+            int pos = 12;
+            while (pos + 8 <= wavBytes.length) {
+                int c0 = wavBytes[pos] & 0xFF, c1 = wavBytes[pos + 1] & 0xFF,
+                        c2 = wavBytes[pos + 2] & 0xFF, c3 = wavBytes[pos + 3] & 0xFF;
+                int chunkSize = (wavBytes[pos + 4] & 0xFF)
+                        | ((wavBytes[pos + 5] & 0xFF) << 8)
+                        | ((wavBytes[pos + 6] & 0xFF) << 16)
+                        | ((wavBytes[pos + 7] & 0xFF) << 24);
+                if (chunkSize < 0) break;
+                int bodyPos = pos + 8;
+                if (c0 == 'f' && c1 == 'm' && c2 == 't' && c3 == ' ' && bodyPos + 16 <= wavBytes.length) {
+                    int ch = (wavBytes[bodyPos + 2] & 0xFF) | ((wavBytes[bodyPos + 3] & 0xFF) << 8);
+                    int sr = (wavBytes[bodyPos + 4] & 0xFF)
+                            | ((wavBytes[bodyPos + 5] & 0xFF) << 8)
+                            | ((wavBytes[bodyPos + 6] & 0xFF) << 16)
+                            | ((wavBytes[bodyPos + 7] & 0xFF) << 24);
+                    if (ch >= 1 && ch <= 2) channels = ch;
+                    if (sr >= 8000 && sr <= 96000) sampleRate = sr;
+                } else if (c0 == 'd' && c1 == 'a' && c2 == 't' && c3 == 'a') {
+                    dataOffset = bodyPos;
+                    dataLen = Math.min(chunkSize, wavBytes.length - bodyPos);
+                    break;
+                }
+                pos = bodyPos + chunkSize + (chunkSize & 1);
+            }
+        }
+        int bytesPerFrame = Math.max(2, channels * 2);
+        int totalFrames = Math.max(0, dataLen / bytesPerFrame);
+        int framesPerBucket = Math.max(1, (sampleRate * bucketMs) / 1000);
+        int bucketCount = (totalFrames + framesPerBucket - 1) / framesPerBucket;
+        if (bucketCount <= 0) return new float[0];
+        float[] env = new float[bucketCount];
+        float peak = 0.001f;
+        for (int b = 0; b < bucketCount; b++) {
+            int fStart = b * framesPerBucket;
+            int fEnd = Math.min(totalFrames, fStart + framesPerBucket);
+            double sumSq = 0d;
+            int count = 0;
+            // Subsample every 4th frame for ultra-fast O(N/4) analysis (<1ms on TV CPU)
+            for (int f = fStart; f < fEnd; f += 4) {
+                int off = dataOffset + f * bytesPerFrame;
+                if (off + 1 >= wavBytes.length) break;
+                short s = (short) ((wavBytes[off] & 0xFF) | (wavBytes[off + 1] << 8));
+                double norm = s / 32768.0;
+                sumSq += norm * norm;
+                count++;
+            }
+            float rms = count > 0 ? (float) Math.sqrt(sumSq / count) : 0f;
+            env[b] = rms;
+            if (rms > peak) peak = rms;
+        }
+        float invPeak = peak > 0.02f ? (1f / peak) : 1f;
+        for (int b = 0; b < bucketCount; b++) {
+            // Slight perceptual gamma curve (pow 0.72) so natural speech syllables glow expressively
+            float v = Math.min(1f, env[b] * invPeak);
+            env[b] = v < 0.03f ? 0f : (float) Math.pow(v, 0.72);
+        }
+        return env;
+    }
+
+    private static float[] readEnvelopeFromFile(File wavFile) {
+        try {
+            long len = wavFile.length();
+            if (len < 64 || len > 4 * 1024 * 1024) return new float[0];
+            byte[] data = new byte[(int) len];
+            try (java.io.FileInputStream fis = new java.io.FileInputStream(wavFile)) {
+                int off = 0, n;
+                while (off < data.length && (n = fis.read(data, off, data.length - off)) > 0) off += n;
+            }
+            return extractWavEnvelope(data, SAMPLE_RATE, 50);
+        } catch (Throwable ignored) {
+            return new float[0];
+        }
+    }
+
+    private static void startWavVoiceMeter(final MediaPlayer mp, final float[] envelope, final int gen) {
+        stopVoiceMeter(false);
+        Runnable r = new Runnable() {
+            @Override
+            public void run() {
+                if (gen != GENERATION.get() || activeMeterRunnable != this) return;
+                float target = 0f;
+                try {
+                    synchronized (PLAYER_LOCK) {
+                        if (activePlayer == mp && mp.isPlaying()) {
+                            int posMs = mp.getCurrentPosition();
+                            if (envelope != null && envelope.length > 0) {
+                                int idx = Math.max(0, Math.min(envelope.length - 1, posMs / 50));
+                                target = envelope[idx];
+                            } else {
+                                double sec = posMs * 0.001;
+                                target = (float) (0.34 + 0.50 * Math.abs(Math.sin(sec * 7.4) * Math.cos(sec * 3.1)));
+                            }
+                        } else {
+                            stopVoiceMeter(true);
+                            return;
+                        }
+                    }
+                } catch (Throwable ignored) {
+                    stopVoiceMeter(true);
+                    return;
+                }
+                smoothedEnergy = com.cinetv.launcher.ui.SpatialOptics.smoothSpeechEnergy(target, smoothedEnergy);
+                com.cinetv.launcher.ui.SpatialOptics.setSpeechEnergy(smoothedEnergy);
+                MAIN.postDelayed(this, 33L);
+            }
+        };
+        activeMeterRunnable = r;
+        MAIN.post(r);
+    }
+
+    private static void startNativeVoiceMeter(final int gen) {
+        stopVoiceMeter(false);
+        final long startMs = SystemClock.uptimeMillis();
+        Runnable r = new Runnable() {
+            @Override
+            public void run() {
+                if (gen != GENERATION.get() || activeMeterRunnable != this || !speaking) {
+                    stopVoiceMeter(true);
+                    return;
+                }
+                double sec = (SystemClock.uptimeMillis() - startMs) * 0.001;
+                float target = (float) (0.28 + 0.58 * Math.abs(Math.sin(sec * 7.2) * Math.cos(sec * 3.1 + 0.4)));
+                smoothedEnergy = com.cinetv.launcher.ui.SpatialOptics.smoothSpeechEnergy(target, smoothedEnergy);
+                com.cinetv.launcher.ui.SpatialOptics.setSpeechEnergy(smoothedEnergy);
+                MAIN.postDelayed(this, 33L);
+            }
+        };
+        activeMeterRunnable = r;
+        MAIN.post(r);
+    }
+
+    private static void stopVoiceMeter(boolean decayToZero) {
+        Runnable prev = activeMeterRunnable;
+        activeMeterRunnable = null;
+        if (prev != null) MAIN.removeCallbacks(prev);
+        if (decayToZero) {
+            Runnable decay = new Runnable() {
+                @Override
+                public void run() {
+                    if (activeMeterRunnable != null) return;
+                    smoothedEnergy = com.cinetv.launcher.ui.SpatialOptics.smoothSpeechEnergy(0f, smoothedEnergy);
+                    com.cinetv.launcher.ui.SpatialOptics.setSpeechEnergy(smoothedEnergy);
+                    if (smoothedEnergy > 0.005f) MAIN.postDelayed(this, 33L);
+                }
+            };
+            MAIN.post(decay);
+        }
+    }
+
     /** Starts a clip; the returned latch opens when it has finished (or failed). */
     private static CountDownLatch playWavFile(Context ctx, File wavFile, int gen) {
         final CountDownLatch done = new CountDownLatch(1);
@@ -900,12 +1096,13 @@ public final class EmaLightningTts {
             done.countDown();
             return done;
         }
+        final float[] envelope = readEnvelopeFromFile(wavFile);
         synchronized (PLAYER_LOCK) {
             try {
                 MediaPlayer mp = new MediaPlayer();
-                // The assistant stream follows the TV's volume; navigation guidance is muted on many TVs.
+                // Always route through USAGE_MEDIA + CONTENT_TYPE_SPEECH: USAGE_ASSISTANT is muted on many Android TV ROMs.
                 mp.setAudioAttributes(new AudioAttributes.Builder()
-                        .setUsage((android.os.Build.VERSION.SDK_INT >= 26 ? AudioAttributes.USAGE_ASSISTANT : AudioAttributes.USAGE_MEDIA))
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
                         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                         .build());
                 mp.setDataSource(wavFile.getAbsolutePath());
@@ -916,6 +1113,7 @@ public final class EmaLightningTts {
                         } catch (Throwable ignored) {}
                         if (activePlayer == player) activePlayer = null;
                     }
+                    stopVoiceMeter(true);
                     done.countDown();
                 });
                 mp.setOnErrorListener((player, what, extra) -> {
@@ -925,6 +1123,7 @@ public final class EmaLightningTts {
                         } catch (Throwable ignored) {}
                         if (activePlayer == player) activePlayer = null;
                     }
+                    stopVoiceMeter(true);
                     done.countDown();
                     return true;
                 });
@@ -955,8 +1154,10 @@ public final class EmaLightningTts {
                 }
                 activePlayer = mp;
                 mp.start();
+                startWavVoiceMeter(mp, envelope, gen);
             } catch (Throwable t) {
                 Log.w(TAG, "Clip failed: " + t.getMessage());
+                stopVoiceMeter(true);
                 done.countDown();
             }
         }
@@ -976,16 +1177,37 @@ public final class EmaLightningTts {
             Locale loc = "tr".equals(Locale.getDefault().getLanguage()) ? new Locale("tr", "TR") : Locale.US;
             try { tts.setLanguage(loc); } catch (Throwable ignored) {}
             try { tts.setSpeechRate(speechSpeed(ctx)); } catch (Throwable ignored) {}
+            try {
+                tts.setAudioAttributes(new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build());
+            } catch (Throwable ignored) {}
             final String uid = "cinetv-" + gen;
             final CountDownLatch done = new CountDownLatch(1);
             tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-                @Override public void onStart(String utteranceId) {}
-                @Override public void onDone(String utteranceId) { if (uid.equals(utteranceId)) done.countDown(); }
-                @Override public void onError(String utteranceId) { if (uid.equals(utteranceId)) done.countDown(); }
+                @Override public void onStart(String utteranceId) {
+                    if (uid.equals(utteranceId)) startNativeVoiceMeter(gen);
+                }
+                @Override public void onDone(String utteranceId) {
+                    if (uid.equals(utteranceId)) {
+                        stopVoiceMeter(true);
+                        done.countDown();
+                    }
+                }
+                @Override public void onError(String utteranceId) {
+                    if (uid.equals(utteranceId)) {
+                        stopVoiceMeter(true);
+                        done.countDown();
+                    }
+                }
             });
+            startNativeVoiceMeter(gen);
             tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, uid);
             done.await(25, TimeUnit.SECONDS);
+            stopVoiceMeter(true);
         } catch (Throwable t) {
+            stopVoiceMeter(true);
             Log.d(TAG, "Native TTS fallback skipped: " + t.getMessage());
         }
     }

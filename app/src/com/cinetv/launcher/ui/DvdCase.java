@@ -215,12 +215,12 @@ public final class DvdCase {
                 insertFoilStroke = Color.argb(125, 242, 186, 73);
                 break;
             case "closet":
-                // Criterion archival smoked-walnut / charcoal matte Scanavo collector shell
-                shellGrad = new int[]{0xFF2E261F, 0xFF1D1814, 0xFF100D0B};
-                bevelGrad = new int[]{0xC8F3E7D3, 0x6CC89B6E, 0xA8000000};
-                shoulderTint = Color.argb(38, 243, 231, 211);
-                foilTint = 0xFFF3E7D3;
-                insertFoilStroke = Color.argb(95, 218, 188, 152);
+                // Matte off-white ("kirli beyaz") gallery collector Scanavo shell with pearl bevel
+                shellGrad = new int[]{0xFFEBE7DE, 0xFFD9D4C9, 0xFFBDB7AA};
+                bevelGrad = new int[]{0xECFFFFFF, 0x9CE2DDD2, 0x88424448};
+                shoulderTint = Color.argb(58, 255, 253, 248);
+                foilTint = 0xFFFAF8F3;
+                insertFoilStroke = Color.argb(115, 224, 220, 210);
                 break;
             case "neon":
                 // Rain-slicked Tokyo-Noir cyber-polycarbonate shell with dual rose/cyan edge catch
@@ -557,7 +557,7 @@ public final class DvdCase {
         switch (currentTheme) {
             case "metal": capColor = 0xFF252A34; foilColor = 0xFFE8DCC8; break;
             case "cinema": capColor = 0xFF2A060B; foilColor = 0xFFF7D783; break;
-            case "closet": capColor = 0xFF201A15; foilColor = 0xFFF3E7D3; break;
+            case "closet": capColor = 0xFFDCD7CC; foilColor = 0xFFF8F6F0; break;
             case "neon": capColor = 0xFF0E0B1E; foilColor = 0xFF67E8F9; break;
             case "redcarpet": capColor = 0xFF3A050D; foilColor = 0xFFFFE598; break;
             default: capColor = 0xFF0E1F38; foilColor = 0xFFE0F2FE; break;
@@ -763,7 +763,7 @@ public final class DvdCase {
                 cols = new int[]{0xFF2A060B, 0xFF6E261E, 0xFF1A0306};
                 break;
             case "closet":
-                cols = new int[]{0xFF231C16, 0xFF4A3B2D, 0xFF18130F};
+                cols = new int[]{0xFFD4CFC4, 0xFFF2EFE8, 0xFFB8B2A5};
                 break;
             case "neon":
                 cols = new int[]{0xFF100C22, 0xFF3E1F4E, 0xFF0A1B2E};

@@ -245,8 +245,8 @@ public class GlassBevelView extends View {
 
         // 1. Volumetric focus halo tinted to the room's natural specular
         if (focusProgress > 0.02f) {
-            final float auraWidth = 3.2f + focusProgress * 2.8f;
-            final int auraAlpha = (int) (68 * focusProgress);
+            final float auraWidth = 4.2f + focusProgress * 3.8f;
+            final int auraAlpha = (int) (112 * focusProgress);
             auraPaint.setStrokeWidth(auraWidth);
             auraPaint.setColor(Color.argb(auraAlpha, Color.red(cachedAuraRgb), Color.green(cachedAuraRgb), Color.blue(cachedAuraRgb)));
             if (isCircle) {
@@ -294,8 +294,8 @@ public class GlassBevelView extends View {
                 return new int[]{Color.argb(aTop, 255, 226, 152), Color.argb(aMid, 242, 186, 73),
                         Color.argb(aMid - 24, 168, 114, 34), Color.argb(aBot, 242, 186, 73)};
             case com.cinetv.launcher.service.ThemeManager.MAT_WOOD:
-                return new int[]{Color.argb(aTop, 248, 240, 226), Color.argb(aMid, 208, 174, 134),
-                        Color.argb(aMid - 28, 138, 108, 76), Color.argb(aBot, 232, 210, 180)};
+                return new int[]{Color.argb(aTop, 255, 254, 250), Color.argb(aMid, 224, 220, 212),
+                        Color.argb(aMid - 28, 168, 165, 158), Color.argb(aBot, 244, 241, 234)};
             case com.cinetv.launcher.service.ThemeManager.MAT_NEON:
                 return new int[]{Color.argb(aTop, 255, 118, 154), Color.argb(aMid, 244, 63, 94),
                         Color.argb(aMid - 18, 139, 92, 246), Color.argb(aBot, 34, 211, 238)};
@@ -312,7 +312,7 @@ public class GlassBevelView extends View {
         switch (mat) {
             case com.cinetv.launcher.service.ThemeManager.MAT_METAL: return Color.rgb(226, 214, 194);
             case com.cinetv.launcher.service.ThemeManager.MAT_VELVET: return Color.rgb(245, 200, 108);
-            case com.cinetv.launcher.service.ThemeManager.MAT_WOOD: return Color.rgb(240, 222, 196);
+            case com.cinetv.launcher.service.ThemeManager.MAT_WOOD: return Color.rgb(245, 242, 235);
             case com.cinetv.launcher.service.ThemeManager.MAT_NEON: return Color.rgb(160, 220, 255);
             case com.cinetv.launcher.service.ThemeManager.MAT_REDCARPET: return Color.rgb(255, 228, 148);
             default: return Color.rgb(224, 244, 255);

@@ -24,6 +24,7 @@ public final class SpatialOptics {
     private static volatile float lastDirX = 0f;
     private static volatile float lastDirY = 0f;
     private static volatile int focusAccent = 0xFF7DD3FC;
+    private static volatile float speechEnergy = 0f;
 
     private static final List<WeakReference<Runnable>> listeners = new ArrayList<>();
 
@@ -124,6 +125,33 @@ public final class SpatialOptics {
 
     public static int focusAccent() {
         return focusAccent;
+    }
+
+    /** Current real-time TTS voice energy in {@code [0, 1]} driving glow/bokeh/halo reactivity. */
+    public static float speechEnergy() {
+        return speechEnergy;
+    }
+
+    /**
+     * Pure attack/release envelope smoother for voice-reactive visuals: fast punchy attack (0.48)
+     * so glows bloom right on each spoken syllable, smooth warm release (0.18) between words.
+     */
+    public static float smoothSpeechEnergy(float targetRms, float current) {
+        float t = clamp(targetRms, 0f, 1f);
+        float c = clamp(current, 0f, 1f);
+        float alpha = t > c ? 0.48f : 0.18f;
+        float next = c + (t - c) * alpha;
+        return next < 0.004f ? 0f : clamp(next, 0f, 1f);
+    }
+
+    /** Updates global TTS voice energy and wakes visual listeners when it changes perceptibly. */
+    public static void setSpeechEnergy(float energy) {
+        float next = clamp(energy, 0f, 1f);
+        if (next < 0.004f) next = 0f;
+        float prev = speechEnergy;
+        if (Math.abs(next - prev) < 0.012f && (next > 0f || prev == 0f)) return;
+        speechEnergy = next;
+        notifyListeners();
     }
 
     public static void updateFocus(float x, float y, float width, float height, int accent) {

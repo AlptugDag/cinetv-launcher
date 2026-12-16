@@ -269,6 +269,7 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
             @Override
             public void onFocusCase(DvdCaseView view, int accent) {
                 home.environment.focusOn(view, accent);
+                home.setFocusedMovieColor(accent);
                 com.cinetv.launcher.device.AmbilightSync.updateColor(MainActivity.this, accent);
                 final Movie m = home.shelf.focusedMovie();
                 if (m != null) prefetchMovie(m);
@@ -305,17 +306,30 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
                 categoryPageOffset = 0;
                 categoryExhausted = false;
                 loadingMore = false;
+                int gColor = com.cinetv.launcher.ui.ShelfRail.genreColor(category, name);
+                home.setActiveGenre(gColor, true);
                 home.shelfLabel.setText(getString(R.string.shelf_building, name).toUpperCase(Locale.getDefault()));
                 requestGenreShelf(name, category, selectedCategorySpin);
             }
 
             @Override
+            public void onHoverGenre(String name, MovieCatalog.Category category, int genreColor) {
+                home.shelfLabel.setGenreColor(genreColor, true);
+            }
+
+            @Override
             public void onUp() {
+                int activeColor = com.cinetv.launcher.ui.ShelfRail.genreColor(selectedCategory,
+                        selectedCategoryName != null ? selectedCategoryName : home.shelfLabel.getText().toString());
+                home.shelfLabel.setGenreColor(activeColor, selectedCategory != null || activeColor != 0xFF7DD3FC);
                 home.shelf.requestFocus();
             }
 
             @Override
             public void onDown() {
+                int activeColor = com.cinetv.launcher.ui.ShelfRail.genreColor(selectedCategory,
+                        selectedCategoryName != null ? selectedCategoryName : home.shelfLabel.getText().toString());
+                home.shelfLabel.setGenreColor(activeColor, selectedCategory != null || activeColor != 0xFF7DD3FC);
                 home.apps.focusDock(0);
             }
         });
@@ -835,24 +849,10 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         boolean tr = "tr".equals(Locale.getDefault().getLanguage());
         String name = com.cinetv.launcher.ai.GamzeMemory.name(this);
 
-        String greeting;
-        if (tr) {
-            String salute = hour >= 5 && hour < 12 ? "Günaydın" : hour >= 12 && hour < 18 ? "İyi günler"
-                    : hour >= 18 && hour < 23 ? "İyi akşamlar" : "İyi geceler";
-            if (!name.isEmpty()) salute += " " + name;
-            String[] lines = hour >= 23 || hour < 5
-                    ? new String[]{"Gece yarısı filmi için tam vakit.", "Sessiz bir gece, iyi bir film. Vitrin hazır.", "Uykun yoksa sana göre birkaç şey seçtim."}
-                    : hour >= 18
-                    ? new String[]{"Bu akşam için vitrini hazırladım.", "Akşamın filmi seni bekliyor.", "Ne izlemek istersin? Bana söylemen yeterli."}
-                    : new String[]{"Vitrin hazır.", "Bugün için birkaç güzel seçim yaptım.", "Bir şey arıyorsan bana söyle, bulayım."};
-            StringBuilder sb = new StringBuilder(salute).append(". ").append(lines[(int) (System.currentTimeMillis() / 1000 % lines.length)]);
-            greeting = sb.toString();
-        } else {
-            String salute = hour >= 5 && hour < 12 ? "Good morning" : hour >= 12 && hour < 18 ? "Good afternoon" : "Good evening";
-            greeting = salute + (name.isEmpty() ? "" : " " + name) + ". The shelf is ready; just tell me what you feel like watching.";
-        }
+        String greeting = com.cinetv.launcher.ai.VoiceCompanion.greeting(hour, name, tr);
 
-        com.cinetv.launcher.ai.EmaLightningTts.speak(this, greeting);
+        com.cinetv.launcher.ai.EmaLightningTts.speakMoment(this,
+                com.cinetv.launcher.ai.EmaLightningTts.ProactiveMoment.GREETING, greeting);
         if (home != null) {
             home.showBubble(greeting, false, 6000);
         }
@@ -1353,6 +1353,12 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         home.screensaver.setVisibility(View.GONE);
         home.environment.resume();
         handler.removeCallbacks(sleepPanel);
+        if (com.cinetv.launcher.ai.VoiceCompanion.canSpeak("wake", android.os.SystemClock.elapsedRealtime(), 180_000L)) {
+            boolean tr = "tr".equals(Locale.getDefault().getLanguage());
+            String line = com.cinetv.launcher.ai.VoiceCompanion.screensaverWoke(tr);
+            com.cinetv.launcher.ai.EmaLightningTts.speakMoment(this,
+                    com.cinetv.launcher.ai.EmaLightningTts.ProactiveMoment.SCREENSAVER_WAKE, line);
+        }
     }
 
     // ---- header -----------------------------------------------------------------------------------
@@ -2092,7 +2098,10 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
 
         home.shelfLabel.setText(cleanTitle.toUpperCase(Locale.getDefault()));
         if (!searchResults) home.hideNuvioSearchAction();
-        home.rail.setActive(remember && selectedCategory != null ? cleanTitle : "");
+        boolean hasSelectedGenre = remember && selectedCategory != null;
+        home.rail.setActive(hasSelectedGenre ? cleanTitle : "");
+        int shelfGenreColor = com.cinetv.launcher.ui.ShelfRail.genreColor(selectedCategory, cleanTitle);
+        home.setActiveGenre(shelfGenreColor, hasSelectedGenre || shelfGenreColor != 0xFF7DD3FC);
         if (!duplicateContent) {
             boolean useCircular = !(searchResults || selectedCategory != null)
                     || (movies != null && movies.size() >= 9);
@@ -2596,6 +2605,13 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
             home.opening.setSourceView(from);
             home.opening.play(from.dvdCase(), m, new RectF(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2), 0, cb);
             writeInnerNote(m, from.dvdCase());
+            if (com.cinetv.launcher.ai.VoiceCompanion.canSpeak("dvd_open", android.os.SystemClock.elapsedRealtime(), 45_000L)) {
+                boolean tr = "tr".equals(Locale.getDefault().getLanguage());
+                double score = m.imdbScore > 0 ? m.imdbScore : m.rating;
+                String line = com.cinetv.launcher.ai.VoiceCompanion.dvdOpened(m.coverTitle(), m.year, score, tr);
+                com.cinetv.launcher.ai.EmaLightningTts.speakMoment(this,
+                        com.cinetv.launcher.ai.EmaLightningTts.ProactiveMoment.DVD_OPEN, line);
+            }
             return;
         }
         // Opened from the phone or search: bake a case from the poster first.
@@ -2614,6 +2630,13 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
                 home.opening.setSourceView(null);
                 home.opening.play(dvd, m, new RectF(cx - cw / 2f, cy + ch * 0.4f, cx + cw / 2f, cy + ch * 1.4f), 3200, cb);
                 writeInnerNote(m, dvd);
+                if (com.cinetv.launcher.ai.VoiceCompanion.canSpeak("dvd_open", android.os.SystemClock.elapsedRealtime(), 45_000L)) {
+                    boolean tr = "tr".equals(Locale.getDefault().getLanguage());
+                    double score = m.imdbScore > 0 ? m.imdbScore : m.rating;
+                    String line = com.cinetv.launcher.ai.VoiceCompanion.dvdOpened(m.coverTitle(), m.year, score, tr);
+                    com.cinetv.launcher.ai.EmaLightningTts.speakMoment(MainActivity.this,
+                            com.cinetv.launcher.ai.EmaLightningTts.ProactiveMoment.DVD_OPEN, line);
+                }
             });
         });
     }
@@ -2896,7 +2919,15 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         String wp = ThemeManager.wallpaperNow(t);
         String caption = ThemeManager.caption(this, wp);
         home.caption.setText(caption == null ? "" : caption);
-        if (persist) loadApps(true);
+        if (persist) {
+            loadApps(true);
+            if (com.cinetv.launcher.ai.VoiceCompanion.canSpeak("theme_change", android.os.SystemClock.elapsedRealtime(), 8_000L)) {
+                boolean tr = "tr".equals(Locale.getDefault().getLanguage());
+                String line = com.cinetv.launcher.ai.VoiceCompanion.themeChanged(t.id, tr);
+                com.cinetv.launcher.ai.EmaLightningTts.speakMoment(this,
+                        com.cinetv.launcher.ai.EmaLightningTts.ProactiveMoment.THEME_CHANGE, line);
+            }
+        }
     }
 
     private static void redraw(View v) {
@@ -3302,6 +3333,20 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
     }
 
     private void showScreensaverInternal() {
+        // Seed frame #1 instantly from the currently focused shelf movie so the very first picture appears in 0ms
+        try {
+            MovieCatalog.Movie cur = home.shelf != null ? home.shelf.focusedMovie() : null;
+            if (cur != null) {
+                Bitmap instant = (cur.backdropUrl != null && !cur.backdropUrl.isEmpty())
+                        ? PosterCache.getFast(cur.backdropUrl) : null;
+                if (instant == null && cur.posterUrl != null && !cur.posterUrl.isEmpty()) {
+                    instant = PosterCache.getFast(cur.posterUrl);
+                }
+                if (instant != null && !instant.isRecycled()) {
+                    home.screensaverView.seedInstantFrame(this, cur, instant);
+                }
+            }
+        } catch (Throwable ignored) {}
         home.screensaver.setAlpha(0f);
         home.screensaver.setVisibility(View.VISIBLE);
         home.screensaver.animate().alpha(1f).setDuration(600).start();

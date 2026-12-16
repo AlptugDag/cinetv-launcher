@@ -167,9 +167,9 @@ public class GlassKeyboard extends FrameLayout {
         gd.setCornerRadius(UiKit.pxf(26));
         int stroke = Math.max(1, UiKit.px(1.1f));
         switch (tid) {
-            case "closet": // Archival walnut & satin brass
-                gd.setColor(Color.argb(242, 22, 16, 12));
-                gd.setStroke(stroke, Color.argb(88, 201, 157, 112));
+            case "closet": // Off-white ("kirli beyaz") gallery stone & alabaster
+                gd.setColor(Color.argb(242, 34, 34, 34));
+                gd.setStroke(stroke, Color.argb(118, 232, 228, 220));
                 break;
             case "cinema": // Espresso mahogany & velvet gold
                 gd.setColor(Color.argb(244, 20, 8, 11));

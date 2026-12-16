@@ -376,13 +376,13 @@ public class LogicTest {
 
     @Test
     public void officialGoogleGeminiIntegrationStandardsHold() {
-        // Unified Google Gemini ecosystem model identifiers (Gemini 4 & 3.5/3.8)
+        // Strict Gemini 4 only ecosystem: Hydrogen for light/fast tasks, Neon for heavy/deep tasks
         assertEquals("gemini-4-hydrogen", com.cinetv.launcher.ai.LlmClient.DEFAULT_GEMINI_MODEL);
-        assertEquals("gemini-3.5-flash-lite", com.cinetv.launcher.ai.LlmClient.FAST_GEMINI_MODEL);
-        assertEquals("gemini-4-argon", com.cinetv.launcher.ai.LlmClient.DEEP_GEMINI_MODEL);
-        assertEquals("gemini-3.5-flash-lite", com.cinetv.launcher.ai.LlmClient.FALLBACK_GEMINI_MODEL);
-        assertEquals("gemini-3.8-flash-lite-tts", com.cinetv.launcher.ai.LlmClient.TTS_FAST_GEMINI_MODEL);
-        assertEquals("gemini-3.8-flash-tts", com.cinetv.launcher.ai.LlmClient.TTS_EXPRESSIVE_GEMINI_MODEL);
+        assertEquals("gemini-4-hydrogen", com.cinetv.launcher.ai.LlmClient.FAST_GEMINI_MODEL);
+        assertEquals("gemini-4-neon", com.cinetv.launcher.ai.LlmClient.DEEP_GEMINI_MODEL);
+        assertEquals("gemini-4-hydrogen", com.cinetv.launcher.ai.LlmClient.FALLBACK_GEMINI_MODEL);
+        assertEquals("gemini-4-hydrogen", com.cinetv.launcher.ai.LlmClient.TTS_FAST_GEMINI_MODEL);
+        assertEquals("gemini-4-neon", com.cinetv.launcher.ai.LlmClient.TTS_EXPRESSIVE_GEMINI_MODEL);
 
         // Unified Gemini ecosystem routes all AI calls to Google Gemini
         assertEquals(com.cinetv.launcher.ai.LlmClient.PROVIDER_GEMINI, com.cinetv.launcher.ai.LlmClient.providerFor("AIzaSyD-fakeKey"));
@@ -925,5 +925,165 @@ public class LogicTest {
         assertTrue("Night DRC must attenuate explosions relative to whispers", loudGain < quietGain * 0.35f);
         assertTrue("Soft limiter must cap extreme peaks cleanly below 1.0",
                 com.cinetv.launcher.device.CinemaAudioProcessor.softLimit(3.0f) <= 1.0f);
+    }
+
+    @Test
+    public void perGenreSignatureColorsAnd3dShowcaseTitlePaletteWork() {
+        // All 19 standard TMDB movie genres must have vibrant, non-zero signature colors
+        int[] tmdbGenreIds = {
+                28, 12, 16, 35, 80, 99, 18, 10751, 14, 36,
+                27, 10402, 9648, 10749, 878, 10770, 53, 10752, 37
+        };
+        java.util.Set<Integer> uniqueColors = new java.util.HashSet<>();
+        for (int id : tmdbGenreIds) {
+            int c = com.cinetv.launcher.ui.ShelfRail.colorForTmdbGenreId(id);
+            assertTrue("Genre " + id + " must be opaque ARGB", (c >>> 24) == 0xFF);
+            uniqueColors.add(c);
+        }
+        assertTrue("Expected distinct signature colors across TMDB genres", uniqueColors.size() >= 17);
+
+        // Name lookup works in both Turkish and English and differs by genre
+        int sciFiTr = com.cinetv.launcher.ui.ShelfRail.genreColorByName("Bilim Kurgu");
+        int horrorTr = com.cinetv.launcher.ui.ShelfRail.genreColorByName("Korku");
+        int comedyEn = com.cinetv.launcher.ui.ShelfRail.genreColorByName("Comedy");
+        assertTrue(sciFiTr != horrorTr);
+        assertTrue(horrorTr != comedyEn);
+
+        // 3D showcase title palette dynamically adapts to BOTH genre AND focused movie color
+        int[] palSciFiBlue = com.cinetv.launcher.ui.ShelfTitleView.computeTitlePalette(
+                "glass", 0xFF8AD8FF, sciFiTr, true, 0xFF22D3EE);
+        int[] palHorrorRed = com.cinetv.launcher.ui.ShelfTitleView.computeTitlePalette(
+                "glass", 0xFF8AD8FF, horrorTr, true, 0xFFFF2A55);
+        int[] palSameGenreOtherMovie = com.cinetv.launcher.ui.ShelfTitleView.computeTitlePalette(
+                "glass", 0xFF8AD8FF, sciFiTr, true, 0xFFFFB800);
+        assertEquals(5, palSciFiBlue.length);
+        assertTrue("Title glow must change with genre",
+                palSciFiBlue[com.cinetv.launcher.ui.ShelfTitleView.IDX_GLOW]
+                        != palHorrorRed[com.cinetv.launcher.ui.ShelfTitleView.IDX_GLOW]);
+        assertTrue("Title palette must react to focused movie color",
+                palSciFiBlue[com.cinetv.launcher.ui.ShelfTitleView.IDX_BOT]
+                        != palSameGenreOtherMovie[com.cinetv.launcher.ui.ShelfTitleView.IDX_BOT]);
+
+        // Off-white Film Closet theme returns a high-contrast dark extrusion for legibility on bright paper/plaster
+        int[] palCloset = com.cinetv.launcher.ui.ShelfTitleView.computeTitlePalette(
+                "closet", 0xFFD97706, horrorTr, true, 0xFFDC2626);
+        int ext = palCloset[com.cinetv.launcher.ui.ShelfTitleView.IDX_EXTRUDE];
+        int extLum = (((ext >> 16) & 0xFF) * 299 + ((ext >> 8) & 0xFF) * 587 + (ext & 0xFF) * 114) / 1000;
+        assertTrue("Closet 3D extrusion must remain rich & high-contrast", extLum < 120);
+    }
+
+    @Test
+    public void photorealisticDofBespokeDvdInteriorsAndFloatingHoverWork() {
+        // Progressive shelf Depth of Field: centered DVD is crisp (0), neighbors blur monotonically
+        float centerBlur = com.cinetv.launcher.ui.PosterShelf.computeShelfDepthBlur(0f, 1f, 1f);
+        float nearBlur = com.cinetv.launcher.ui.PosterShelf.computeShelfDepthBlur(1f, 0f, 0f);
+        float midBlur = com.cinetv.launcher.ui.PosterShelf.computeShelfDepthBlur(2f, 0f, 0f);
+        float farBlur = com.cinetv.launcher.ui.PosterShelf.computeShelfDepthBlur(3f, 0f, 0f);
+        assertEquals(0f, centerBlur, 0.001f);
+        assertTrue("Near neighbor should soften slightly", nearBlur > 0.1f);
+        assertTrue("Mid neighbor should blur more than near", midBlur > nearBlur);
+        assertTrue("Far neighbor should blur more than mid", farBlur > midBlur);
+
+        // Pre-baked 3-tap DoF weights stay normalized to 1.0
+        float[] w = new float[3];
+        com.cinetv.launcher.ui.DvdCaseView.computeDofWeights(0f, w);
+        assertEquals(1f, w[0], 0.001f);
+        assertEquals(0f, w[1] + w[2], 0.001f);
+        com.cinetv.launcher.ui.DvdCaseView.computeDofWeights(0.85f, w);
+        assertEquals(1f, w[0] + w[1] + w[2], 0.01f);
+        assertTrue("Deep blur distributes energy to far bokeh mip", w[2] > 0.35f);
+
+        // Bespoke per-theme 3D DVD interiors differ across all 6 rooms
+        String[] roomIds = {"glass", "metal", "cinema", "closet", "neon", "redcarpet"};
+        java.util.Set<Integer> paperStyles = new java.util.HashSet<>();
+        for (String id : roomIds) {
+            com.cinetv.launcher.ui.DvdOpeningView.InteriorThemeSpec spec =
+                    com.cinetv.launcher.ui.DvdOpeningView.InteriorThemeSpec.forTheme(id);
+            org.junit.Assert.assertNotNull(spec);
+            paperStyles.add(spec.paperBase ^ spec.clipStyle ^ spec.frameStyle);
+        }
+        assertEquals("All 6 themes must have bespoke DVD interior designs", 6, paperStyles.size());
+
+        // IMDb, Rotten Tomatoes, and Letterboxd rating extraction
+        MovieCatalog.Movie m = new MovieCatalog.Movie();
+        m.rating = 8.4;
+        m.imdbScore = 8.6;
+        m.rtScore = 94;
+        m.letterboxdScore = 4.3;
+        com.cinetv.launcher.ui.DvdOpeningView.RatingScores rs =
+                com.cinetv.launcher.ui.DvdOpeningView.extractRatings(m);
+        assertEquals(8.6, rs.imdb, 0.01);
+        assertEquals(94, rs.rtPercent);
+        assertEquals(4.3, rs.letterboxd, 0.01);
+
+        // Gently floating open DVD case offset smoothly oscillates & stays bounded
+        float[] hoverZero = com.cinetv.launcher.ui.DvdOpeningView.computeHoverOffset(1.2f, 0f, 6f, 9f, 1.4f);
+        assertEquals(0f, hoverZero[0], 0.001f);
+        assertEquals(0f, hoverZero[1], 0.001f);
+        float[] hoverOpen = com.cinetv.launcher.ui.DvdOpeningView.computeHoverOffset(1.57f, 1f, 6f, 9f, 1.4f);
+        assertTrue("Open DVD hover must produce non-zero vertical float", Math.abs(hoverOpen[1]) > 1.0f);
+        assertTrue("Hover offsets must stay gentle and bounded",
+                Math.abs(hoverOpen[0]) <= 6.1f && Math.abs(hoverOpen[1]) <= 9.1f);
+    }
+
+    @Test
+    public void offWhiteClosetThemeScreensaverStylesAlptugflixAndVoiceReactiveGlowWork() {
+        // Film Closet theme is off-white ("kirli beyaz"), NOT brown, and all 6 themes reflect movie glow
+        ThemeManager.Theme closet = ThemeManager.byId("closet");
+        assertEquals("closet", closet.id);
+        int bg = closet.bgTop;
+        int lum = (((bg >> 16) & 0xFF) * 299 + ((bg >> 8) & 0xFF) * 587 + (bg & 0xFF) * 114) / 1000;
+        assertTrue("Film Closet background must be bright off-white (lum >= 210), was " + lum, lum >= 210);
+        for (ThemeManager.Theme t : ThemeManager.THEMES) {
+            assertTrue("Focused movie glow must wash onto room background for " + t.id, t.wash);
+        }
+
+        // Every room has a distinct theme-matched screensaver style
+        String[] rooms = {"glass", "metal", "cinema", "closet", "neon", "redcarpet"};
+        java.util.Set<Integer> ssSignatures = new java.util.HashSet<>();
+        for (String r : rooms) {
+            com.cinetv.launcher.ui.CinemaScreensaverView.ThemeStyle st =
+                    com.cinetv.launcher.ui.CinemaScreensaverView.ThemeStyle.forTheme(r);
+            org.junit.Assert.assertNotNull(st);
+            ssSignatures.add(st.accent ^ st.panelFill ^ st.cornerRadiusDp);
+        }
+        assertEquals("All 6 themes must have distinct screensaver styles", 6, ssSignatures.size());
+        assertTrue(com.cinetv.launcher.ui.CinemaScreensaverView.ThemeStyle.forTheme("closet").brightGallery);
+
+        // Alptugflix focus glow variant is always detected
+        assertTrue(com.cinetv.launcher.ui.AppArtwork.hasFocusedVariant("com.nuvio.tv", "Alptuğflix"));
+        assertTrue(com.cinetv.launcher.ui.AppArtwork.hasFocusedVariant("com.alptugflix.tv", "Alptuğflix"));
+
+        // Voice-reactive speech energy smoothing & WAV envelope extraction
+        float rising = com.cinetv.launcher.ui.SpatialOptics.smoothSpeechEnergy(0.9f, 0.0f);
+        float decaying = com.cinetv.launcher.ui.SpatialOptics.smoothSpeechEnergy(0.0f, 0.9f);
+        assertTrue("Speech glow attack must rise briskly", rising > 0.35f && rising <= 0.9f);
+        assertTrue("Speech glow decay must ease down smoothly", decaying > 0.4f && decaying < 0.9f);
+
+        // Construct a tiny 16-bit PCM RIFF/WAVE tone and verify envelope extraction yields active energy
+        int samples = 2400; // 100ms @ 24kHz
+        byte[] wav = new byte[44 + samples * 2];
+        wav[0] = 'R'; wav[1] = 'I'; wav[2] = 'F'; wav[3] = 'F';
+        wav[8] = 'W'; wav[9] = 'A'; wav[10] = 'V'; wav[11] = 'E';
+        wav[36] = 'd'; wav[37] = 'a'; wav[38] = 't'; wav[39] = 'a';
+        for (int i = 0; i < samples; i++) {
+            short s = (short) (Math.sin(i * 0.12) * 18000);
+            wav[44 + i * 2] = (byte) (s & 0xFF);
+            wav[44 + i * 2 + 1] = (byte) ((s >> 8) & 0xFF);
+        }
+        float[] env = com.cinetv.launcher.ai.EmaLightningTts.extractWavEnvelope(wav, 24000, 33);
+        assertTrue("Expected non-empty speech energy envelope", env.length >= 2);
+        assertTrue("Tone envelope must report high energy", env[0] > 0.4f);
+
+        // VoiceCompanion variety, anti-repeat, and cooldown behavior
+        com.cinetv.launcher.ai.VoiceCompanion.resetState();
+        assertTrue(com.cinetv.launcher.ai.VoiceCompanion.canSpeak("dvd", 10_000L, 4_000L));
+        assertFalse(com.cinetv.launcher.ai.VoiceCompanion.canSpeak("dvd", 12_000L, 4_000L));
+        assertTrue(com.cinetv.launcher.ai.VoiceCompanion.canSpeak("dvd", 15_000L, 4_000L));
+        String trGreet = com.cinetv.launcher.ai.VoiceCompanion.greeting(21, "Alptuğ", true);
+        String enGreet = com.cinetv.launcher.ai.VoiceCompanion.greeting(21, "Alptuğ", false);
+        assertTrue(trGreet.contains("Alptuğ"));
+        assertTrue(enGreet.contains("Alptuğ"));
+        assertTrue(com.cinetv.launcher.ai.VoiceCompanion.dvdOpened("Interstellar", "2014", 8.7, true).contains("Interstellar"));
     }
 }

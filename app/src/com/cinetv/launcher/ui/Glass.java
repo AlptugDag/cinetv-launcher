@@ -60,6 +60,8 @@ public final class Glass extends Drawable {
     private final Paint focusAuraRim = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint focusSweepPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint catchlightLine = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint extrudeLipPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint domeGlossPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     private String rimFor;
     private String fillShaderFor;
@@ -89,6 +91,8 @@ public final class Glass extends Drawable {
     private final Matrix sweepMatrix = new Matrix();
     private final RectF rect = new RectF();
     private final RectF innerRect = new RectF();
+    private final RectF faceRect = new RectF();
+    private final RectF domeRect = new RectF();
     private final int[] loc = new int[2];
     private Bitmap shaderSource;
     private BitmapShader shader;
@@ -217,14 +221,23 @@ public final class Glass extends Drawable {
                 new int[]{0xFFFFFFFF, 0xFFFAFCFF, 0xFFF1F5F9},
                 new float[]{0f, 0.6f, 1f}, Shader.TileMode.CLAMP);
 
+        // 3D extruded bottom bevel lip & convex upper glass dome (pre-baked on bounds change)
+        float lipH = Math.max(UiKit.pxf(3.0f), Math.min(UiKit.pxf(6.5f), h * 0.14f));
+        extrudeLipPaint.setShader(new LinearGradient(0, b.bottom - lipH * 1.6f, 0, b.bottom,
+                new int[]{Color.TRANSPARENT, Color.argb(120, 0, 0, 0), Color.argb(195, 0, 0, 0)},
+                new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
+        domeGlossPaint.setShader(new LinearGradient(0, b.top, 0, b.top + h * 0.50f,
+                new int[]{Color.argb(72, 255, 255, 255), Color.argb(24, 232, 246, 255), Color.TRANSPARENT},
+                new float[]{0f, 0.36f, 1f}, Shader.TileMode.CLAMP));
+
         // Diagonal specular glint sweep ribbon (translated via sweepMatrix during focus animation)
         float band = Math.max(UiKit.pxf(80), w * 0.48f);
         sweepShader = new LinearGradient(0, 0, band, h * 0.65f,
                 new int[]{
                         Color.TRANSPARENT,
-                        Color.argb(30, 255, 255, 255),
-                        Color.argb(88, 255, 255, 255),
-                        Color.argb(26, 210, 238, 255),
+                        Color.argb(38, 255, 255, 255),
+                        Color.argb(108, 255, 255, 255),
+                        Color.argb(34, 210, 238, 255),
                         Color.TRANSPARENT
                 },
                 new float[]{0f, 0.30f, 0.50f, 0.70f, 1f}, Shader.TileMode.CLAMP);
@@ -278,29 +291,29 @@ public final class Glass extends Drawable {
 
         // Volumetric inner radial light bloom anchored toward focus light direction
         float bloomCx = rect.left + w * (0.5f + sx * 0.65f);
-        float bloomCy = rect.top + h * (0.24f + sy * 0.35f);
-        float bloomR = Math.max(w, h) * 0.85f;
+        float bloomCy = rect.top + h * (0.22f + sy * 0.35f);
+        float bloomR = Math.max(w, h) * 0.90f;
         focusedGlowShader = new RadialGradient(bloomCx, bloomCy, Math.max(12f, bloomR),
                 new int[]{
-                        Color.argb(92, Math.min(255, ar + 55), Math.min(255, ag + 55), Math.min(255, ab + 55)),
-                        Color.argb(38, ar, ag, ab),
+                        Color.argb(136, Math.min(255, ar + 65), Math.min(255, ag + 65), Math.min(255, ab + 65)),
+                        Color.argb(62, ar, ag, ab),
                         Color.TRANSPARENT
                 },
-                new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP);
+                new float[]{0f, 0.48f, 1f}, Shader.TileMode.CLAMP);
         focusGlowPaint.setShader(focusedGlowShader);
 
         // Luminous directional Fresnel specular rim around focused glass
-        int rimBright = Color.argb(246, 255, 255, 255);
-        int rimAccent = Color.argb(215, Math.min(255, ar + 45), Math.min(255, ag + 45), Math.min(255, ab + 45));
-        int rimSoft = Color.argb(122, Math.min(255, ar + 30), Math.min(255, ag + 30), Math.min(255, ab + 30));
-        int rimBounce = Color.argb(198, 232, 244, 255);
+        int rimBright = Color.argb(252, 255, 255, 255);
+        int rimAccent = Color.argb(232, Math.min(255, ar + 55), Math.min(255, ag + 55), Math.min(255, ab + 55));
+        int rimSoft = Color.argb(148, Math.min(255, ar + 35), Math.min(255, ag + 35), Math.min(255, ab + 35));
+        int rimBounce = Color.argb(215, 238, 248, 255);
         focusedRimShader = new LinearGradient(
                 rect.left + w * (0.12f + sx * 0.4f), rect.top,
                 rect.right - w * (0.12f - sx * 0.4f), rect.bottom,
                 new int[]{rimBright, rimAccent, rimSoft, rimBounce},
                 new float[]{0f, 0.30f, 0.68f, 1f}, Shader.TileMode.CLAMP);
         focusedRim.setShader(focusedRimShader);
-        focusAuraRim.setColor(Color.argb(66, ar, ag, ab));
+        focusAuraRim.setColor(Color.argb(108, ar, ag, ab));
     }
 
     private Shader fillShader(String mat, boolean control) {
@@ -319,9 +332,10 @@ public final class Glass extends Drawable {
                             Color.argb(control ? 214 : 198, 16, 3, 7), Shader.TileMode.CLAMP);
                     break;
                 case ThemeManager.MAT_WOOD:
+                    // Off-white ("kirli beyaz") gallery frosted alabaster-slate glass (keeps white ink crisp)
                     cachedFillShader = new LinearGradient(0, rect.top, 0, rect.bottom,
-                            Color.argb(control ? 192 : 176, 46, 35, 27),
-                            Color.argb(control ? 218 : 202, 16, 12, 10), Shader.TileMode.CLAMP);
+                            Color.argb(control ? 198 : 182, 76, 75, 72),
+                            Color.argb(control ? 222 : 206, 36, 36, 35), Shader.TileMode.CLAMP);
                     break;
                 case ThemeManager.MAT_VELVET:
                     cachedFillShader = new LinearGradient(0, rect.top, 0, rect.bottom,
@@ -410,8 +424,15 @@ public final class Glass extends Drawable {
             // 2. Focus-tracked volumetric inner light bloom
             canvas.drawRoundRect(rect, radius, radius, focusGlowPaint);
 
-            // 3. Top optical glass gloss + internal lower depth shadow
+            // 3. 3D extruded lower bevel wall + convex glossy glass dome + internal depth shade
             canvas.drawRoundRect(rect, radius, radius, shade);
+            canvas.drawRoundRect(rect, radius, radius, extrudeLipPaint);
+            float domeInset = UiKit.pxf(2.0f);
+            domeRect.set(rect.left + domeInset, rect.top + domeInset, rect.right - domeInset,
+                    rect.top + Math.max(domeInset + 2f, rect.height() * 0.50f));
+            if (domeRect.width() > 6f && domeRect.height() > 4f) {
+                canvas.drawRoundRect(domeRect, Math.max(0f, radius - domeInset), Math.max(0f, radius - domeInset), domeGlossPaint);
+            }
             canvas.drawRoundRect(rect, radius, radius, innerTopSheen);
 
             // 4. Animated diagonal specular shine sweep on focus entry
@@ -488,6 +509,17 @@ public final class Glass extends Drawable {
                     break;
             }
             canvas.drawRoundRect(rect, radius, radius, shade);
+            if (control) {
+                canvas.drawRoundRect(rect, radius, radius, extrudeLipPaint);
+                float dIn = UiKit.pxf(2.0f);
+                faceRect.set(rect.left + dIn, rect.top + dIn, rect.right - dIn,
+                        rect.top + Math.max(dIn + 2f, rect.height() * 0.46f));
+                if (faceRect.width() > 6f && faceRect.height() > 4f) {
+                    domeGlossPaint.setAlpha(150);
+                    canvas.drawRoundRect(faceRect, Math.max(0f, radius - dIn), Math.max(0f, radius - dIn), domeGlossPaint);
+                    domeGlossPaint.setAlpha(255);
+                }
+            }
             if (!ThemeManager.MAT_BLACK.equals(mat)) {
                 canvas.drawRoundRect(rect, radius, radius, innerTopSheen);
             }
@@ -507,13 +539,13 @@ public final class Glass extends Drawable {
         canvas.drawRoundRect(rect.left + inset, rect.top + inset, rect.right - inset, rect.bottom - inset, radius, radius, edge);
     }
 
-    private static final int[] RIM_METAL = {0x9CF8FAFC, 0x52D8BC92, 0x6ECBD5E1};
-    private static final int[] RIM_VELVET = {0x98F0BD5E, 0x4CB5862A, 0x68E0B25A};
-    private static final int[] RIM_REDCARPET = {0xA4FFF5C0, 0x60F7DC88, 0x58D9464E};
-    private static final int[] RIM_WOOD = {0x92F3E7D3, 0x52C99D70, 0x66DFC49E};
-    private static final int[] RIM_NEON = {0x96FB5675, 0x56945CF6, 0x8438D9EE};
-    private static final int[] RIM_CLEAR = {0xA2FFFFFF, 0x508AD8FF, 0x62A5B4FC};
-    private static final int[] RIM_BLACK = {0x74FFFFFF, 0x36FFFFFF, 0x5AFFFFFF};
+    private static final int[] RIM_METAL = {0xB4F8FAFC, 0x6AD8BC92, 0x82CBD5E1};
+    private static final int[] RIM_VELVET = {0xB0F0BD5E, 0x64B5862A, 0x80E0B25A};
+    private static final int[] RIM_REDCARPET = {0xBAFFF5C0, 0x76F7DC88, 0x72D9464E};
+    private static final int[] RIM_WOOD = {0xC8FAF8F3, 0x7EDCD7CC, 0x98ECE8DF};
+    private static final int[] RIM_NEON = {0xB4FB5675, 0x74945CF6, 0xA238D9EE};
+    private static final int[] RIM_CLEAR = {0xBCFFFFFF, 0x6C8AD8FF, 0x7EA5B4FC};
+    private static final int[] RIM_BLACK = {0x84FFFFFF, 0x46FFFFFF, 0x6AFFFFFF};
 
     private Paint edgeFor(String mat) {
         if (ThemeManager.MAT_GLASS.equals(mat)) return rim;

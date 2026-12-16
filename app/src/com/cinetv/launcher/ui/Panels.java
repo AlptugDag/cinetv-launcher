@@ -2641,17 +2641,17 @@ public final class Panels {
         header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         final String[] activeMode = {"balanced"};
-        final TextView modeBtn = Controls.button(ctx, tr ? "Mod: Dengeli (3.8 Flash)" : "Mode: Balanced (3.8 Flash)", null);
+        final TextView modeBtn = Controls.button(ctx, tr ? "Mod: Dengeli (4 Hydrogen)" : "Mode: Balanced (4 Hydrogen)", null);
         modeBtn.setOnClickListener(v -> {
             if ("balanced".equals(activeMode[0])) {
                 activeMode[0] = "deep";
-                modeBtn.setText(tr ? "Mod: Derin Düşünce (Argon)" : "Mode: Deep Reasoning (Argon)");
+                modeBtn.setText(tr ? "Mod: Yoğun / Derin (4 Neon)" : "Mode: Heavy / Deep (4 Neon)");
             } else if ("deep".equals(activeMode[0])) {
                 activeMode[0] = "fast";
-                modeBtn.setText(tr ? "Mod: Ultra Hızlı (Lite)" : "Mode: Ultra Fast (Lite)");
+                modeBtn.setText(tr ? "Mod: Ultra Hızlı (4 Hydrogen)" : "Mode: Ultra Fast (4 Hydrogen)");
             } else {
                 activeMode[0] = "balanced";
-                modeBtn.setText(tr ? "Mod: Dengeli (3.8 Flash)" : "Mode: Balanced (3.8 Flash)");
+                modeBtn.setText(tr ? "Mod: Dengeli (4 Hydrogen)" : "Mode: Balanced (4 Hydrogen)");
             }
         });
         header.addView(modeBtn);

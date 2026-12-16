@@ -121,13 +121,13 @@ public final class TimepieceObservatory {
                 rimMid = Color.argb(focused ? 118 : 26, 180, 115, 42);
                 rimLo = Color.argb(focused ? 176 : 42, 253, 230, 138);
             } else if ("closet".equals(themeId)) {
-                // Smoked archival walnut & satin collector's brass
-                topC = Color.argb(54 + aBoost, 38, 27, 19);
-                midC = Color.argb(70 + aBoost, 25, 18, 13);
-                botC = Color.argb(84 + aBoost, 16, 11, 8);
-                rimHi = Color.argb(focused ? 228 : 68, 224, 186, 134);
-                rimMid = Color.argb(focused ? 116 : 26, 146, 108, 72);
-                rimLo = Color.argb(focused ? 172 : 40, 243, 231, 211);
+                // Off-white ("kirli beyaz") alabaster gallery frosted plaque
+                topC = Color.argb(72 + aBoost, 54, 54, 52);
+                midC = Color.argb(88 + aBoost, 36, 36, 36);
+                botC = Color.argb(102 + aBoost, 24, 24, 26);
+                rimHi = Color.argb(focused ? 245 : 108, 255, 253, 248);
+                rimMid = Color.argb(focused ? 150 : 48, 216, 211, 200);
+                rimLo = Color.argb(focused ? 205 : 74, 245, 242, 235);
             } else if ("neon".equals(themeId)) {
                 // Rain-slicked obsidian glass with rose-to-cyan hairline rim
                 topC = Color.argb(50 + aBoost, 22, 12, 32);

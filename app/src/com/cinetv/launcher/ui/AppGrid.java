@@ -182,9 +182,11 @@ public class AppGrid {
             }
         }
         item.bannerDrawable = AppArtwork.createDesignerLogoCard(ctx, item.packageName, item.label, banner, icon, true, false);
-        item.bannerFocusedDrawable = PerformanceProfile.lowMemory(ctx)
-                ? null
-                : AppArtwork.createDesignerLogoCard(ctx, item.packageName, item.label, banner, icon, true, true);
+        boolean wantFocused = AppArtwork.hasFocusedVariant(item.packageName, item.label)
+                || !PerformanceProfile.lowMemory(ctx);
+        item.bannerFocusedDrawable = wantFocused
+                ? AppArtwork.createDesignerLogoCard(ctx, item.packageName, item.label, banner, icon, true, true)
+                : null;
     }
 
     public void focusDock(int index) {
@@ -459,11 +461,10 @@ public class AppGrid {
     }
 
     private void applyFocus(View frame, ImageView bloom, View art, AppTileItem item, boolean has, float[] rest) {
-        int ms = PerformanceProfile.animationMs(ctx, 210);
+        int ms = PerformanceProfile.animationMs(ctx, 220);
         if (has) {
             bloom.setImageBitmap(Glow.bloom(UiKit.px(TILE_W), UiKit.px(TILE_H), UiKit.px(BLOOM_PAD), UiKit.pxf(32), item.neonColor));
-            // Restrained architectural focus bloom so plaques stay razor-sharp and executive
-            bloom.animate().alpha(UiKit.isLight() ? 0.20f : 0.34f).setDuration(ms).setInterpolator(UiKit.EASE_IN_OUT).start();
+            bloom.animate().alpha(UiKit.isLight() ? 0.36f : 0.68f).setDuration(ms).setInterpolator(UiKit.EASE_IN_OUT).start();
         } else {
             bloom.animate().alpha(0f).setDuration(ms).setInterpolator(UiKit.EASE_IN_OUT).withEndAction(() -> bloom.setImageDrawable(null)).start();
         }
@@ -476,8 +477,8 @@ public class AppGrid {
             View sheen = ((ViewGroup) art).findViewWithTag("flow_sheen");
             if (sheen != null) {
                 if (has) {
-                    sheen.setTranslationX(-UiKit.pxf(32));
-                    sheen.animate().alpha(0.58f).translationX(UiKit.pxf(14)).setDuration(ms + 80).setInterpolator(UiKit.EASE_IN_OUT).start();
+                    sheen.setTranslationX(-UiKit.pxf(38));
+                    sheen.animate().alpha(0.78f).translationX(UiKit.pxf(18)).setDuration(ms + 90).setInterpolator(UiKit.EASE_IN_OUT).start();
                 } else {
                     sheen.animate().alpha(0f).translationX(0f).setDuration(ms).setInterpolator(UiKit.EASE_IN_OUT).start();
                 }
@@ -486,31 +487,30 @@ public class AppGrid {
         pushNeighbours(frame, has, ms);
         if (android.os.Build.VERSION.SDK_INT >= 28) {
             if (has) {
-                frame.setOutlineSpotShadowColor(SpatialOptics.tintedShadowColor(item.neonColor, 235));
-                frame.setOutlineAmbientShadowColor(SpatialOptics.tintedShadowColor(item.neonColor, 180));
+                frame.setOutlineSpotShadowColor(SpatialOptics.tintedShadowColor(item.neonColor, 248));
+                frame.setOutlineAmbientShadowColor(SpatialOptics.tintedShadowColor(item.neonColor, 205));
             } else {
-                frame.setOutlineSpotShadowColor(Color.argb(150, 0, 0, 0));
-                frame.setOutlineAmbientShadowColor(Color.argb(95, 0, 0, 0));
+                frame.setOutlineSpotShadowColor(Color.argb(195, 0, 0, 0));
+                frame.setOutlineAmbientShadowColor(Color.argb(130, 0, 0, 0));
             }
         }
         if (has && !MotionChoreographer.reduced(ctx)
                 && (android.os.SystemClock.uptimeMillis() - lastNavAt) < 480L) {
-            // Spatial tactile parallax impulse: plaque leans subtly into the D-pad vector then settles with spring physics
-            float amp = PerformanceProfile.lowProfile(ctx) ? 0.65f : 1.0f;
+            float amp = PerformanceProfile.lowProfile(ctx) ? 0.75f : 1.15f;
             float impulseY = 0f, impulseX = 0f;
-            if (lastNavKey == KeyEvent.KEYCODE_DPAD_RIGHT) impulseY = 4.6f * amp;
-            else if (lastNavKey == KeyEvent.KEYCODE_DPAD_LEFT) impulseY = -4.6f * amp;
-            else if (lastNavKey == KeyEvent.KEYCODE_DPAD_DOWN) impulseX = -3.6f * amp;
-            else if (lastNavKey == KeyEvent.KEYCODE_DPAD_UP) impulseX = 3.6f * amp;
+            if (lastNavKey == KeyEvent.KEYCODE_DPAD_RIGHT) impulseY = 5.4f * amp;
+            else if (lastNavKey == KeyEvent.KEYCODE_DPAD_LEFT) impulseY = -5.4f * amp;
+            else if (lastNavKey == KeyEvent.KEYCODE_DPAD_DOWN) impulseX = -4.2f * amp;
+            else if (lastNavKey == KeyEvent.KEYCODE_DPAD_UP) impulseX = 4.2f * amp;
             if (impulseY != 0f || impulseX != 0f) {
                 frame.setRotationY(impulseY);
                 frame.setRotationX(impulseX);
             }
         }
-        frame.animate().scaleX(has ? 1.08f : 1f).scaleY(has ? 1.08f : 1f)
+        frame.animate().scaleX(has ? 1.105f : 1f).scaleY(has ? 1.105f : 1f)
                 .rotationY(has ? 0f : rest[0]).rotationX(has ? 0f : rest[1])
-                .translationY(has ? -UiKit.pxf(12) : rest[3]).translationZ(has ? UiKit.pxf(52) : rest[2])
-                .setDuration(has ? Math.max(ms, 240) : ms)
+                .translationY(has ? -UiKit.pxf(16) : rest[3]).translationZ(has ? UiKit.pxf(68) : rest[2])
+                .setDuration(has ? Math.max(ms, 250) : ms)
                 .setInterpolator(has ? MotionChoreographer.SPRING_SNAPPY : UiKit.EASE_IN_OUT).start();
     }
 

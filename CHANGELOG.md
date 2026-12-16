@@ -1,5 +1,28 @@
 # Sürüm notları · Release notes
 
+## 1.0.0.65
+
+- **Canlı 3D Optik Motor, Fotogerçekçi Alan Derinliği & Hareketli Atmosfer (`SpatialEnvironment`, `DvdCaseView`, `PosterShelf`, `DvdOpeningView`, `GlassBevelView`, `Controls`, `TimepieceObservatory`, `GlassKeyboard`):**
+  - Tüm 6 sinema odası önceden fırınlanmış (pre-baked) çok duraklı hareketli aurora degradeleri, süzülen bokeh ışık küreleri, daha derin 3D gölgeler ve odaklanan filmin arka plana canlı yansıyan parıltısıyla yenilendi.
+  - Rafta ortadaki odaklanan DVD en keskin hâliyle öne çıkarken yanlara doğru kutular önceden hesaplanmış katmanlı optik alan derinliğiyle (DoF) kademeli olarak bulanıklaşır; bölgeler arası geçişler pürüzsüz animasyonlarla bağlandı.
+  - DVD kutusu açıldığında arka plan sinematik biçimde karartılıp bulanıklaştırılır ve açık DVD kutusu fragman ekranıyla birlikte havada zarifçe süzülür.
+- **Temaya Özel 3D DVD Kutu İç Tasarımları, Film Renk Uyumu & IMDb / RT / Letterboxd Logoları (`DvdOpeningView`, `MovieCatalog`):**
+  - Her tema için farklı kâğıt dokusu, fragman ekranı çerçevesi, tipografi, oyuncu fotoğraf çerçeveleri, kâğıt tutucu klipsler ve iç 3D efektler eklendi; iç kâğıt renkleri film paletiyle birebir örtüşür ve kâğıt üzerine filmin görseli zarif bir katman olarak işlenir.
+  - Kutu içinde metin yerine vektörel **IMDb**, **Rotten Tomatoes** ve **Letterboxd** logoları çizilir.
+- **Kirli Beyaz Film Dolabı Teması, Anında Açılan Temaya Uyumlu Ekran Koruyucular & Alptuğflix Neon Parlaması (`ThemeManager`, `Closet`, `CinemaScreensaverView`, `AppArtwork`, `AppGrid`):**
+  - Film Dolabı (`closet`) teması sıcak kahverengiden ferah kirli beyaz (off-white) galeri tonlarına dönüştürüldü.
+  - Ekran koruyucu açılışında ilk film görseli beklemeden hazır gelir ve her temanın ekran koruyucusu kendi oda atmosferine uyum sağlar.
+  - **Alptuğflix** odağa geldiğinde *"FLIX"* logosu yeniden parlak neon kırmızıyla yanar; üçüncü parti uygulama logoları orijinal biçimleri bozulmadan 3D ve temaya uyumlu cam/metal plakalara oturur.
+- **Türlere Özel İmza Renkler & 3D Parlayan Vitrin Başlıkları (`ShelfRail`, `ShelfTitleView`, `HomeScreen`, `FontManager`):**
+  - Her film kategorisi (19 TMDB türü ve seçkiler) üzerine gelindiğinde kendine özgü imza rengiyle parlar ve seçildiğinde bu renk vitrine zarifçe yansır.
+  - Vitrin başlıkları daha yukarı taşındı, alt çizgi kaldırıldı; temaya göre değişen fontlar, 3D derinlik, gölge, glow ve hem aktif türden hem odaklanan filmden harmanlanan canlı renklerle yeniden tasarlandı.
+- **Sadece Gemini 4 Mimarisi (`gemini-4-hydrogen` / `gemini-4-neon`) & Ses-Duyarlı TTS (`LlmClient`, `EmaLightningTts`, `VoiceCompanion`, `SpatialOptics`):**
+  - Tüm Gemini 3.5 ve 3.8 modelleri kaldırıldı; hafif görevler `gemini-4-hydrogen`, yoğun/derin görevler `gemini-4-neon` üzerinde çalışır.
+  - TTS seslendirme güvenilirliği ve proaktif konuşma çeşitliliği artırıldı; konuşma anındaki ses enerjisine göre arayüzdeki glow efektleri canlı olarak nefes alır.
+- **Daima Neon Kırmızı Hyper-3D Mobil Arayüz & Açık DVD Kutusu Detay Sayfası (`remote/index.html`, `sw.js`):**
+  - Mobil web kumanda teması kalıcı olarak yüksek kontrastlı 3D **Neon Kırmızı** tasarımına sabitlendi; tüm tuşlar, kartlar ve dokunmatik yüzey derin 3D kabartmalarla yenilendi.
+  - Film detay sayfası artık boş afiş hatasını ortadan kaldıran, havada hafifçe süzülen fotogerçekçi 3D **Açık DVD Kutusu** görünümüne kavuştu; garantili afiş yükleme, iç kitapçık film görseli katmanı ve IMDb/RT/Letterboxd logoları eklendi.
+
 ## 1.0.0.62
 
 - **Nuvio ile Kaldığın Yerden devam:** Nuvio'nun ilerleme bilgisini yüklemesine zaman tanıyan tekrar denemeleri, doğru Resume eylemi ve güvenli yerel izleme geçmişi koruması.
