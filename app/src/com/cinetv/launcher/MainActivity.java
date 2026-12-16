@@ -2608,7 +2608,7 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
             if (com.cinetv.launcher.ai.VoiceCompanion.canSpeak("dvd_open", android.os.SystemClock.elapsedRealtime(), 45_000L)) {
                 boolean tr = "tr".equals(Locale.getDefault().getLanguage());
                 double score = m.imdbScore > 0 ? m.imdbScore : m.rating;
-                String line = com.cinetv.launcher.ai.VoiceCompanion.dvdOpened(m.coverTitle(), m.year, score, tr);
+                String line = com.cinetv.launcher.ai.VoiceCompanion.dvdOpened(m.coverTitle(), m.year > 0 ? String.valueOf(m.year) : "", score, tr);
                 com.cinetv.launcher.ai.EmaLightningTts.speakMoment(this,
                         com.cinetv.launcher.ai.EmaLightningTts.ProactiveMoment.DVD_OPEN, line);
             }
@@ -2633,7 +2633,7 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
                 if (com.cinetv.launcher.ai.VoiceCompanion.canSpeak("dvd_open", android.os.SystemClock.elapsedRealtime(), 45_000L)) {
                     boolean tr = "tr".equals(Locale.getDefault().getLanguage());
                     double score = m.imdbScore > 0 ? m.imdbScore : m.rating;
-                    String line = com.cinetv.launcher.ai.VoiceCompanion.dvdOpened(m.coverTitle(), m.year, score, tr);
+                    String line = com.cinetv.launcher.ai.VoiceCompanion.dvdOpened(m.coverTitle(), m.year > 0 ? String.valueOf(m.year) : "", score, tr);
                     com.cinetv.launcher.ai.EmaLightningTts.speakMoment(MainActivity.this,
                             com.cinetv.launcher.ai.EmaLightningTts.ProactiveMoment.DVD_OPEN, line);
                 }

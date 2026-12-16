@@ -110,6 +110,8 @@ function classifyRequest(request) {
   }
 
   if (
+    host === "cdn.jsdelivr.net" ||
+    host === "esm.sh" ||
     request.mode === "navigate" ||
     pathname === "/" ||
     pathname === "/index.html" ||

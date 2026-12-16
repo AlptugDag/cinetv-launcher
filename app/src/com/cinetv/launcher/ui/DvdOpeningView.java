@@ -1904,9 +1904,9 @@ public class DvdOpeningView extends View {
     /** Extracts IMDb, Rotten Tomatoes (%), and Letterboxd scores cleanly from a Movie without fabricating values. */
     public static RatingScores extractRatings(Movie movie) {
         if (movie == null) return new RatingScores("", -1, "");
-        String imdb = movie.imdbScore != null ? movie.imdbScore.trim() : "";
+        String imdb = movie.imdbScore > 0 ? String.format(Locale.US, "%.1f", movie.imdbScore) : "";
         int rt = movie.rtScore;
-        String lb = movie.letterboxdScore != null ? movie.letterboxdScore.trim() : "";
+        String lb = movie.letterboxdScore > 0 ? String.format(Locale.US, "%.1f", movie.letterboxdScore) : "";
 
         if (movie.ratings != null && !movie.ratings.isEmpty()) {
             String raw = movie.ratings;

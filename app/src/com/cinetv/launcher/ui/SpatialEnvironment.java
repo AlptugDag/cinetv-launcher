@@ -710,6 +710,16 @@ public class SpatialEnvironment extends View {
         }
     }
 
+    private static Bitmap sharedBokehSprite;
+
+    /** Shared soft radial bokeh orb sprite used by the screensaver without per-frame allocations. */
+    public static synchronized Bitmap bokehOrbSprite() {
+        if (sharedBokehSprite == null || sharedBokehSprite.isRecycled()) {
+            sharedBokehSprite = radialSprite(96);
+        }
+        return sharedBokehSprite;
+    }
+
     /** The light's falloff, with a fine random dither so the wide, faint glow never shows steps. */
     private static Bitmap radialSprite(int size) {
         Bitmap b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);

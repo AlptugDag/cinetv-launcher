@@ -925,6 +925,87 @@ export function computeBookletEditionCode(title, year) {
   return `N° ${String(num).padStart(3, "0")}`;
 }
 
+/**
+ * Physical proportions for the composite multi-part Three.js 3D DVD keep-case.
+ * Keeps realistic 1:1.41 poster ratio with chamfered bevels, curved spine, and outer sleeve.
+ */
+export function computeDvdCaseDimensions(scale = 1) {
+  const s = Number.isFinite(Number(scale)) && Number(scale) > 0 ? Number(scale) : 1;
+  const width = 1.36 * s;
+  const height = 1.92 * s;
+  const depth = 0.145 * s;
+  return {
+    width,
+    height,
+    depth,
+    bevelRadius: 0.048 * s,
+    bevelThickness: 0.016 * s,
+    spineRadius: depth * 0.5,
+    artWidth: width * 0.942,
+    artHeight: height * 0.952,
+    sleeveOffset: 0.006 * s,
+    groundY: -1.24 * s
+  };
+}
 
+/**
+ * Deterministic parallax, levitation bob, and glimmer light-sweep kinematics for the 3D DVD showcase.
+ */
+export function computeDvdParallaxRig({
+  pointerX = 0,
+  pointerY = 0,
+  scrollRatio = 0,
+  timeSec = 0,
+  spinOffset = 0,
+  tiltX = 0,
+  tiltY = 0
+} = {}) {
+  const clamp = (v, min, max) => Math.max(min, Math.min(max, Number(v) || 0));
+  const px = clamp(pointerX, -1, 1);
+  const py = clamp(pointerY, -1, 1);
+  const gx = clamp(tiltX, -1, 1);
+  const gy = clamp(tiltY, -1, 1);
+  const sr = clamp(scrollRatio, 0, 1);
+  const t = Number.isFinite(Number(timeSec)) ? Number(timeSec) : 0;
+  const spin = Number.isFinite(Number(spinOffset)) ? Number(spinOffset) : 0;
 
+  const hoverY = Math.sin(t * 1.42) * 0.052;
+  const targetYaw = Math.sin(t * 0.62) * 0.22 + px * 0.42 + gx * 0.24 + spin;
+  const targetPitch = Math.cos(t * 0.85) * 0.038 - py * 0.22 + gy * 0.14 + sr * 0.18;
+  const targetRoll = -px * 0.045 + Math.sin(t * 0.48) * 0.018;
+  const glimmerPhase = (t * 0.34 + px * 0.28 + py * 0.18) % 1;
+  const shadowOpacity = clamp(0.46 - hoverY * 1.4, 0.24, 0.58);
+  const shadowScale = clamp(1.0 - hoverY * 0.85, 0.84, 1.15);
 
+  return {
+    hoverY,
+    targetYaw,
+    targetPitch,
+    targetRoll,
+    glimmerPhase: glimmerPhase < 0 ? glimmerPhase + 1 : glimmerPhase,
+    shadowOpacity,
+    shadowScale
+  };
+}
+
+/**
+ * Calibrated Three.js PBR studio lighting and rim glow colors harmonized with Liquid Glass + Neon Red.
+ */
+export function resolveDvdThemeLighting(rawThemeId = "glass") {
+  const tokens = getThemeTokens(rawThemeId);
+  const isWarm = tokens.id === "cinema" || tokens.id === "redcarpet" || tokens.id === "closet";
+  return {
+    themeId: tokens.id,
+    keyColor: isWarm ? 0xfff3e6 : 0xf4f7ff,
+    keyIntensity: 2.35,
+    hemiSkyColor: 0x9ec5ff,
+    hemiGroundColor: 0x1a0810,
+    hemiIntensity: 0.92,
+    rimRedColor: 0xff1f4b,
+    rimRedIntensity: 3.1,
+    rimCoolColor: tokens.id === "metal" ? 0xe2e8f0 : 0x52a8ff,
+    rimCoolIntensity: 1.75,
+    caseShellHex: tokens.caseShell,
+    trimHex: tokens.caseTrim
+  };
+}

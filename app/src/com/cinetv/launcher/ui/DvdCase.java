@@ -51,7 +51,7 @@ public final class DvdCase {
     public final Bitmap cover;
     public final Bitmap spine;
     /** Out-of-focus versions for cases far down the shelf (depth of field). */
-    public final Bitmap coverSoft, spineSoft;
+    public final Bitmap coverSoft, spineSoft, coverBokeh, spineBokeh;
     public final int accent;
     /**
      * The focus light in the film's colour, built here (off the main thread). For posters it is the
@@ -72,6 +72,8 @@ public final class DvdCase {
         this.hasPoster = hasPoster;
         this.coverSoft = buildSoft ? soften(cover, 4, 2) : null;
         this.spineSoft = (buildSoft && spine != null) ? soften(spine, 3, 2) : null;
+        this.coverBokeh = buildSoft ? soften(cover, 10, 4) : null;
+        this.spineBokeh = (buildSoft && spine != null) ? soften(spine, 6, 3) : null;
     }
 
     /** Off the main thread: builds the textures from a poster (any size; cropped to fill). */

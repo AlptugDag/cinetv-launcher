@@ -39,11 +39,11 @@ const SAMPLE_MOVIES = [
     backdrop: 'https://image.tmdb.org/t/p/w1280/n4GJFGzsc7NinI1VeGDXIcQjtU2.jpg',
     overview: '1962 Hong Kongunda yan yana dairelere taşınan iki komşu, eşlerinin kendilerini aldattığını fark eder.',
     directors: [
-      { id: 12453, name: 'Wong Kar-wai', role: 'Yönetmen', photo: 'https://image.tmdb.org/t/p/w185/w7p3K3b3x3yF1vP2N5k9R8xJ2c.jpg' }
+      { id: 12453, name: 'Wong Kar-wai', role: 'Yönetmen', photo: '' }
     ],
     cast: [
-      { id: 1337, name: 'Tony Leung Chiu-wai', role: 'Chow Mo-wan', photo: 'https://image.tmdb.org/t/p/w185/c7864252512.jpg' },
-      { id: 1338, name: 'Maggie Cheung', role: 'Su Li-zhen', photo: 'https://image.tmdb.org/t/p/w185/maggie.jpg' }
+      { id: 1337, name: 'Tony Leung Chiu-wai', role: 'Chow Mo-wan', photo: '' },
+      { id: 1338, name: 'Maggie Cheung', role: 'Su Li-zhen', photo: '' }
     ]
   },
   {
@@ -61,12 +61,12 @@ const SAMPLE_MOVIES = [
     backdrop: 'https://image.tmdb.org/t/p/w1280/47L2A2yP6Y0F3.jpg',
     overview: 'Sebebini bilmeden 15 yıl boyunca bir odada tutsak edilen Oh Dae-su, serbest bırakıldığında intikam ve gerçeğin peşine düşer.',
     directors: [
-      { id: 10099, name: 'Park Chan-wook', role: 'Yönetmen', photo: 'https://image.tmdb.org/t/p/w185/park.jpg' }
+      { id: 10099, name: 'Park Chan-wook', role: 'Yönetmen', photo: '' }
     ],
     cast: [
-      { id: 6890, name: 'Choi Min-sik', role: 'Oh Dae-su', photo: 'https://image.tmdb.org/t/p/w185/choi.jpg' },
-      { id: 10100, name: 'Yoo Ji-tae', role: 'Lee Woo-jin', photo: 'https://image.tmdb.org/t/p/w185/yoo.jpg' },
-      { id: 10101, name: 'Kang Hye-jung', role: 'Mi-do', photo: 'https://image.tmdb.org/t/p/w185/kang.jpg' }
+      { id: 6890, name: 'Choi Min-sik', role: 'Oh Dae-su', photo: '' },
+      { id: 10100, name: 'Yoo Ji-tae', role: 'Lee Woo-jin', photo: '' },
+      { id: 10101, name: 'Kang Hye-jung', role: 'Mi-do', photo: '' }
     ]
   },
   {
@@ -84,11 +84,11 @@ const SAMPLE_MOVIES = [
     backdrop: 'https://image.tmdb.org/t/p/w1280/prisoners.jpg',
     overview: 'Küçük kızı kaçırılan çaresiz bir baba, polis soruşturması sonuçsuz kalınca adaleti kendi elleriyle sağlamaya karar verir.',
     directors: [
-      { id: 137427, name: 'Denis Villeneuve', role: 'Yönetmen', photo: 'https://image.tmdb.org/t/p/w185/denis.jpg' }
+      { id: 137427, name: 'Denis Villeneuve', role: 'Yönetmen', photo: '' }
     ],
     cast: [
-      { id: 6968, name: 'Hugh Jackman', role: 'Keller Dover', photo: 'https://image.tmdb.org/t/p/w185/hugh.jpg' },
-      { id: 131, name: 'Jake Gyllenhaal', role: 'Detective Loki', photo: 'https://image.tmdb.org/t/p/w185/jake.jpg' }
+      { id: 6968, name: 'Hugh Jackman', role: 'Keller Dover', photo: '' },
+      { id: 131, name: 'Jake Gyllenhaal', role: 'Detective Loki', photo: '' }
     ]
   },
   {
@@ -106,11 +106,11 @@ const SAMPLE_MOVIES = [
     backdrop: 'https://image.tmdb.org/t/p/w1280/ilRyazdMJwN05exqhwK4tMKBYZs.jpg',
     overview: 'Genç bir Blade Runner olan K, toplumu kaosa sürükleyebilecek uzun süredir gömülü bir sırrı ortaya çıkarır.',
     directors: [
-      { id: 137427, name: 'Denis Villeneuve', role: 'Yönetmen', photo: 'https://image.tmdb.org/t/p/w185/denis.jpg' }
+      { id: 137427, name: 'Denis Villeneuve', role: 'Yönetmen', photo: '' }
     ],
     cast: [
-      { id: 30614, name: 'Ryan Gosling', role: 'K', photo: 'https://image.tmdb.org/t/p/w185/ryan.jpg' },
-      { id: 3, name: 'Harrison Ford', role: 'Rick Deckard', photo: 'https://image.tmdb.org/t/p/w185/harrison.jpg' }
+      { id: 30614, name: 'Ryan Gosling', role: 'K', photo: '' },
+      { id: 3, name: 'Harrison Ford', role: 'Rick Deckard', photo: '' }
     ]
   }
 ];

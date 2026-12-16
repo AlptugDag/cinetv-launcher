@@ -7,6 +7,7 @@ import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
 import android.graphics.PorterDuffXfermode;
 import android.graphics.RadialGradient;
 import android.graphics.Rect;
@@ -165,6 +166,8 @@ public class CinemaScreensaverView extends View {
     private final Paint trimLinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint bokehPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final RectF bokehDst = new RectF();
+    private PorterDuffColorFilter cachedBokehTint;
+    private int cachedBokehColor;
 
     public CinemaScreensaverView(Context ctx) {
         super(ctx);
@@ -255,11 +258,8 @@ public class CinemaScreensaverView extends View {
             if (dot > 18 && dot <= 115) quoteText = quoteText.substring(0, dot + 1);
             else quoteText = quoteText.substring(0, 106).trim() + "…";
         }
-        int yr = 0;
-        if (movie.year != null && movie.year.length() >= 4) {
-            try { yr = Integer.parseInt(movie.year.substring(0, 4)); } catch (Throwable ignored) {}
-        }
-        f.moment = new CinemaMoments.Moment(movie.imdbId != null ? movie.imdbId : "", movie.coverTitle(), yr, quoteText, "");
+        int yr = movie.year;
+        f.moment = new CinemaMoments.Moment(movie.coverTitle(), yr, movie.imdbId != null ? movie.imdbId : "", "", quoteText);
         f.still = still;
         f.panDirX = 0.65f;
         f.panDirY = -0.35f;
@@ -613,6 +613,10 @@ public class CinemaScreensaverView extends View {
         int pr = Color.red(themeStyle.particleColor);
         int pg = Color.green(themeStyle.particleColor);
         int pb = Color.blue(themeStyle.particleColor);
+        if (cachedBokehTint == null || cachedBokehColor != themeStyle.particleColor) {
+            cachedBokehColor = themeStyle.particleColor;
+            cachedBokehTint = new PorterDuffColorFilter(Color.rgb(pr, pg, pb), PorterDuff.Mode.SRC_IN);
+        }
         Bitmap orb = SpatialEnvironment.bokehOrbSprite();
         for (int i = 0; i < STARS; i++) {
             sy[i] -= sv[i];
@@ -626,8 +630,7 @@ public class CinemaScreensaverView extends View {
             if (orb != null && i < 10) {
                 float rad = sr[i] * 14f;
                 bokehPaint.setAlpha((int) (sa[i] * tw * 105));
-                bokehPaint.setColorFilter(new android.graphics.PorterDuffColorFilter(
-                        Color.rgb(pr, pg, pb), PorterDuff.Mode.SRC_IN));
+                bokehPaint.setColorFilter(cachedBokehTint);
                 bokehDst.set(px - rad, py - rad, px + rad, py + rad);
                 c.drawBitmap(orb, null, bokehDst, bokehPaint);
             } else {

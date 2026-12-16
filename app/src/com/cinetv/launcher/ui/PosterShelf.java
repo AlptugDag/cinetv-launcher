@@ -702,7 +702,7 @@ public class PosterShelf extends FrameLayout {
         } else {
             focusBlendAnim = ValueAnimator.ofFloat(focusBlend, target);
             focusBlendAnim.setDuration(dur);
-            focusBlendAnim.setInterpolator(gained ? MotionChoreographer.SPRING_CINEMA : UiKit.EASE_OUT);
+            focusBlendAnim.setInterpolator(gained ? MotionChoreographer.SPRING_CINEMA : MotionChoreographer.EASE_OUT_EXPO);
             focusBlendAnim.addUpdateListener(a -> {
                 focusBlend = Math.max(0f, Math.min(1.06f, (float) a.getAnimatedValue()));
                 layoutCases();

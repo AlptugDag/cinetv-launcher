@@ -27,7 +27,10 @@ import {
   normalizeThemeId,
   getThemeTokens,
   formatDvdCardMeta,
-  computeBookletEditionCode
+  computeBookletEditionCode,
+  computeDvdCaseDimensions,
+  computeDvdParallaxRig,
+  resolveDvdThemeLighting
 } from "./remote-core.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -536,5 +539,22 @@ test("Mobile 3D DVD Metadata & Booklet Edition: formats clean unboxed metadata a
   assert.notEqual(e1, e3);
 });
 
+test("Three.js 3D DVD Showcase: case proportions, parallax kinematics, shadow breathing, and PBR lighting", () => {
+  const dims = computeDvdCaseDimensions(1);
+  assert.ok(dims.height > dims.width);
+  assert.ok(dims.artWidth < dims.width && dims.artHeight < dims.height);
+  assert.equal(Number((dims.spineRadius * 2).toFixed(4)), Number(dims.depth.toFixed(4)));
 
+  const rigCenter = computeDvdParallaxRig({ pointerX: 0, pointerY: 0, timeSec: 0 });
+  const rigRight = computeDvdParallaxRig({ pointerX: 1, pointerY: -1, timeSec: Math.PI / 2.84 });
+  assert.ok(rigRight.targetYaw > rigCenter.targetYaw);
+  assert.ok(rigRight.targetPitch > 0);
+  assert.ok(rigRight.shadowOpacity < rigCenter.shadowOpacity);
+  assert.ok(rigRight.shadowScale < rigCenter.shadowScale);
+  assert.ok(rigRight.glimmerPhase >= 0 && rigRight.glimmerPhase < 1);
 
+  const neonLight = resolveDvdThemeLighting("neon");
+  const cinemaLight = resolveDvdThemeLighting("cinema");
+  assert.equal(neonLight.rimRedColor, 0xff1f4b);
+  assert.notEqual(neonLight.keyColor, cinemaLight.keyColor);
+});

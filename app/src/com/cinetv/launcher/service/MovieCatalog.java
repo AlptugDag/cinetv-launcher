@@ -746,7 +746,7 @@ public final class MovieCatalog {
                             Movie tmp = new Movie();
                             tmp.imdbId = resolvedImdb;
                             tmp.type = "tv".equals(kind) ? "series" : "movie";
-                            enrichRatings(ctx, tmp);
+                            ratings(ctx, tmp);
                             if (tmp.imdbScore > 0) res.put("imdbScore", tmp.imdbScore);
                             if (tmp.rtScore > 0) res.put("rtScore", tmp.rtScore);
                             if (tmp.letterboxdScore > 0) res.put("letterboxdScore", tmp.letterboxdScore);
@@ -840,7 +840,7 @@ public final class MovieCatalog {
                         Movie tmp = new Movie();
                         tmp.imdbId = imdbId;
                         tmp.type = cmKind;
-                        enrichRatings(ctx, tmp);
+                        ratings(ctx, tmp);
                         if (tmp.imdbScore > 0) res.put("imdbScore", tmp.imdbScore);
                         if (tmp.rtScore > 0) res.put("rtScore", tmp.rtScore);
                         if (tmp.letterboxdScore > 0) res.put("letterboxdScore", tmp.letterboxdScore);

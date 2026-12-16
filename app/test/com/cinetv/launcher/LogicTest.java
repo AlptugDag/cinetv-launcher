@@ -1000,7 +1000,7 @@ public class LogicTest {
             com.cinetv.launcher.ui.DvdOpeningView.InteriorThemeSpec spec =
                     com.cinetv.launcher.ui.DvdOpeningView.InteriorThemeSpec.forTheme(id);
             org.junit.Assert.assertNotNull(spec);
-            paperStyles.add(spec.paperBase ^ spec.clipStyle ^ spec.frameStyle);
+            paperStyles.add((spec.paperStyle + "|" + spec.clipStyle + "|" + spec.frameStyle + "|" + spec.trailerStyle).hashCode());
         }
         assertEquals("All 6 themes must have bespoke DVD interior designs", 6, paperStyles.size());
 
@@ -1012,9 +1012,9 @@ public class LogicTest {
         m.letterboxdScore = 4.3;
         com.cinetv.launcher.ui.DvdOpeningView.RatingScores rs =
                 com.cinetv.launcher.ui.DvdOpeningView.extractRatings(m);
-        assertEquals(8.6, rs.imdb, 0.01);
+        assertEquals("8.6", rs.imdb);
         assertEquals(94, rs.rtPercent);
-        assertEquals(4.3, rs.letterboxd, 0.01);
+        assertEquals("4.3", rs.letterboxd);
 
         // Gently floating open DVD case offset smoothly oscillates & stays bounded
         float[] hoverZero = com.cinetv.launcher.ui.DvdOpeningView.computeHoverOffset(1.2f, 0f, 6f, 9f, 1.4f);
@@ -1031,7 +1031,7 @@ public class LogicTest {
         // Film Closet theme is off-white ("kirli beyaz"), NOT brown, and all 6 themes reflect movie glow
         ThemeManager.Theme closet = ThemeManager.byId("closet");
         assertEquals("closet", closet.id);
-        int bg = closet.bgTop;
+        int bg = closet.palette[0];
         int lum = (((bg >> 16) & 0xFF) * 299 + ((bg >> 8) & 0xFF) * 587 + (bg & 0xFF) * 114) / 1000;
         assertTrue("Film Closet background must be bright off-white (lum >= 210), was " + lum, lum >= 210);
         for (ThemeManager.Theme t : ThemeManager.THEMES) {
@@ -1045,7 +1045,7 @@ public class LogicTest {
             com.cinetv.launcher.ui.CinemaScreensaverView.ThemeStyle st =
                     com.cinetv.launcher.ui.CinemaScreensaverView.ThemeStyle.forTheme(r);
             org.junit.Assert.assertNotNull(st);
-            ssSignatures.add(st.accent ^ st.panelFill ^ st.cornerRadiusDp);
+            ssSignatures.add(st.glowAccent ^ st.filmStripColor ^ st.canvasBg);
         }
         assertEquals("All 6 themes must have distinct screensaver styles", 6, ssSignatures.size());
         assertTrue(com.cinetv.launcher.ui.CinemaScreensaverView.ThemeStyle.forTheme("closet").brightGallery);
@@ -1062,10 +1062,21 @@ public class LogicTest {
 
         // Construct a tiny 16-bit PCM RIFF/WAVE tone and verify envelope extraction yields active energy
         int samples = 2400; // 100ms @ 24kHz
-        byte[] wav = new byte[44 + samples * 2];
+        int dataBytes = samples * 2;
+        int riffSize = 36 + dataBytes;
+        byte[] wav = new byte[44 + dataBytes];
         wav[0] = 'R'; wav[1] = 'I'; wav[2] = 'F'; wav[3] = 'F';
+        wav[4] = (byte) (riffSize & 0xFF); wav[5] = (byte) ((riffSize >> 8) & 0xFF);
+        wav[6] = (byte) ((riffSize >> 16) & 0xFF); wav[7] = (byte) ((riffSize >> 24) & 0xFF);
         wav[8] = 'W'; wav[9] = 'A'; wav[10] = 'V'; wav[11] = 'E';
+        wav[12] = 'f'; wav[13] = 'm'; wav[14] = 't'; wav[15] = ' ';
+        wav[16] = 16; // PCM fmt chunk size
+        wav[20] = 1;  // PCM format
+        wav[22] = 1;  // mono
+        wav[24] = (byte) (24000 & 0xFF); wav[25] = (byte) ((24000 >> 8) & 0xFF);
         wav[36] = 'd'; wav[37] = 'a'; wav[38] = 't'; wav[39] = 'a';
+        wav[40] = (byte) (dataBytes & 0xFF); wav[41] = (byte) ((dataBytes >> 8) & 0xFF);
+        wav[42] = (byte) ((dataBytes >> 16) & 0xFF); wav[43] = (byte) ((dataBytes >> 24) & 0xFF);
         for (int i = 0; i < samples; i++) {
             short s = (short) (Math.sin(i * 0.12) * 18000);
             wav[44 + i * 2] = (byte) (s & 0xFF);
