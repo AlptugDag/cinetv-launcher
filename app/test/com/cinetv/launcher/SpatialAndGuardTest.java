@@ -1,6 +1,7 @@
 package com.cinetv.launcher;
 
 import com.cinetv.launcher.device.PerformanceProfile;
+import com.cinetv.launcher.ui.AppGrid;
 import com.cinetv.launcher.ui.Blur;
 import com.cinetv.launcher.ui.DvdCase;
 import com.cinetv.launcher.ui.DvdOpeningView;
@@ -231,10 +232,28 @@ public class SpatialAndGuardTest {
         int[] low = DvdOpeningView.computeApertureBlurSpec(PerformanceProfile.Tier.LOW, false);
         int[] mid = DvdOpeningView.computeApertureBlurSpec(PerformanceProfile.Tier.MID, false);
         int[] high = DvdOpeningView.computeApertureBlurSpec(PerformanceProfile.Tier.HIGH, false);
-        assertTrue(low[0] > mid[0] && mid[0] > high[0]);
-        assertTrue("Equivalent optical bokeh spread should stay natural and consistent (~12px) across tiers",
-                low[0] * low[1] >= 10 && low[0] * low[1] <= 18
-                        && mid[0] * mid[1] >= 10 && mid[0] * mid[1] <= 18
-                        && high[0] * high[1] >= 10 && high[0] * high[1] <= 18);
+        assertArrayEquals(new int[]{3, 2}, low);
+        assertArrayEquals(new int[]{2, 3}, mid);
+        assertArrayEquals(new int[]{2, 4}, high);
+        assertTrue(low[0] >= mid[0] && mid[0] >= high[0]);
+        assertTrue("Shallow photographic optical bokeh spread should stay natural (~6-8px) across tiers",
+                low[0] * low[1] >= 6 && low[0] * low[1] <= 10
+                        && mid[0] * mid[1] >= 6 && mid[0] * mid[1] <= 10
+                        && high[0] * high[1] >= 6 && high[0] * high[1] <= 10);
+    }
+
+    @Test
+    public void appGrid_neighborShiftKeepsFocusedTileCenteredAndPartsAdjacentTilesEvenly() {
+        float shift = 22f;
+        assertEquals(0f, AppGrid.computeTileShiftX(2, 2, shift), 1e-4f);
+        assertEquals(-shift, AppGrid.computeTileShiftX(0, 2, shift), 1e-4f);
+        assertEquals(-shift, AppGrid.computeTileShiftX(1, 2, shift), 1e-4f);
+        assertEquals(shift, AppGrid.computeTileShiftX(3, 2, shift), 1e-4f);
+        assertEquals(shift, AppGrid.computeTileShiftX(4, 2, shift), 1e-4f);
+
+        // Moving left/right to another tile leaves zero residual shift on the newly focused tile
+        assertEquals(0f, AppGrid.computeTileShiftX(3, 3, shift), 1e-4f);
+        assertEquals(-shift, AppGrid.computeTileShiftX(2, 3, shift), 1e-4f);
+        assertEquals(0f, AppGrid.computeTileShiftX(2, -1, shift), 1e-4f);
     }
 }

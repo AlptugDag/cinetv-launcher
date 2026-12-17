@@ -223,26 +223,6 @@ public class AppGrid {
         // a short list: "Add" sits right after the last app in the first row
         if (grid.isEmpty() && dock.size() < columns) dockRow.addView(addTile(dock.size(), true), tileParams(1f));
 
-        // Circular wrap-around navigation for dock row
-        if (dockRow.getChildCount() > 1) {
-            final View first = dockRow.getChildAt(0);
-            final View last = dockRow.getChildAt(dockRow.getChildCount() - 1);
-            first.setOnKeyListener((v, keyCode, event) -> {
-                if (event.getAction() == KeyEvent.ACTION_DOWN && keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
-                    last.requestFocus();
-                    return true;
-                }
-                return false;
-            });
-            last.setOnKeyListener((v, keyCode, event) -> {
-                if (event.getAction() == KeyEvent.ACTION_DOWN && keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
-                    first.requestFocus();
-                    return true;
-                }
-                return false;
-            });
-        }
-
         // The grid always ends with the "Add" tile, right after the last app.
         gridBox.removeAllViews();
         LinearLayout row = null;
@@ -257,32 +237,6 @@ public class AppGrid {
                 gridBox.addView(row);
             }
             row.addView(i < grid.size() ? tile(grid.get(i), false, i, columns) : addTile(i, false), tileParams(1f));
-        }
-
-        // Circular wrap-around for each grid row
-        for (int r = 0; r < gridBox.getChildCount(); r++) {
-            View child = gridBox.getChildAt(r);
-            if (child instanceof LinearLayout) {
-                LinearLayout rRow = (LinearLayout) child;
-                if (rRow.getChildCount() > 1) {
-                    final View f = rRow.getChildAt(0);
-                    final View l = rRow.getChildAt(rRow.getChildCount() - 1);
-                    f.setOnKeyListener((v, keyCode, event) -> {
-                        if (event.getAction() == KeyEvent.ACTION_DOWN && keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
-                            l.requestFocus();
-                            return true;
-                        }
-                        return false;
-                    });
-                    l.setOnKeyListener((v, keyCode, event) -> {
-                        if (event.getAction() == KeyEvent.ACTION_DOWN && keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
-                            f.requestFocus();
-                            return true;
-                        }
-                        return false;
-                    });
-                }
-            }
         }
     }
 
@@ -369,7 +323,7 @@ public class AppGrid {
                     lastW = w;
                     sp.setShader(new android.graphics.LinearGradient(
                             0, 0, w * 0.85f, h,
-                            new int[]{Color.TRANSPARENT, Color.argb(46, 255, 255, 255), Color.argb(18, 255, 255, 255), Color.TRANSPARENT},
+                            new int[]{Color.TRANSPARENT, Color.argb(68, 255, 255, 255), Color.argb(28, 255, 255, 255), Color.TRANSPARENT},
                             new float[]{0f, 0.42f, 0.58f, 1f},
                             android.graphics.Shader.TileMode.CLAMP));
                 }
@@ -398,10 +352,12 @@ public class AppGrid {
 
         frame.setOnFocusChangeListener((v, has) -> {
             if (moving != null && !carried) return;
-            if (has) com.cinetv.launcher.device.SystemAudio.tick(ctx);
+            if (has) {
+                com.cinetv.launcher.device.SystemAudio.tick(ctx);
+                host.onTileFocused(v, item.neonColor);
+            }
             applyFocus(frame, bloom, face, item, has, rest);
             bevel.setFocusedState(has);
-            if (has) host.onTileFocused(v, item.neonColor);
         });
         final boolean[] longPressed = {false};
         final Runnable longPress = () -> {
@@ -464,7 +420,7 @@ public class AppGrid {
         bloom.animate().cancel();
         if (has) {
             bloom.setImageBitmap(Glow.bloom(UiKit.px(TILE_W), UiKit.px(TILE_H), UiKit.px(BLOOM_PAD), UiKit.pxf(32), item.neonColor));
-            bloom.animate().alpha(UiKit.isLight() ? 0.14f : 0.24f).setDuration(ms).setInterpolator(MotionChoreographer.EASE_SILK).start();
+            bloom.animate().alpha(UiKit.isLight() ? 0.48f : 0.78f).setDuration(ms).setInterpolator(MotionChoreographer.EASE_SILK).start();
         } else {
             bloom.animate().alpha(0f).setDuration(ms).setInterpolator(MotionChoreographer.EASE_SILK)
                     .withEndAction(() -> { if (!frame.hasFocus()) bloom.setImageDrawable(null); }).start();
@@ -482,13 +438,13 @@ public class AppGrid {
                 sheen.animate().cancel();
                 if (has) {
                     sheen.setTranslationX(-UiKit.pxf(38));
-                    sheen.animate().alpha(0.68f).translationX(UiKit.pxf(18)).setDuration(ms + 200).setInterpolator(MotionChoreographer.EASE_SILK).start();
+                    sheen.animate().alpha(0.84f).translationX(UiKit.pxf(18)).setDuration(ms + 200).setInterpolator(MotionChoreographer.EASE_SILK).start();
                 } else {
                     sheen.animate().alpha(0f).translationX(0f).setDuration(ms).setInterpolator(MotionChoreographer.EASE_SILK).start();
                 }
             }
         }
-        pushNeighbours(frame, has, ms);
+        float targetX = syncRowTranslations(frame, has, ms);
         if (android.os.Build.VERSION.SDK_INT >= 28) {
             if (has) {
                 frame.setOutlineSpotShadowColor(SpatialOptics.tintedShadowColor(item.neonColor, 220));
@@ -508,24 +464,48 @@ public class AppGrid {
         frame.animate().cancel();
         frame.animate().scaleX(has ? 1.085f : 1f).scaleY(has ? 1.085f : 1f)
                 .rotationY(has ? focusRotY : rest[0]).rotationX(has ? focusRotX : rest[1])
+                .translationX(targetX)
                 .translationY(has ? -UiKit.pxf(12) : rest[3]).translationZ(has ? UiKit.pxf(46) : rest[2])
                 .setDuration(has ? ms : Math.round(ms * 0.92f))
                 .setInterpolator(MotionChoreographer.EASE_SILK).start();
     }
 
-    /** The focused tile grows; its row-mates move aside smoothly without abrupt snaps. */
-    private void pushNeighbours(View tile, boolean has, int ms) {
-        if (!(tile.getParent() instanceof ViewGroup)) return;
+    /** Pure neighbor horizontal offset calculation: focused tile stays centered (0f), others part symmetrically. */
+    public static float computeTileShiftX(int tileIndex, int focusedIndex, float shiftPx) {
+        if (focusedIndex < 0 || tileIndex == focusedIndex) return 0f;
+        return tileIndex < focusedIndex ? -shiftPx : shiftPx;
+    }
+
+    /** Keeps row siblings aligned around whichever tile currently holds focus, preventing leftover translationX drift. */
+    private float syncRowTranslations(View tile, boolean callerHasFocus, int ms) {
+        if (!(tile.getParent() instanceof ViewGroup)) return 0f;
         ViewGroup row = (ViewGroup) tile.getParent();
-        int at = row.indexOfChild(tile);
-        float shift = tile.getWidth() * 0.045f + UiKit.pxf(5);
+        int selfIdx = row.indexOfChild(tile);
+        int focusedIdx = callerHasFocus ? selfIdx : -1;
+        if (!callerHasFocus) {
+            View fc = row.getFocusedChild();
+            if (fc != null && fc != tile) {
+                focusedIdx = row.indexOfChild(fc);
+            } else {
+                for (int i = 0; i < row.getChildCount(); i++) {
+                    View c = row.getChildAt(i);
+                    if (c != tile && c.hasFocus()) {
+                        focusedIdx = i;
+                        break;
+                    }
+                }
+            }
+        }
+        float tileW = tile.getWidth() > 0 ? tile.getWidth() : UiKit.pxf(TILE_W);
+        float shift = tileW * 0.045f + UiKit.pxf(5);
         for (int i = 0; i < row.getChildCount(); i++) {
             View n = row.getChildAt(i);
             if (n == tile) continue;
             n.animate().cancel();
-            n.animate().translationX(has ? (i < at ? -shift : shift) : 0f)
+            n.animate().translationX(computeTileShiftX(i, focusedIdx, shift))
                     .setDuration(ms).setInterpolator(MotionChoreographer.EASE_SILK).start();
         }
+        return computeTileShiftX(selfIdx, focusedIdx, shift);
     }
 
     private View addTile(final int index, final boolean inDock) {
@@ -563,24 +543,26 @@ public class AppGrid {
         final int neonColor = Color.parseColor("#CBD5E1");
 
         frame.setOnFocusChangeListener((v, has) -> {
+            if (has) {
+                com.cinetv.launcher.device.SystemAudio.tick(ctx);
+                host.onTileFocused(v, neonColor);
+            }
             int ms = Math.max(MotionChoreographer.reduced(ctx) ? 80 : 280, PerformanceProfile.animationMs(ctx, 330));
             if (has) {
                 bloom.setImageBitmap(Glow.bloom(UiKit.px(TILE_W), UiKit.px(TILE_H), UiKit.px(BLOOM_PAD), UiKit.pxf(32), neonColor));
-                bloom.animate().alpha(UiKit.isLight() ? 0.12f : 0.22f).setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
+                bloom.animate().alpha(UiKit.isLight() ? 0.40f : 0.65f).setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
             } else {
                 bloom.animate().alpha(0f).setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).withEndAction(() -> bloom.setImageDrawable(null)).start();
             }
             bevel.setFocusedState(has);
             face.animate().alpha(has ? 1f : 0.90f).setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
-            pushNeighbours(frame, has, ms);
+            float targetX = syncRowTranslations(frame, has, ms);
+            frame.animate().cancel();
             frame.animate().scaleX(has ? 1.07f : 1f).scaleY(has ? 1.07f : 1f)
                     .rotationY(has ? 0f : rest[0]).rotationX(has ? 0f : rest[1])
+                    .translationX(targetX)
                     .translationY(has ? -UiKit.pxf(10) : rest[3]).translationZ(has ? UiKit.pxf(40) : rest[2])
                     .setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
-            if (has) {
-                com.cinetv.launcher.device.SystemAudio.tick(ctx);
-                host.onTileFocused(v, neonColor);
-            }
         });
         frame.setOnClickListener(v -> {
             com.cinetv.launcher.device.SystemAudio.click(ctx);

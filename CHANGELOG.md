@@ -11,6 +11,8 @@
 - **Gerçek Optik Alan Derinliği (DoF), 32-bit Kutu Fırınlama & Vitrin Başlığı Yerleşim Düzeltmeleri (`DvdCase`, `DvdCaseView`, `DvdOpeningView`, `PosterShelf`, `HomeScreen`, `ShelfTitleView`):**
   - Raf üzerindeki DVD kutuları 32-bit dither ile yeniden işlenerek 8-bit kareleşme (posterization/blocky blur) giderildi; yakın yan kutu ile en dış kutu arasındaki bulanıklık oranı tam `1.25x` optik eğriye ayarlandı ve açık DVD kutusunun arka plan bulanıklığı gerçekçi f/2.0 kamera derinliğine yumuşatıldı.
   - Vitrin başlığının odaklanan merkez DVD kutusu veya sağ üst yapay zekâ kartı altında gizlenmesi engellendi.
+- **Ekran Koruyucuda Aktif Filme Bağlı Glow & Atmosfer (`CinemaScreensaverView`, `LogicTest`):**
+  - Ekran koruyucudaki imza/saat haleleri, hareketli bokeh küreleri, yıldız parçacıkları, atmosferik üst/alt vinyet ve başlık vurgusu aktif temadan bağımsız olarak daima o an ekranda gösterilen filmin karesinden çıkarılan renge göre dinamik belirlenir ve film geçişlerinde akıcı biçimde birbirine karışır.
 - **CI Sürüm Testi & Gradle Güncellemesi (`SpatialAndGuardTest`, `gradle-wrapper.properties`, `build.gradle`):**
   - `SpatialAndGuardTest` açılış bokeh birim testi yeni sığ optik alan derinliği parametreleriyle eşleştirildi (`AppGrid` yatay hizalama testi eklendi) ve Gradle sarmalayıcısı güncel `9.9.4` (AGP `9.5.3`) sürümüne yükseltildi.
 

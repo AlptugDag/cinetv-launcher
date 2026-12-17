@@ -113,6 +113,52 @@ public class CinemaScreensaverView extends View {
         }
     }
 
+    private static final int DEFAULT_FILM_GLOW = 0xFF38BDF8;
+    private static volatile int lastExtractedGlow;
+
+    /** Pure helper: ensures any extracted or fallback film glow color is a vivid opaque ARGB hue. */
+    public static int resolveMovieGlowColor(int extractedColor, String filmKey) {
+        if ((extractedColor >>> 24) != 0 && (extractedColor & 0x00FFFFFF) != 0) {
+            return 0xFF000000 | (extractedColor & 0x00FFFFFF);
+        }
+        int[] palette = new int[]{
+            0xFF06B6D4, 0xFFF43F5E, 0xFF3B82F6, 0xFF10B981,
+            0xFF8B5CF6, 0xFFF59E0B, 0xFFEC4899, 0xFF14B8A6
+        };
+        int h = filmKey == null ? 0 : Math.abs(filmKey.hashCode());
+        return palette[h % palette.length];
+    }
+
+    /** Pure helper: luminous top atmospheric wash derived purely from the movie's signature color. */
+    public static int computeFilmVeilTop(int movieGlow) {
+        int c = resolveMovieGlowColor(movieGlow, null);
+        int dark = SpatialOptics.blendArgb(0xFF07090F, c, 0.34f);
+        return (0x5A << 24) | (dark & 0x00FFFFFF);
+    }
+
+    /** Pure helper: deep obsidian lower vignette infused with the movie's glow for crisp quote/logo contrast. */
+    public static int computeFilmVeilBottom(int movieGlow) {
+        int c = resolveMovieGlowColor(movieGlow, null);
+        int dark = SpatialOptics.blendArgb(0xFF05070C, c, 0.20f);
+        return (0xEA << 24) | (dark & 0x00FFFFFF);
+    }
+
+    /** Pure helper: radial aura glow color radiating behind the signature/clock, purely tied to the movie. */
+    public static int computeMovieAuraGlow(int movieGlow) {
+        int c = resolveMovieGlowColor(movieGlow, null);
+        return SpatialOptics.blendArgb(c, Color.WHITE, 0.22f);
+    }
+
+    private static int extractGlowFromFrame(Bitmap still, String filmKey) {
+        if (still != null && !still.isRecycled()) {
+            int slot = filmKey == null ? 0 : Math.abs(filmKey.hashCode());
+            int sampled = AppArtwork.sampleDistinctPosterColor(still, lastExtractedGlow, slot);
+            lastExtractedGlow = sampled;
+            return resolveMovieGlowColor(sampled, filmKey);
+        }
+        return resolveMovieGlowColor(0, filmKey);
+    }
+
     /** Everything one moment shows; built off the main thread, swapped in when complete. */
     private static final class Frame {
         CinemaMoments.Moment moment;
@@ -122,6 +168,10 @@ public class CinemaScreensaverView extends View {
         int quoteWidth;
         float panDirX;
         float panDirY;
+        int glowColor;
+        LinearGradient veilShader;
+        int veilForH;
+        int veilForColor;
         /** When it became the frame on screen (its own slow push-in keeps going while it rolls out). */
         long since;
     }
@@ -159,9 +209,6 @@ public class CinemaScreensaverView extends View {
     private boolean loading;
     private boolean running;
     private final Bitmap signature;
-    private LinearGradient veilShader;
-    private int veilFor;
-    private String veilTheme = "";
     private ThemeStyle themeStyle = ThemeStyle.forTheme("glass");
     private final Paint trimLinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint bokehPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -261,6 +308,7 @@ public class CinemaScreensaverView extends View {
         int yr = movie.year;
         f.moment = new CinemaMoments.Moment(movie.coverTitle(), yr, movie.imdbId != null ? movie.imdbId : "", "", quoteText);
         f.still = still;
+        f.glowColor = extractGlowFromFrame(still, movie.coverTitle() + "|" + (movie.imdbId != null ? movie.imdbId : ""));
         f.panDirX = 0.65f;
         f.panDirY = -0.35f;
         f.since = SystemClock.uptimeMillis();
@@ -302,6 +350,7 @@ public class CinemaScreensaverView extends View {
             f.still = PosterCache.load(ctx, MovieCatalog.backdropFor(ctx, m.imdbId, tmdb, random.nextInt(6)), stillW, stillH);
         } catch (Throwable ignored) {
         }
+        f.glowColor = extractGlowFromFrame(f.still, m != null ? (m.film + "|" + m.imdbId) : "");
         return f;
     }
 
@@ -354,13 +403,12 @@ public class CinemaScreensaverView extends View {
         rollStart = -1;
         com.cinetv.launcher.service.ThemeManager.Theme curTheme = com.cinetv.launcher.service.ThemeManager.current(getContext());
         themeStyle = ThemeStyle.forTheme(curTheme != null ? curTheme.id : "glass");
-        cachedThemeAccent = themeStyle.glowAccent;
         cachedAuraShader = null;
-        veilShader = null;
+        cachedAuraColor = 0;
         film.setColor(themeStyle.filmStripColor);
         hole.setColor(themeStyle.sprocketColor);
-        clock.setColor(themeStyle.clockColor);
-        date.setColor(themeStyle.dateColor);
+        clock.setColor(Color.WHITE);
+        date.setColor(Color.argb(220, 226, 232, 240));
         trimLinePaint.setColor(themeStyle.trimLineColor);
         trimLinePaint.setStrokeWidth(Math.max(1.5f, UiKit.pxf(2.0f)));
         Frame w = warm;
@@ -432,9 +480,10 @@ public class CinemaScreensaverView extends View {
     @Override
     protected void onDraw(Canvas c) {
         int w = getWidth(), h = getHeight();
-        c.drawColor(themeStyle.canvasBg);
+        int preGlow = current != null ? current.glowColor : (incoming != null ? incoming.glowColor : DEFAULT_FILM_GLOW);
+        c.drawColor(SpatialOptics.blendArgb(0xFF04060B, preGlow, 0.10f));
         if (moments.isEmpty() && incoming == null && current == null) {
-            drawClock(c, w, h, SystemClock.uptimeMillis());
+            drawClock(c, w, h, SystemClock.uptimeMillis(), preGlow);
             if (running) postInvalidateDelayed(120);
             return;
         }
@@ -466,6 +515,10 @@ public class CinemaScreensaverView extends View {
             previous = null;
         }
         float t = easeInOut(roll);
+        int activeGlow = current != null ? current.glowColor : (incoming != null ? incoming.glowColor : DEFAULT_FILM_GLOW);
+        if (previous != null && roll < 1f && current != null) {
+            activeGlow = SpatialOptics.blendArgb(previous.glowColor, current.glowColor, t);
+        }
 
         if (previous != null && roll < 1f) {
             // The strip: both frames shrink a little into the film, slide one frame-width left.
@@ -491,8 +544,8 @@ public class CinemaScreensaverView extends View {
             drawFrame(c, current, 0, w, h, fadeIn);
         }
 
-        if (!low) drawStars(c, w, h, now);
-        drawClock(c, w, h, now);
+        if (!low) drawStars(c, w, h, now, activeGlow);
+        drawClock(c, w, h, now, activeGlow);
 
         if (running) {
             if (low && roll >= 1f) postInvalidateDelayed(100);
@@ -522,14 +575,15 @@ public class CinemaScreensaverView extends View {
             scene.setAlpha((int) (alpha * 168));
             c.drawBitmap(b, src, dst, scene);
         }
-        if (veilShader == null || veilFor != h || !themeStyle.themeId.equals(veilTheme)) {
-            veilShader = new LinearGradient(0, 0, 0, h,
-                    new int[]{themeStyle.washTop, Color.TRANSPARENT, themeStyle.washBottom},
+        int frameGlow = resolveMovieGlowColor(f.glowColor, f.moment != null ? f.moment.film : "");
+        if (f.veilShader == null || f.veilForH != h || f.veilForColor != frameGlow) {
+            f.veilShader = new LinearGradient(0, 0, 0, h,
+                    new int[]{computeFilmVeilTop(frameGlow), Color.TRANSPARENT, computeFilmVeilBottom(frameGlow)},
                     new float[]{0f, 0.36f, 1f}, Shader.TileMode.CLAMP);
-            veilFor = h;
-            veilTheme = themeStyle.themeId;
+            f.veilForH = h;
+            f.veilForColor = frameGlow;
         }
-        veil.setShader(veilShader);
+        veil.setShader(f.veilShader);
         c.drawRect(0, 0, w, h, veil);
 
         int a = (int) (alpha * 245);
@@ -568,16 +622,15 @@ public class CinemaScreensaverView extends View {
             c.drawBitmap(f.logo, null, dst, logoPaint);
         } else {
             title.setTextSize(h * 0.021f);
-            int tr = Math.min(255, Math.round(Color.red(cachedThemeAccent) * 0.58f + 245 * 0.42f));
-            int tg = Math.min(255, Math.round(Color.green(cachedThemeAccent) * 0.58f + 245 * 0.42f));
-            int tb = Math.min(255, Math.round(Color.blue(cachedThemeAccent) * 0.58f + 250 * 0.42f));
-            title.setColor(Color.argb(a * 225 / 245, tr, tg, tb));
-            title.setShadowLayer(18f, 0, 3f, Color.argb(238, 0, 0, 0));
+            int tinted = SpatialOptics.blendArgb(frameGlow, Color.WHITE, 0.38f);
+            title.setColor((a * 225 / 245 << 24) | (tinted & 0x00FFFFFF));
+            title.setShadowLayer(20f, 0, 2f, Color.argb(185, Color.red(frameGlow), Color.green(frameGlow), Color.blue(frameGlow)));
             c.drawText(f.moment.film.toUpperCase(Locale.getDefault()) + "  ·  " + f.moment.year, cx, titleTop + titleH * 0.75f, title);
         }
         if (f.tagline != null) {
             tagline.setTextSize(h * 0.022f);
-            tagline.setColor(Color.argb(a * 200 / 245, 226, 232, 240));
+            int tagTint = SpatialOptics.blendArgb(Color.WHITE, frameGlow, 0.16f);
+            tagline.setColor((a * 205 / 245 << 24) | (tagTint & 0x00FFFFFF));
             tagline.setShadowLayer(14f, 0, 2f, Color.argb(230, 0, 0, 0));
             c.drawText(f.tagline, cx, titleTop + titleH + h * 0.034f, tagline);
         }
@@ -603,12 +656,14 @@ public class CinemaScreensaverView extends View {
         }
     }
 
-    private void drawStars(Canvas c, int w, int h, long now) {
-        int pr = Color.red(themeStyle.particleColor);
-        int pg = Color.green(themeStyle.particleColor);
-        int pb = Color.blue(themeStyle.particleColor);
-        if (cachedBokehTint == null || cachedBokehColor != themeStyle.particleColor) {
-            cachedBokehColor = themeStyle.particleColor;
+    private void drawStars(Canvas c, int w, int h, long now, int filmGlow) {
+        int tinted = SpatialOptics.blendArgb(resolveMovieGlowColor(filmGlow, null), Color.WHITE, 0.24f);
+        int pr = Color.red(tinted);
+        int pg = Color.green(tinted);
+        int pb = Color.blue(tinted);
+        int quantized = (pr & 0xF0) << 16 | (pg & 0xF0) << 8 | (pb & 0xF0);
+        if (cachedBokehTint == null || cachedBokehColor != quantized) {
+            cachedBokehColor = quantized;
             cachedBokehTint = new PorterDuffColorFilter(Color.rgb(pr, pg, pb), PorterDuff.Mode.SRC_IN);
         }
         Bitmap orb = SpatialEnvironment.bokehOrbSprite();
@@ -623,7 +678,7 @@ public class CinemaScreensaverView extends View {
             float py = sy[i] * h;
             if (orb != null && i < 10) {
                 float rad = sr[i] * 14f;
-                bokehPaint.setAlpha((int) (sa[i] * tw * 105));
+                bokehPaint.setAlpha((int) (sa[i] * tw * 120));
                 bokehPaint.setColorFilter(cachedBokehTint);
                 bokehDst.set(px - rad, py - rad, px + rad, py + rad);
                 c.drawBitmap(orb, null, bokehDst, bokehPaint);
@@ -634,23 +689,27 @@ public class CinemaScreensaverView extends View {
         }
     }
 
-    private void drawClock(Canvas c, int w, int h, long now) {
+    private void drawClock(Canvas c, int w, int h, long now, int filmGlow) {
         float cx = w / 2f, cy = h * 0.29f;
         float logoSize = Math.min(w, h) * 0.14f;
-        // Serene Apple TV Aerial moonlit glow harmonized with active room accent (never rainbow RGB cycling)
-        if (cachedAuraShader == null || cachedAuraW != w || cachedAuraH != h) {
+        int auraGlow = computeMovieAuraGlow(filmGlow);
+        int auraQuantized = (auraGlow & 0xFFF0F0F0);
+        // Atmospheric moonlit radial halo always synchronized with the active movie's glow color
+        if (cachedAuraShader == null || cachedAuraW != w || cachedAuraH != h || cachedAuraColor != auraQuantized) {
             cachedAuraW = w;
             cachedAuraH = h;
-            int moonGlow = Color.rgb(
-                    Math.round(255 * 0.64f + Color.red(cachedThemeAccent) * 0.36f),
-                    Math.round(255 * 0.64f + Color.green(cachedThemeAccent) * 0.36f),
-                    Math.round(255 * 0.64f + Color.blue(cachedThemeAccent) * 0.36f));
-            cachedAuraShader = new RadialGradient(cx, cy, logoSize * 1.55f,
-                    new int[]{UiKit.withAlpha(moonGlow, 0x26), UiKit.withAlpha(moonGlow, 0x0C), Color.TRANSPARENT},
-                    new float[]{0f, 0.58f, 1f}, Shader.TileMode.CLAMP);
+            cachedAuraColor = auraQuantized;
+            cachedAuraShader = new RadialGradient(cx, cy, logoSize * 1.85f,
+                    new int[]{
+                        UiKit.withAlpha(auraGlow, 0x42),
+                        UiKit.withAlpha(auraGlow, 0x1A),
+                        UiKit.withAlpha(auraGlow, 0x06),
+                        Color.TRANSPARENT
+                    },
+                    new float[]{0f, 0.38f, 0.72f, 1f}, Shader.TileMode.CLAMP);
             aura.setShader(cachedAuraShader);
         }
-        c.drawCircle(cx, cy, logoSize * 1.55f, aura);
+        c.drawCircle(cx, cy, logoSize * 1.85f, aura);
         mark.setAlpha((int) ((Math.sin(now * 0.0008) * 0.05 + 0.58) * 255));
         dst.set(cx - logoSize / 2f, cy - logoSize / 2f, cx + logoSize / 2f, cy + logoSize / 2f);
         c.drawBitmap(signature, null, dst, mark);
@@ -663,10 +722,13 @@ public class CinemaScreensaverView extends View {
             cachedDateStr = dateFmt.format(clockDate).toUpperCase(Locale.getDefault());
         }
         clock.setTextSize(h * 0.078f);
-        clock.setShadowLayer(28f, 0, 5f, Color.argb(175, 0, 0, 0));
+        clock.setShadowLayer(28f, 0, 5f, SpatialOptics.tintedShadowColor(filmGlow, 195));
         float clockY = cy + logoSize / 2f + h * 0.088f;
         c.drawText(cachedTimeStr, cx, clockY, clock);
         date.setTextSize(h * 0.0185f);
+        int dateColor = SpatialOptics.blendArgb(Color.WHITE, resolveMovieGlowColor(filmGlow, null), 0.24f);
+        date.setColor((220 << 24) | (dateColor & 0x00FFFFFF));
+        date.setShadowLayer(14f, 0, 2f, Color.argb(180, 0, 0, 0));
         c.drawText(cachedDateStr, cx, clockY + h * 0.042f, date);
 
         if (now - specialAt > 10_000L) {
@@ -689,7 +751,7 @@ public class CinemaScreensaverView extends View {
     }
 
     private final Date clockDate = new Date();
-    private int cachedAuraW = -1, cachedAuraH = -1, cachedThemeAccent = 0xFF7DD3FC;
+    private int cachedAuraW = -1, cachedAuraH = -1, cachedAuraColor = 0;
     private RadialGradient cachedAuraShader;
     private long cachedWallSec = -1L;
     private String cachedTimeStr, cachedDateStr;

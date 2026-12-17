@@ -4,7 +4,7 @@ buildscript {
         mavenCentral()
     }
     dependencies {
-        def agp = gradle.gradleVersion.startsWith('9.3') ? '9.1.1' : '9.5.0'
+        def agp = gradle.gradleVersion.startsWith('9.3') ? '9.1.1' : '9.5.3'
         classpath "com.android.tools.build:gradle:$agp"
     }
 }

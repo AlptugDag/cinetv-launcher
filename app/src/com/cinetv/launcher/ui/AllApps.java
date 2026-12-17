@@ -333,7 +333,7 @@ public final class AllApps {
             int ms = PerformanceProfile.animationMs(ctx, 160);
             if (has) {
                 bloom.setImageBitmap(Glow.bloom(UiKit.px(TILE_W), UiKit.px(TILE_H), bp, UiKit.pxf(30), color));
-                bloom.animate().alpha(UiKit.isLight() ? 0.14f : 0.24f).setDuration(ms).start();
+                bloom.animate().alpha(UiKit.isLight() ? 0.48f : 0.78f).setDuration(ms).start();
                 SpatialEnvironment env = SpatialEnvironment.current();
                 if (env != null) env.focusOn(v, color);
             } else {

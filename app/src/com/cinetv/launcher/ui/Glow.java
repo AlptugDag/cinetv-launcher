@@ -49,23 +49,23 @@ public final class Glow {
         int r = Color.red(color), g = Color.green(color), b = Color.blue(color);
         RectF inner = new RectF(padH, pad, padH + innerW, pad + innerH);
 
-        // Tight ambient falloff (never fogs surrounding architecture)
+        // Rich ambient falloff radiating behind the card
         Paint halo = new Paint(Paint.ANTI_ALIAS_FLAG);
-        halo.setShader(new RadialGradient(w * 0.5f, h * 0.5f, Math.max(w, h) * 0.48f,
-                new int[]{Color.argb(42, r, g, b), Color.argb(16, r, g, b), Color.argb(4, r, g, b),
+        halo.setShader(new RadialGradient(w * 0.5f, h * 0.5f, Math.max(w, h) * 0.50f,
+                new int[]{Color.argb(92, r, g, b), Color.argb(38, r, g, b), Color.argb(10, r, g, b),
                         Color.argb(0, r, g, b)},
-                new float[]{0f, 0.32f, 0.65f, 1f}, Shader.TileMode.CLAMP));
+                new float[]{0f, 0.34f, 0.68f, 1f}, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, w, h, halo);
 
-        // Controlled near-field bounce glow
+        // Luminous near-field bounce glow
         Paint wide = new Paint(Paint.ANTI_ALIAS_FLAG);
-        wide.setColor(Color.argb(52, r, g, b));
-        wide.setMaskFilter(new BlurMaskFilter(Math.max(1f, pad * 0.40f), BlurMaskFilter.Blur.NORMAL));
+        wide.setColor(Color.argb(118, r, g, b));
+        wide.setMaskFilter(new BlurMaskFilter(Math.max(1f, pad * 0.42f), BlurMaskFilter.Blur.NORMAL));
         c.drawRoundRect(inner, corner, corner, wide);
 
         // Crisp rim emission right behind the card edge
         Paint near = new Paint(Paint.ANTI_ALIAS_FLAG);
-        near.setColor(Color.argb(78, Math.min(255, r + 28), Math.min(255, g + 28), Math.min(255, b + 28)));
+        near.setColor(Color.argb(168, Math.min(255, r + 38), Math.min(255, g + 38), Math.min(255, b + 38)));
         near.setMaskFilter(new BlurMaskFilter(Math.max(1f, pad * 0.18f), BlurMaskFilter.Blur.NORMAL));
         c.drawRoundRect(inner, corner, corner, near);
 

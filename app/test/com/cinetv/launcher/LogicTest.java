@@ -1102,7 +1102,7 @@ public class LogicTest {
             assertTrue("Focused movie glow must wash onto room background for " + t.id, t.wash);
         }
 
-        // Every room has a distinct theme-matched screensaver style
+        // Every room has a distinct theme-matched screensaver style while all glows track the active movie
         String[] rooms = {"glass", "metal", "cinema", "closet", "neon", "redcarpet"};
         java.util.Set<Integer> ssSignatures = new java.util.HashSet<>();
         for (String r : rooms) {
@@ -1113,6 +1113,14 @@ public class LogicTest {
         }
         assertEquals("All 6 themes must have distinct screensaver styles", 6, ssSignatures.size());
         assertTrue(com.cinetv.launcher.ui.CinemaScreensaverView.ThemeStyle.forTheme("closet").brightGallery);
+
+        int auraRedMovie = com.cinetv.launcher.ui.CinemaScreensaverView.computeMovieAuraGlow(0xFFE11D48);
+        int auraCyanMovie = com.cinetv.launcher.ui.CinemaScreensaverView.computeMovieAuraGlow(0xFF06B6D4);
+        assertTrue(auraRedMovie != auraCyanMovie);
+        assertTrue(com.cinetv.launcher.ui.CinemaScreensaverView.computeFilmVeilTop(0xFFE11D48)
+                != com.cinetv.launcher.ui.CinemaScreensaverView.computeFilmVeilTop(0xFF06B6D4));
+        assertTrue(com.cinetv.launcher.ui.CinemaScreensaverView.computeFilmVeilBottom(0xFFE11D48)
+                != com.cinetv.launcher.ui.CinemaScreensaverView.computeFilmVeilBottom(0xFF06B6D4));
 
         // Alptugflix focus glow variant is always detected
         assertTrue(com.cinetv.launcher.ui.AppArtwork.hasFocusedVariant("com.nuvio.tv", "Alptuğflix"));
