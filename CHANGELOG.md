@@ -1,5 +1,14 @@
 # Sürüm notları · Release notes
 
+## 1.0.0.69
+
+- **Ekran Kapanırken ve Ekran Koruyucuda TTS Susturma, Proaktif Gamze & Telaffuz İyileştirmeleri (`EmaLightningTts`, `MainActivity`, `TvKeyInterceptorService`, `DeviceTweaks`, `ClockDream`, `ScreensaverActivity`):**
+  - TV ekranı kapanırken (`ACTION_SCREEN_OFF`, güç/uyku tuşu, `sleepPanel`) ve ekran koruyucu (`Home` ekran koruyucusu, `ClockDream`, `ScreensaverActivity`) etkinken devam eden TTS seslendirmesi anında durdurulur ve arka plan/sistem uyku geçişlerindeki yanlış tetiklemeler (`onPause` ekran koruyucu kapanışı vb.) dahil tüm yeni konuşmalar engellenir.
+  - Rafta bir film üzerinde duraksandığında proaktif sohbet/öneri akışı yeniden canlandırıldı, açılış selamlama aralığı dengelendi (`15 dk`), `"Cuma"` kelimesinin sonundaki uzun ünlü EMA TTS akışında doğal okunacak şekilde kalibre edildi ve çoklu Gradio ayna geçiş süreleri hızlandırıldı.
+- **Gerçek Optik Alan Derinliği (DoF), 32-bit Kutu Fırınlama & Vitrin Başlığı Yerleşim Düzeltmeleri (`DvdCase`, `DvdCaseView`, `DvdOpeningView`, `PosterShelf`, `HomeScreen`, `ShelfTitleView`):**
+  - Raf üzerindeki DVD kutuları 32-bit dither ile yeniden işlenerek 8-bit kareleşme (posterization/blocky blur) giderildi; yakın yan kutu ile en dış kutu arasındaki bulanıklık oranı tam `1.25x` optik eğriye ayarlandı ve açık DVD kutusunun arka plan bulanıklığı gerçekçi f/2.0 kamera derinliğine yumuşatıldı.
+  - Vitrin başlığının odaklanan merkez DVD kutusu veya sağ üst yapay zekâ kartı altında gizlenmesi engellendi.
+
 ## 1.0.0.68
 
 - **Vitrin Başlıkları, Sesli Okuma (TTS) & AI Öneri Sistemi Onarımı (`ShelfTitleView`, `HomeScreen`, `VoiceCompanion`, `MainActivity`, `LlmClient`, `EmaLightningTts`):**

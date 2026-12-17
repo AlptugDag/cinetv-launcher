@@ -395,6 +395,7 @@ public class TvKeyInterceptorService extends AccessibilityService {
                 stopHeldKeyRepeat();
                 handler.removeCallbacks(idleSaver);
                 handler.removeCallbacks(cinesubAmbient);
+                com.cinetv.launcher.ai.EmaLightningTts.stop();
                 MemoryOptimizer.releaseAirPlayLocks();
                 return;
             }
@@ -1894,6 +1895,7 @@ public class TvKeyInterceptorService extends AccessibilityService {
         // Power / Sleep / Wakeup keys (single press for standby, long press for full shutdown dialog)
         // must pass straight through to PhoneWindowManager / OEM TV power daemon without any interception!
         if (DeviceTweaks.isPowerOrSleepKey(code)) {
+            com.cinetv.launcher.ai.EmaLightningTts.stop();
             return false;
         }
         if (action == KeyEvent.ACTION_DOWN) {

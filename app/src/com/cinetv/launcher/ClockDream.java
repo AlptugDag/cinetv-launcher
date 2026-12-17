@@ -44,6 +44,7 @@ public class ClockDream extends DreamService {
     @Override
     public void onDreamingStarted() {
         super.onDreamingStarted();
+        com.cinetv.launcher.ai.EmaLightningTts.setScreensaverActive("dream", true);
         if (view != null) view.start();
         handler.postDelayed(sleep, SLEEP_AFTER_MS);
     }
@@ -51,6 +52,7 @@ public class ClockDream extends DreamService {
     @Override
     public void onDreamingStopped() {
         handler.removeCallbacksAndMessages(null);
+        com.cinetv.launcher.ai.EmaLightningTts.setScreensaverActive("dream", false);
         if (view != null) view.stop();
         super.onDreamingStopped();
     }

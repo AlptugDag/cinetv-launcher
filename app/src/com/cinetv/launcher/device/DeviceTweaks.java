@@ -586,6 +586,7 @@ public final class DeviceTweaks {
      * returns true without putting the hardware panel into standby!
      */
     public static void sleepPanel(Context ctx) {
+        com.cinetv.launcher.ai.EmaLightningTts.stop();
         final Context app = ctx != null ? ctx.getApplicationContext() : null;
         try {
             if (app != null && canWriteSecureSettings(app)) {

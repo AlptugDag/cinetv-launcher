@@ -150,28 +150,71 @@ public final class EmaLightningTts {
     }
 
     public enum ProactiveMoment {
-        SEARCH,           // Level >= 1: Voice & written searches (TV & phone remote)
-        SYSTEM,           // Level >= 2: Background update completion
-        GREETING,         // Level >= 2: TV wakeup greeting
-        DVD_OPEN,         // Level >= 2: Warm conversational remark when opening a DVD case
-        THEME_CHANGE,     // Level >= 2: Atmospheric comment when changing the room theme
-        SHELF_SWITCH,     // Level >= 2: Lively remark when browsing a new shelf
-        SCREENSAVER_WAKE  // Level >= 2: Welcome-back line when waking from screensaver
+        SEARCH,                  // Level >= 1: Voice & written searches (TV & phone remote)
+        SYSTEM,                  // Level >= 2: Background update completion
+        GREETING,                // Level >= 2: TV wakeup greeting
+        DVD_OPEN,                // Level >= 2: Warm conversational remark when opening a DVD case
+        SHELF_SWITCH,            // Level >= 2: Lively remark when browsing a new shelf
+        THEME_CHANGE,            // Level >= 3: Atmospheric comment when changing the room theme
+        SCREENSAVER_WAKE,        // Level >= 3: Welcome-back line when waking from screensaver
+        PROACTIVE_RECOMMENDATION // Level >= 3: Spontaneous movie remark when resting on a shelf DVD
+    }
+
+    private static final java.util.Set<String> ACTIVE_SCREENSAVERS =
+            java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+
+    /** Tracks active screensavers (home, daydream, standalone); halts any playing TTS when entered. */
+    public static void setScreensaverActive(String source, boolean active) {
+        String key = (source == null || source.isEmpty()) ? "default" : source;
+        if (active) {
+            ACTIVE_SCREENSAVERS.add(key);
+            stop();
+        } else {
+            ACTIVE_SCREENSAVERS.remove(key);
+        }
+    }
+
+    public static void clearScreensaversForTest() {
+        ACTIVE_SCREENSAVERS.clear();
+    }
+
+    public static boolean isScreensaverActive() {
+        return !ACTIVE_SCREENSAVERS.isEmpty();
+    }
+
+    public static boolean shouldSuppressSpeech(boolean screensaverActive, boolean screenInteractive) {
+        return screensaverActive || !screenInteractive;
+    }
+
+    public static boolean isScreenInteractive(Context ctx) {
+        if (ctx == null) return true;
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+            return pm == null || pm.isInteractive();
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
+    public static boolean isSpeechSuppressedByScreenState(Context ctx) {
+        return shouldSuppressSpeech(isScreensaverActive(), isScreenInteractive(ctx));
     }
 
     public static boolean allowsMoment(Context ctx, ProactiveMoment moment) {
-        if (!isEnabled(ctx)) return false;
+        if (!isEnabled(ctx) || isSpeechSuppressedByScreenState(ctx)) return false;
         int level = Prefs.ttsLevel(ctx);
         switch (moment) {
             case SEARCH:
-            case GREETING:
                 return level >= Prefs.TTS_LEVEL_SEARCH_ONLY;
+            case GREETING:
             case SYSTEM:
             case DVD_OPEN:
-            case THEME_CHANGE:
             case SHELF_SWITCH:
-            case SCREENSAVER_WAKE:
                 return level >= Prefs.TTS_LEVEL_BALANCED;
+            case THEME_CHANGE:
+            case SCREENSAVER_WAKE:
+            case PROACTIVE_RECOMMENDATION:
+                return level >= Prefs.TTS_LEVEL_PROACTIVE;
             default:
                 return false;
         }
@@ -198,7 +241,8 @@ public final class EmaLightningTts {
 
     /** Game narration that tells the game when EMA has finished ({@code onDone} runs even with the voice off). */
     public static void speakGame(final Context ctx, final CharSequence rawText, final Runnable onDone) {
-        if (ctx == null || rawText == null || !Prefs.get(ctx).getBoolean("game_voice", true)) {
+        if (ctx == null || rawText == null || !Prefs.get(ctx).getBoolean("game_voice", true)
+                || isSpeechSuppressedByScreenState(ctx)) {
             if (onDone != null) MAIN.post(onDone);
             return;
         }
@@ -234,7 +278,7 @@ public final class EmaLightningTts {
 
     /** Speaks with EMA, cancelling whatever she was saying; {@code onDone} runs on the main thread after the last word. */
     public static void speak(final Context ctx, final CharSequence rawText, final Runnable onDone) {
-        if (ctx == null || rawText == null || !isEnabled(ctx)) {
+        if (ctx == null || rawText == null || !isEnabled(ctx) || isSpeechSuppressedByScreenState(ctx)) {
             if (onDone != null) MAIN.post(onDone);
             return;
         }
@@ -243,7 +287,7 @@ public final class EmaLightningTts {
 
     /** Always speaks with EMA regardless of proactive settings (e.g. for user-initiated voice CineSUB queries). */
     public static void speakAlways(final Context ctx, final CharSequence rawText, final Runnable onDone) {
-        if (ctx == null || rawText == null) {
+        if (ctx == null || rawText == null || isSpeechSuppressedByScreenState(ctx)) {
             if (onDone != null) MAIN.post(onDone);
             return;
         }
@@ -254,7 +298,7 @@ public final class EmaLightningTts {
         final String clean = normalizeForSpeech(raw);
         final int gen = GENERATION.incrementAndGet();
         stopActivePlayback();
-        if (clean.isEmpty()) {
+        if (clean.isEmpty() || isSpeechSuppressedByScreenState(app)) {
             if (onDone != null) MAIN.post(onDone);
             return;
         }
@@ -262,6 +306,7 @@ public final class EmaLightningTts {
         requestTransientDucking(app);
         WORKER.execute(() -> {
             try {
+                if (isSpeechSuppressedByScreenState(app)) return;
                 boolean forceSystem = "system".equalsIgnoreCase(engineMode(app));
                 List<String> parts = sentences(clean);
                 if (forceSystem) {
@@ -274,22 +319,22 @@ public final class EmaLightningTts {
                 }
                 CountDownLatch previous = null;
                 for (int i = 0; i < futures.size(); i++) {
-                    if (gen != GENERATION.get()) {
+                    if (gen != GENERATION.get() || isSpeechSuppressedByScreenState(app)) {
                         cancelRemainingFutures(futures, i);
                         return;
                     }
                     File wav = null;
                     try {
-                        wav = futures.get(i).get(7, TimeUnit.SECONDS);
+                        wav = futures.get(i).get(11, TimeUnit.SECONDS);
                     } catch (Throwable ignored) {
                         futures.get(i).cancel(true);
                     }
-                    if (gen != GENERATION.get()) {
+                    if (gen != GENERATION.get() || isSpeechSuppressedByScreenState(app)) {
                         cancelRemainingFutures(futures, i + 1);
                         return;
                     }
                     if (previous != null) previous.await(25, TimeUnit.SECONDS);
-                    if (gen != GENERATION.get()) {
+                    if (gen != GENERATION.get() || isSpeechSuppressedByScreenState(app)) {
                         cancelRemainingFutures(futures, i + 1);
                         return;
                     }
@@ -304,7 +349,9 @@ public final class EmaLightningTts {
                             if (remaining.length() > 0) remaining.append(' ');
                             remaining.append(parts.get(j));
                         }
-                        speakWithNativeFallback(app, remaining.toString(), gen);
+                        if (!isSpeechSuppressedByScreenState(app)) {
+                            speakWithNativeFallback(app, remaining.toString(), gen);
+                        }
                         return;
                     }
                 }
@@ -778,23 +825,18 @@ public final class EmaLightningTts {
 
         // Primary & exclusive neural TTS source: canberk7/ema-lightning (48 kHz flow matching)
         long now = SystemClock.elapsedRealtime();
-        String wavUrl = null;
-        if (now - officialFailedAt > SKIP_FAILED_MS) {
-            wavUrl = callGradioSpace(OFFICIAL_SPACE, payload(text, true), gen);
-            if (wavUrl == null && gen == GENERATION.get()) officialFailedAt = now;
-        }
-        if (wavUrl == null && gen == GENERATION.get() && now - mirrorCpuFailedAt > SKIP_FAILED_MS) {
-            wavUrl = callGradioSpace(MIRROR_CPU_SPACE, payload(text, false), gen);
-            if (wavUrl == null && gen == GENERATION.get()) mirrorCpuFailedAt = now;
-        }
-        if (wavUrl == null && gen == GENERATION.get() && now - mirrorBackupFailedAt > SKIP_FAILED_MS) {
-            wavUrl = callGradioSpace(MIRROR_BACKUP_SPACE, payload(text, false), gen);
-            if (wavUrl == null && gen == GENERATION.get()) mirrorBackupFailedAt = now;
-        }
-
         byte[] wavBytes = null;
-        if (wavUrl != null && gen == GENERATION.get()) {
-            wavBytes = downloadBytes(wavUrl, 8_500, gen);
+        if (now - officialFailedAt > SKIP_FAILED_MS) {
+            wavBytes = trySpaceAudio(OFFICIAL_SPACE, payload(text, true), gen);
+            if (wavBytes == null && gen == GENERATION.get()) officialFailedAt = SystemClock.elapsedRealtime();
+        }
+        if (wavBytes == null && gen == GENERATION.get() && now - mirrorCpuFailedAt > SKIP_FAILED_MS) {
+            wavBytes = trySpaceAudio(MIRROR_CPU_SPACE, payload(text, false), gen);
+            if (wavBytes == null && gen == GENERATION.get()) mirrorCpuFailedAt = SystemClock.elapsedRealtime();
+        }
+        if (wavBytes == null && gen == GENERATION.get() && now - mirrorBackupFailedAt > SKIP_FAILED_MS) {
+            wavBytes = trySpaceAudio(MIRROR_BACKUP_SPACE, payload(text, false), gen);
+            if (wavBytes == null && gen == GENERATION.get()) mirrorBackupFailedAt = SystemClock.elapsedRealtime();
         }
 
         if (!isValidWaveAudio(wavBytes) || gen != GENERATION.get()) return null;
@@ -809,6 +851,13 @@ public final class EmaLightningTts {
         if (!tmp.renameTo(cached)) return tmp;
         trimCacheDir(dir);
         return cached;
+    }
+
+    private static byte[] trySpaceAudio(String callUrl, String jsonPayload, int gen) {
+        String wavUrl = callGradioSpace(callUrl, jsonPayload, gen);
+        if (wavUrl == null || gen != GENERATION.get() || Thread.currentThread().isInterrupted()) return null;
+        byte[] wavBytes = downloadBytes(wavUrl, 4_500, gen);
+        return isValidWaveAudio(wavBytes) ? wavBytes : null;
     }
 
     private static boolean online(Context ctx) {
@@ -860,11 +909,12 @@ public final class EmaLightningTts {
         HttpURLConnection postConn = null;
         HttpURLConnection sseConn = null;
         try {
+            if (gen != GENERATION.get() || Thread.currentThread().isInterrupted()) return null;
             URL url = new URL(callUrl);
             postConn = (HttpURLConnection) url.openConnection();
             postConn.setRequestMethod("POST");
-            postConn.setConnectTimeout(2500);
-            postConn.setReadTimeout(4500);
+            postConn.setConnectTimeout(1500);
+            postConn.setReadTimeout(2200);
             postConn.setDoOutput(true);
             postConn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
             postConn.setRequestProperty("Accept", "application/json");
@@ -880,13 +930,13 @@ public final class EmaLightningTts {
             String postResp = readStream(postConn.getInputStream());
             JSONObject eventObj = new JSONObject(postResp);
             String eventId = eventObj.optString("event_id", "").trim();
-            if (eventId.isEmpty() || gen != GENERATION.get()) return null;
+            if (eventId.isEmpty() || gen != GENERATION.get() || Thread.currentThread().isInterrupted()) return null;
 
             URL streamUrl = new URL(callUrl + "/" + eventId);
             sseConn = (HttpURLConnection) streamUrl.openConnection();
             sseConn.setRequestMethod("GET");
-            sseConn.setConnectTimeout(2500);
-            sseConn.setReadTimeout(5500);
+            sseConn.setConnectTimeout(1500);
+            sseConn.setReadTimeout(3200);
             sseConn.setRequestProperty("Accept", "text/event-stream");
             sseConn.setRequestProperty("User-Agent", "CineTV-EMA-Lightning/1.0 (" + MODEL_ID + ")");
 
@@ -896,7 +946,7 @@ public final class EmaLightningTts {
                 String line;
                 String lastEvent = "";
                 while ((line = br.readLine()) != null) {
-                    if (gen != GENERATION.get()) return null;
+                    if (gen != GENERATION.get() || Thread.currentThread().isInterrupted()) return null;
                     if (line.startsWith("event:")) {
                         lastEvent = line.substring(6).trim();
                         if ("error".equalsIgnoreCase(lastEvent)) return null;
@@ -909,6 +959,14 @@ public final class EmaLightningTts {
                                 if (first != null) {
                                     String audioUrl = first.optString("url", "").trim();
                                     if (!audioUrl.isEmpty()) return audioUrl;
+                                    String path = first.optString("path", "").trim();
+                                    if (!path.isEmpty()) {
+                                        int apiIdx = callUrl.indexOf("/gradio_api/");
+                                        String origin = apiIdx > 0 ? callUrl.substring(0, apiIdx) : "";
+                                        if (!origin.isEmpty()) {
+                                            return origin + "/gradio_api/file=" + path;
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1254,7 +1312,7 @@ public final class EmaLightningTts {
                 byte[] buf = new byte[8192];
                 int n;
                 while ((n = in.read(buf)) != -1) {
-                    if (gen != GENERATION.get()) return null;
+                    if (gen != GENERATION.get() || Thread.currentThread().isInterrupted()) return null;
                     out.write(buf, 0, n);
                     if (out.size() > 8 * 1024 * 1024) return null;
                 }
@@ -1356,7 +1414,8 @@ public final class EmaLightningTts {
                 "mubi", "mubi", "exxen", "eksen", "spotify", "sıpotifay", "tizen", "tayzın", "soundbar", "saundbar",
                 "trailer", "treylır", "series", "siiriz", "season", "siizın", "episode", "epizod", "show", "şov",
                 "dolby", "dolbi", "atmos", "atmos", "vision", "vijın", "prime", "praym", "max", "meks", "plus", "plas",
-                "gemini", "ceminay", "bluetooth", "bluutut", "android", "android"
+                "gemini", "ceminay", "bluetooth", "bluutut", "android", "android",
+                "cuma", "cumaa"
         };
         for (int i = 0; i + 1 < pairs.length; i += 2) SAYS.put(pairs[i], pairs[i + 1]);
     }

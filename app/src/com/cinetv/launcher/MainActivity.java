@@ -214,7 +214,9 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
             }
         }
         try {
-            registerReceiver(screenOn, new android.content.IntentFilter(Intent.ACTION_SCREEN_ON));
+            android.content.IntentFilter screenFilter = new android.content.IntentFilter(Intent.ACTION_SCREEN_ON);
+            screenFilter.addAction(Intent.ACTION_SCREEN_OFF);
+            registerReceiver(screenOn, screenFilter);
         } catch (Throwable ignored) {
         }
         applyTheme(ThemeManager.current(this).id, false);
@@ -277,6 +279,7 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
                 handler.removeCallbacks(preloadTrailer);
                 preloadFor = m;
                 if (m != null) handler.postDelayed(preloadTrailer, 1200);
+                scheduleProactiveDwell();
             }
 
             @Override
@@ -775,15 +778,57 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
             android.content.SharedPreferences p = Prefs.get(this);
             long savedElapsed = p.getLong("last_greeting_elapsed_ms", -1L);
             long nowElapsed = android.os.SystemClock.elapsedRealtime();
-            // If we already greeted the user during this boot session within the last 3 hours,
-            // never re-greet just because Android's low-memory killer recreated MainActivity after YouTube/Nuvio!
-            if (savedElapsed > 0 && nowElapsed >= savedElapsed && (nowElapsed - savedElapsed) < AI_SHELF_EVERY_MS) {
+            // If we already greeted the user during this boot session within GREETING_INTERVAL_MS (15m),
+            // avoid re-greeting when Android's low-memory killer recreates MainActivity right after an app switch.
+            if (savedElapsed > 0 && nowElapsed >= savedElapsed && (nowElapsed - savedElapsed) < GREETING_INTERVAL_MS) {
                 lastGreetingMs = now;
                 return true;
             }
         } catch (Throwable ignored) {
         }
         return false;
+    }
+
+    private final Runnable proactiveDwellRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!inFront || isFinishing() || home == null || home.shelf == null) return;
+            if ((home.modal != null && home.modal.isShowing())
+                    || (home.opening != null && home.opening.isPlaying())
+                    || (home.voice != null && home.voice.isShowing())
+                    || (home.keyboard != null && home.keyboard.isShowing())
+                    || (home.screensaver != null && home.screensaver.getVisibility() == View.VISIBLE)
+                    || partyStage != null
+                    || liveSnakePhileView != null
+                    || com.cinetv.launcher.ai.EmaLightningTts.isSpeaking()) {
+                return;
+            }
+            if (!com.cinetv.launcher.ai.EmaLightningTts.allowsMoment(MainActivity.this,
+                    com.cinetv.launcher.ai.EmaLightningTts.ProactiveMoment.PROACTIVE_RECOMMENDATION)) {
+                return;
+            }
+            Movie m = home.shelf.focusedMovie();
+            if (m == null || !home.shelf.hasFocus()) return;
+            if (!com.cinetv.launcher.ai.VoiceCompanion.canSpeak("proactive_rec",
+                    android.os.SystemClock.elapsedRealtime(), 90_000L)) {
+                return;
+            }
+            boolean tr = "tr".equals(Locale.getDefault().getLanguage());
+            double score = m.imdbScore > 0 ? m.imdbScore : m.rating;
+            String shelfTitle = home.shelfLabel != null ? home.shelfLabel.getText().toString() : "";
+            String remark = com.cinetv.launcher.ai.VoiceCompanion.proactiveShelfRemark(
+                    m.coverTitle(), shelfTitle, score, tr);
+            if (remark == null || remark.isEmpty()) return;
+            home.showBubble(remark, false, 6000);
+            com.cinetv.launcher.ai.EmaLightningTts.speakMoment(MainActivity.this,
+                    com.cinetv.launcher.ai.EmaLightningTts.ProactiveMoment.PROACTIVE_RECOMMENDATION, remark);
+        }
+    };
+
+    private void scheduleProactiveDwell() {
+        handler.removeCallbacks(proactiveDwellRunnable);
+        if (!inFront || isFinishing()) return;
+        handler.postDelayed(proactiveDwellRunnable, 5_800L);
     }
 
     private boolean isNetworkAvailable() {
@@ -837,7 +882,11 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
     };
 
     private void performStartupGreeting() {
-        if (!inFront || isFinishing() || partyStage != null) return;
+        if (!inFront || isFinishing() || partyStage != null
+                || (home != null && home.screensaver != null && home.screensaver.getVisibility() == View.VISIBLE)
+                || com.cinetv.launcher.ai.EmaLightningTts.isSpeechSuppressedByScreenState(this)) {
+            return;
+        }
         lastGreetingMs = System.currentTimeMillis();
         try {
             Prefs.get(this).edit()
@@ -906,8 +955,14 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
     private final android.content.BroadcastReceiver screenOn = new android.content.BroadcastReceiver() {
         @Override
         public void onReceive(Context c, Intent i) {
-            // The TV came out of standby: the same process, so this is its "power-on". A fresh shelf behind the opening.
             if (instance != MainActivity.this) return; // an older copy on its way out
+            if (i != null && Intent.ACTION_SCREEN_OFF.equals(i.getAction())) {
+                handler.removeCallbacks(proactiveDwellRunnable);
+                handler.removeCallbacks(greetingRetryRunnable);
+                com.cinetv.launcher.ai.EmaLightningTts.stop();
+                return;
+            }
+            // The TV came out of standby: the same process, so this is its "power-on". A fresh shelf behind the opening.
             android.util.Log.i("CineTvHome", "screen on: fresh shelf (in front " + inFront + ")");
             freshOnResume = true;
             if (inFront && home != null) {
@@ -947,8 +1002,9 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         handler.removeCallbacks(preloadTrailer);
         if (trailerPrefetchRunnable != null) handler.removeCallbacks(trailerPrefetchRunnable);
         handler.removeCallbacks(greetingRetryRunnable);
+        handler.removeCallbacks(proactiveDwellRunnable);
         handler.removeCallbacks(tourCheck);
-        hideScreensaver();
+        hideScreensaver(false);
         MemoryOptimizer.releaseAirPlayLocks();
         com.cinetv.launcher.remote.RelayHost.stopForMemory();
         // Free unused off-screen poster cache when leaving Home without destroying active shelf views
@@ -1175,6 +1231,9 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         // Never consume Power / Sleep / Wakeup keys in MainActivity (splash, screensaver, modals, etc.):
         // let them go directly to the system window manager so single-press sleep and long-press shutdown always work.
         if (DeviceTweaks.isPowerOrSleepKey(keyCode)) {
+            handler.removeCallbacks(proactiveDwellRunnable);
+            handler.removeCallbacks(greetingRetryRunnable);
+            com.cinetv.launcher.ai.EmaLightningTts.stop();
             return super.dispatchKeyEvent(e);
         }
         if (keyCode == KeyEvent.KEYCODE_HOME) {
@@ -1350,12 +1409,19 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
     }
 
     private void hideScreensaver() {
+        hideScreensaver(true);
+    }
+
+    private void hideScreensaver(boolean allowWakeSpeech) {
+        com.cinetv.launcher.ai.EmaLightningTts.setScreensaverActive("home", false);
         if (home.screensaver.getVisibility() != View.VISIBLE) return;
         home.screensaverView.stop();
         home.screensaver.setVisibility(View.GONE);
         home.environment.resume();
         handler.removeCallbacks(sleepPanel);
-        if (com.cinetv.launcher.ai.VoiceCompanion.canSpeak("wake", android.os.SystemClock.elapsedRealtime(), 180_000L)) {
+        if (allowWakeSpeech && inFront && !isFinishing()
+                && com.cinetv.launcher.ai.EmaLightningTts.isScreenInteractive(this)
+                && com.cinetv.launcher.ai.VoiceCompanion.canSpeak("wake", android.os.SystemClock.elapsedRealtime(), 45_000L)) {
             boolean tr = "tr".equals(Locale.getDefault().getLanguage());
             String line = com.cinetv.launcher.ai.VoiceCompanion.screensaverWoke(tr);
             com.cinetv.launcher.ai.EmaLightningTts.speakMoment(this,
@@ -2099,6 +2165,8 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         lastAppliedShelfSig = sig;
 
         home.shelfLabel.setText(cleanTitle.toUpperCase(Locale.getDefault()));
+        home.shelfLabel.setVisibility(View.VISIBLE);
+        home.shelfLabel.setAlpha(1f);
         if (!searchResults) home.hideNuvioSearchAction();
         boolean hasSelectedGenre = remember && selectedCategory != null;
         home.rail.setActive(hasSelectedGenre ? cleanTitle : "");
@@ -2140,16 +2208,19 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         }
 
         // Fresh showcase shelf has landed: greet user on first launch or announce the new showcase title aloud
-        if (!wasGreetedRecently()) {
-            handler.removeCallbacks(greetingRetryRunnable);
-            handler.postDelayed(this::performStartupGreeting, 450L);
-        } else if (!searchResults && !duplicateContent && inFront && !isFinishing() && partyStage == null) {
-            boolean tr = "tr".equals(Locale.getDefault().getLanguage());
-            String announcement = com.cinetv.launcher.ai.VoiceCompanion.shelfAnnouncement(cleanTitle, tr);
-            if (!announcement.isEmpty()
-                    && com.cinetv.launcher.ai.VoiceCompanion.canSpeak("shelf_switch", android.os.SystemClock.elapsedRealtime(), 3_500L)) {
-                com.cinetv.launcher.ai.EmaLightningTts.speakMoment(this,
-                        com.cinetv.launcher.ai.EmaLightningTts.ProactiveMoment.SHELF_SWITCH, announcement);
+        boolean screensaverShowing = home == null || (home.screensaver != null && home.screensaver.getVisibility() == View.VISIBLE);
+        if (!screensaverShowing && !com.cinetv.launcher.ai.EmaLightningTts.isSpeechSuppressedByScreenState(this)) {
+            if (!wasGreetedRecently()) {
+                handler.removeCallbacks(greetingRetryRunnable);
+                handler.postDelayed(this::performStartupGreeting, 450L);
+            } else if (!searchResults && !duplicateContent && inFront && !isFinishing() && partyStage == null) {
+                boolean tr = "tr".equals(Locale.getDefault().getLanguage());
+                String announcement = com.cinetv.launcher.ai.VoiceCompanion.shelfAnnouncement(cleanTitle, tr);
+                if (!announcement.isEmpty()
+                        && com.cinetv.launcher.ai.VoiceCompanion.canSpeak("shelf_switch", android.os.SystemClock.elapsedRealtime(), 3_500L)) {
+                    com.cinetv.launcher.ai.EmaLightningTts.speakMoment(this,
+                            com.cinetv.launcher.ai.EmaLightningTts.ProactiveMoment.SHELF_SWITCH, announcement);
+                }
             }
         }
     }
@@ -2550,6 +2621,7 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
 
     /** Plays the DVD opening (when enabled and the TV can afford it), then opens the title in Nuvio. */
     public void openTitle(final Movie m, DvdCaseView from) {
+        handler.removeCallbacks(proactiveDwellRunnable);
         com.cinetv.launcher.ai.EmaLightningTts.stop();
         final Context appCtx = getApplicationContext();
         final Runnable launch = () -> {
@@ -2615,7 +2687,7 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
             home.opening.setSourceView(from);
             home.opening.play(from.dvdCase(), m, new RectF(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2), 0, cb);
             writeInnerNote(m, from.dvdCase());
-            if (com.cinetv.launcher.ai.VoiceCompanion.canSpeak("dvd_open", android.os.SystemClock.elapsedRealtime(), 45_000L)) {
+            if (com.cinetv.launcher.ai.VoiceCompanion.canSpeak("dvd_open", android.os.SystemClock.elapsedRealtime(), 15_000L)) {
                 boolean tr = "tr".equals(Locale.getDefault().getLanguage());
                 double score = m.imdbScore > 0 ? m.imdbScore : m.rating;
                 String line = com.cinetv.launcher.ai.VoiceCompanion.dvdOpened(m.coverTitle(), m.year > 0 ? String.valueOf(m.year) : "", score, tr);
@@ -2640,7 +2712,7 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
                 home.opening.setSourceView(null);
                 home.opening.play(dvd, m, new RectF(cx - cw / 2f, cy + ch * 0.4f, cx + cw / 2f, cy + ch * 1.4f), 3200, cb);
                 writeInnerNote(m, dvd);
-                if (com.cinetv.launcher.ai.VoiceCompanion.canSpeak("dvd_open", android.os.SystemClock.elapsedRealtime(), 45_000L)) {
+                if (com.cinetv.launcher.ai.VoiceCompanion.canSpeak("dvd_open", android.os.SystemClock.elapsedRealtime(), 15_000L)) {
                     boolean tr = "tr".equals(Locale.getDefault().getLanguage());
                     double score = m.imdbScore > 0 ? m.imdbScore : m.rating;
                     String line = com.cinetv.launcher.ai.VoiceCompanion.dvdOpened(m.coverTitle(), m.year > 0 ? String.valueOf(m.year) : "", score, tr);
@@ -3362,6 +3434,9 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         home.screensaver.animate().alpha(1f).setDuration(600).start();
         home.screensaverView.start();
         home.environment.pause();
+        handler.removeCallbacks(proactiveDwellRunnable);
+        handler.removeCallbacks(greetingRetryRunnable);
+        com.cinetv.launcher.ai.EmaLightningTts.setScreensaverActive("home", true);
         handler.postDelayed(sleepPanel, SLEEP_AFTER_SAVER_MS);
     }
 

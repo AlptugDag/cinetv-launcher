@@ -65,7 +65,7 @@ public final class ShelfTitleView extends TextView {
 
     private ValueAnimator colorAnimator;
     private LinearGradient faceShader;
-    private float cachedShaderW = -1f, cachedShaderH = -1f;
+    private float cachedShaderW = -1f, cachedShaderH = -1f, cachedShaderX = -1f, cachedShaderY = -1f;
     private int cachedTop, cachedMid, cachedBot;
     private PorterDuffColorFilter cachedGlowFilter;
     private int cachedGlowColor = 0;
@@ -92,6 +92,8 @@ public final class ShelfTitleView extends TextView {
         super.onTextChanged(text, start, lengthBefore, lengthAfter);
         faceShader = null;
         cachedShaderW = -1f;
+        cachedShaderX = -1f;
+        cachedShaderY = -1f;
         invalidate();
     }
 
@@ -349,9 +351,12 @@ public final class ShelfTitleView extends TextView {
 
         // 4. Vibrant 3-stop luminous face gradient (never combine Shader + setShadowLayer on HWUI)
         if (faceShader == null || Math.abs(cachedShaderW - tw) > 2f || Math.abs(cachedShaderH - textH) > 2f
+                || Math.abs(cachedShaderX - tx) > 2f || Math.abs(cachedShaderY - baseline) > 2f
                 || cachedTop != curTop || cachedMid != curMid || cachedBot != curBot) {
             cachedShaderW = tw;
             cachedShaderH = textH;
+            cachedShaderX = tx;
+            cachedShaderY = baseline;
             cachedTop = curTop;
             cachedMid = curMid;
             cachedBot = curBot;

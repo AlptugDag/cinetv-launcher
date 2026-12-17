@@ -71,12 +71,12 @@ public final class DvdCase {
         this.halo = halo;
         this.hasPoster = hasPoster;
         if (buildSoft) {
-            int softDown = compactMemory ? 3 : 2;
-            int bokehDown = compactMemory ? 4 : 3;
-            this.coverSoft = opticalSoften(cover, softDown, 1, compactMemory);
-            this.spineSoft = (spine != null) ? opticalSoften(spine, 2, 1, compactMemory) : null;
-            this.coverBokeh = opticalSoften(cover, bokehDown, 2, compactMemory);
-            this.spineBokeh = (spine != null) ? opticalSoften(spine, 3, 2, compactMemory) : null;
+            float softScale = compactMemory ? 0.90f : 0.96f;
+            float bokehScale = compactMemory ? 0.80f : 0.88f;
+            this.coverSoft = opticalSoftenScaled(cover, softScale, 1, 1);
+            this.spineSoft = (spine != null) ? opticalSoftenScaled(spine, 0.94f, 1, 1) : null;
+            this.coverBokeh = opticalSoftenScaled(cover, bokehScale, 1, 2);
+            this.spineBokeh = (spine != null) ? opticalSoftenScaled(spine, 0.86f, 1, 2) : null;
         } else {
             this.coverSoft = null;
             this.spineSoft = null;
@@ -109,38 +109,39 @@ public final class DvdCase {
     }
 
     /**
-     * Optical linear-light DoF mip builder: downscales once and convolves in linear photon space
-     * so out-of-focus cases look creamy and photographic rather than blocky, while taking <25 KB
-     * per film in compact RGB_565 on low-RAM TVs and 0 ms extra work during shelf animations.
+     * Optical linear-light DoF mip builder in full 32-bit ARGB_8888 (never 16-bit RGB_565, which
+     * creates blocky 8-bit color banding) and high mip resolution so out-of-focus DVD covers stay
+     * silky, crisp, and photographic from near neighbors to the shelf edges.
      */
-    static Bitmap opticalSoften(Bitmap src, int down, int blurRadius, boolean compactRgb565) {
+    static Bitmap opticalSoftenScaled(Bitmap src, float scale, int blurRadius, int passes) {
         if (src == null || src.isRecycled()) return null;
         try {
-            int sw = Math.max(4, src.getWidth() / down);
-            int sh = Math.max(4, src.getHeight() / down);
-            Bitmap small = Bitmap.createScaledBitmap(src, sw, sh, true);
-            if (small == src) {
-                small = src.copy(src.getConfig() != null ? src.getConfig() : Bitmap.Config.ARGB_8888, true);
-            } else if (!small.isMutable()) {
+            int minW = Math.min(src.getWidth(), 14);
+            int minH = Math.min(src.getHeight(), 24);
+            int sw = Math.max(minW, Math.round(src.getWidth() * scale));
+            int sh = Math.max(minH, Math.round(src.getHeight() * scale));
+            Bitmap small = (sw == src.getWidth() && sh == src.getHeight())
+                    ? src.copy(Bitmap.Config.ARGB_8888, true)
+                    : Bitmap.createScaledBitmap(src, sw, sh, true);
+            if (small == src || !small.isMutable() || small.getConfig() != Bitmap.Config.ARGB_8888) {
                 Bitmap mut = small.copy(Bitmap.Config.ARGB_8888, true);
-                small.recycle();
+                if (small != src) small.recycle();
                 small = mut;
             }
-            Blur.opticalBokeh(small, blurRadius);
-            if (compactRgb565 && small.getConfig() != Bitmap.Config.RGB_565) {
-                Bitmap rgb = small.copy(Bitmap.Config.RGB_565, false);
-                small.recycle();
-                return rgb;
-            }
+            Blur.opticalBokeh(small, blurRadius, passes);
             return small;
         } catch (OutOfMemoryError oom) {
             return null;
         }
     }
 
+    static Bitmap opticalSoften(Bitmap src, int down, int blurRadius, boolean compactRgb565) {
+        return opticalSoftenScaled(src, 1f / Math.max(1, down), blurRadius, 2);
+    }
+
     /** Downscales and applies optical blur (compat helper). */
     static Bitmap soften(Bitmap src, int down, int keep) {
-        return opticalSoften(src, down, Math.max(2, down - 1), false);
+        return opticalSoftenScaled(src, 1f / Math.max(1, down), Math.max(1, down - 1), 2);
     }
 
     private static final android.util.LruCache<Integer, Bitmap> HALO_CACHE = new android.util.LruCache<Integer, Bitmap>(2 * 1024) {
@@ -420,13 +421,14 @@ public final class DvdCase {
 
     static Bitmap bakeCover(Context ctx, Bitmap poster, String title, int year, int accent, int w, int h) {
         Bitmap[] shell = shell(themeKey(ctx), w, h);
-        boolean rgb565 = ctx != null && com.cinetv.launcher.device.PerformanceProfile.lowMemory(ctx);
+        boolean rgb565 = ctx != null && com.cinetv.launcher.device.PerformanceProfile.ultraLowRam(ctx);
         Bitmap out;
         Canvas c;
         if (rgb565) {
             out = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565);
             c = new Canvas(out);
-            c.drawBitmap(shell[0], 0, 0, null);
+            Paint sp = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
+            c.drawBitmap(shell[0], 0, 0, sp);
         } else {
             try {
                 out = shell[0].copy(Bitmap.Config.ARGB_8888, true);
@@ -436,10 +438,11 @@ public final class DvdCase {
             }
             c = new Canvas(out);
             if (out.getConfig() == Bitmap.Config.RGB_565) {
-                c.drawBitmap(shell[0], 0, 0, null);
+                Paint sp = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
+                c.drawBitmap(shell[0], 0, 0, sp);
             }
         }
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
         float corner = w * 0.03f;
         RectF insert = insert(w, h);
         if (poster != null && !poster.isRecycled()) {

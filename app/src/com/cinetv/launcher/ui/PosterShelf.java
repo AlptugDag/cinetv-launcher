@@ -289,7 +289,7 @@ public class PosterShelf extends FrameLayout {
     }
 
     public int shelfHeight() {
-        return Math.round(caseW / DvdCase.ASPECT * 1.42f) + glowPad;
+        return Math.round(caseW / DvdCase.ASPECT * 1.46f) + glowPad;
     }
 
     public Movie focusedMovie() {
@@ -1371,7 +1371,7 @@ public class PosterShelf extends FrameLayout {
             // Physical shelf-pull arc: as a box leaves or enters the center slot (0 < ad < 1), it lifts slightly
             // up and tilts gently back as if fingers are pulling the case clear of the shelf rail
             float pullArc = fbClamped * (float) Math.sin(Math.PI * smoothNear) * (1f - Math.min(1f, far));
-            float pullArcY = -UiKit.pxf(7.5f) * pullArc;
+            float pullArcY = -UiKit.pxf(4.0f) * pullArc;
             float pullArcTilt = -2.4f * pullArc;
             // Subtle physical shelf-parting reaction: immediate left/right neighbors lean gently away from the pulled-out hero
             float neighborPart = (ad > 0.28f && ad < 1.85f)
@@ -1409,9 +1409,9 @@ public class PosterShelf extends FrameLayout {
             }
             v.setVisibility(VISIBLE);
             v.setTranslationX(x + neighborPartX + swayShiftX - vw / 2f);
-            float hoverSlideY = -UiKit.pxf(14f) * hv;
+            float hoverSlideY = -UiKit.pxf(10f) * hv;
             float restSeatY = UiKit.pxf(2.5f) * (1f - Math.max(fbClamped, hv));
-            v.setTranslationY((h - vh) / 2f + (UiKit.pxf(5f) - bow) + restSeatY - UiKit.pxf(18f) * lift + pullArcY + hoverSlideY + swayLiftY);
+            v.setTranslationY((h - vh) / 2f + (UiKit.pxf(7f) - bow) + restSeatY - UiKit.pxf(8f) * lift + pullArcY + hoverSlideY + Math.max(-UiKit.pxf(3f), swayLiftY));
             float centerRestBump = 10f * Math.max(0f, 1f - ad) * fbClamped;
             v.setTranslationZ(100f - ad * 10f + centerRestBump + 48f * lift + 25f * hv);
             v.setDepthBlur(blur);

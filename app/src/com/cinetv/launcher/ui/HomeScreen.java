@@ -504,7 +504,7 @@ public class HomeScreen {
         shelfHeaderRow.addView(nuvioSearchBtn, nblp);
 
         shelfHeaderLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        shelfHeaderLp.setMargins(0, UiKit.px(4), 0, UiKit.px(10));
+        shelfHeaderLp.setMargins(0, UiKit.px(2), 0, UiKit.px(20));
         // The shelf's name and the shelf, in one stage: the film card and the continue card float over the
         // free space above the side cases, left and right of the focused one.
         stage = new FrameLayout(ctx);
@@ -551,13 +551,13 @@ public class HomeScreen {
         rail = new ShelfRail(ctx);
         railLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         railLp.rightMargin = -UiKit.px(82);
-        railLp.topMargin = -UiKit.px(6); // comfortable breathing room below the resting shelf cases
+        railLp.topMargin = -UiKit.px(12); // comfortable breathing room below the resting shelf cases
         content.addView(rail, railLp);
 
         // ---- apps
         apps = new AppGrid(ctx, appHost);
         dockLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        dockLp.setMargins(0, UiKit.px(12), 0, 0);
+        dockLp.setMargins(0, UiKit.px(8), 0, 0);
         content.addView(apps.dockView(), dockLp);
         // The home composition is a single 16:9 viewport; the complete app library opens from the
         // themed Apps control instead of extending Home into a scrollable page.
@@ -571,8 +571,8 @@ public class HomeScreen {
         aiCard = new FrameLayout(ctx);
         aiCard.setVisibility(View.GONE);
         aiCard.setClipChildren(false);
-        FrameLayout.LayoutParams alp = new FrameLayout.LayoutParams(UiKit.px(860), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
-        alp.setMargins(UiKit.px(540), UiKit.px(118), 0, 0);
+        FrameLayout.LayoutParams alp = new FrameLayout.LayoutParams(UiKit.px(440), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
+        alp.setMargins(0, UiKit.px(110), UiKit.px(74), 0);
         root.addView(aiCard, alp);
 
         buttonHint = UiKit.bold(ctx, 14, Color.WHITE);
@@ -1704,6 +1704,10 @@ public class HomeScreen {
             stage.setAlpha(1f);
             stage.setTranslationY(0f);
         }
+        if (shelfLabel != null) {
+            shelfLabel.setVisibility(View.VISIBLE);
+            shelfLabel.setAlpha(1f);
+        }
         if (rail != null) {
             rail.animate().cancel();
             rail.setAlpha(1f);
@@ -2186,7 +2190,7 @@ public class HomeScreen {
         // Keep the 3D showcase title proudly clear below the header and above the DVD shelf in every room.
         if (shelfHeaderLp != null && shelfHeaderRow != null) {
             shelfHeaderLp.gravity = Gravity.CENTER_HORIZONTAL;
-            shelfHeaderLp.setMargins(0, UiKit.px(4), 0, UiKit.px(10));
+            shelfHeaderLp.setMargins(0, UiKit.px(2), 0, UiKit.px(20));
             shelfHeaderRow.setLayoutParams(shelfHeaderLp);
         }
 
@@ -2202,14 +2206,14 @@ public class HomeScreen {
         if (railLp != null && rail != null) {
             railLp.leftMargin = 0;
             railLp.rightMargin = -sidePx;
-            railLp.topMargin = -UiKit.px(6);
+            railLp.topMargin = -UiKit.px(12);
             rail.setLayoutParams(railLp);
             rail.setCentered(false);
         }
 
         // The visible app dock follows the room geometry; the full grid lives in the Apps drawer.
         if (dockLp != null) {
-            dockLp.topMargin = UiKit.px(12);
+            dockLp.topMargin = UiKit.px(8);
             apps.dockView().setLayoutParams(dockLp);
         }
         apps.setLayoutGeometry(5, sideDesign, 14, 10);
@@ -2298,33 +2302,39 @@ public class HomeScreen {
         showBubble(ctx.getString(R.string.assistant_thinking), true, 30000);
     }
 
-    /** Recalculates aiCard position to align directly under searchBox */
+    /** Docks aiCard cleanly on the upper-right below the header buttons so the center showcase title never gets obscured. */
     public void updateAiCardPosition() {
-        if (searchBox == null || aiCard == null || root == null) return;
+        if (aiCard == null || root == null) return;
+        View anchor = rightGroup != null && rightGroup.getWidth() > 0 ? rightGroup : searchBox;
+        if (anchor == null) return;
         int[] rootLoc = new int[2];
-        int[] boxLoc = new int[2];
+        int[] ancLoc = new int[2];
         root.getLocationInWindow(rootLoc);
-        searchBox.getLocationInWindow(boxLoc);
-        int targetLeft = boxLoc[0] - rootLoc[0];
-        int targetTop = boxLoc[1] - rootLoc[1] + searchBox.getHeight() + UiKit.px(10);
-        int targetWidth = searchBox.getWidth();
-        if (targetWidth > 0 && targetLeft > 0) {
-            ViewGroup.LayoutParams vlp = aiCard.getLayoutParams();
-            if (vlp instanceof FrameLayout.LayoutParams) {
-                FrameLayout.LayoutParams flp = (FrameLayout.LayoutParams) vlp;
-                flp.gravity = Gravity.TOP | Gravity.START;
-                flp.leftMargin = targetLeft;
-                flp.topMargin = targetTop;
-                flp.width = targetWidth;
-                aiCard.setLayoutParams(flp);
-            }
+        anchor.getLocationInWindow(ancLoc);
+        int rootW = root.getWidth();
+        int rightEdge = ancLoc[0] - rootLoc[0] + anchor.getWidth();
+        int targetRight = (rootW > 0 && rightEdge > 0) ? Math.max(UiKit.px(32), rootW - rightEdge) : UiKit.px(74);
+        int targetTop = Math.max(UiKit.px(96), ancLoc[1] - rootLoc[1] + anchor.getHeight() + UiKit.px(12));
+        int availW = anchor.getWidth() > 0 ? anchor.getWidth() : UiKit.px(440);
+        int targetWidth = Math.max(UiKit.px(340), Math.min(UiKit.px(480), availW + UiKit.px(48)));
+        ViewGroup.LayoutParams vlp = aiCard.getLayoutParams();
+        if (vlp instanceof FrameLayout.LayoutParams) {
+            FrameLayout.LayoutParams flp = (FrameLayout.LayoutParams) vlp;
+            flp.gravity = Gravity.TOP | Gravity.END;
+            flp.leftMargin = 0;
+            flp.rightMargin = targetRight;
+            flp.topMargin = targetTop;
+            flp.width = targetWidth;
+            aiCard.setLayoutParams(flp);
         }
     }
 
     /** Shows an answer; {@code staysMs} after which it leaves unless {@link #hideAiCardSoon} is called first. */
     public void showBubble(CharSequence text, boolean thinking, long staysMs) {
         updateAiCardPosition();
-        if (searchBox != null && searchBox.getWidth() <= 0) {
+        if (rightGroup != null && rightGroup.getWidth() <= 0) {
+            rightGroup.post(this::updateAiCardPosition);
+        } else if (searchBox != null && searchBox.getWidth() <= 0) {
             searchBox.post(this::updateAiCardPosition);
         }
         aiCard.removeAllViews();

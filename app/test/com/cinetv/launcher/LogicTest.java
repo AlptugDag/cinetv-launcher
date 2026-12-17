@@ -1160,5 +1160,41 @@ public class LogicTest {
         assertTrue(trGreet.contains("Alptuğ"));
         assertTrue(enGreet.contains("Alptuğ"));
         assertTrue(com.cinetv.launcher.ai.VoiceCompanion.dvdOpened("Interstellar", "2014", 8.7, true).contains("Interstellar"));
+
+        // "Cuma" lengthened for natural EMA pronunciation without corrupting Cumartesi/Cumhuriyet
+        assertEquals("Cumaa gecesi için filmler", com.cinetv.launcher.ai.EmaLightningTts.normalizeForSpeech("Cuma gecesi için filmler"));
+        assertEquals("Cumaanının seçkisi", com.cinetv.launcher.ai.EmaLightningTts.normalizeForSpeech("Cuma'nın seçkisi"));
+        assertEquals("Cumartesi ve Cumhuriyet", com.cinetv.launcher.ai.EmaLightningTts.normalizeForSpeech("Cumartesi ve Cumhuriyet"));
+
+        // Showcase optical blur curve maintains ~1.25x near-to-outermost radius progression
+        float nearShelfBlur = com.cinetv.launcher.ui.PosterShelf.computeShelfDepthBlur(1f, 0f, 1f);
+        float outerShelfBlur = com.cinetv.launcher.ui.PosterShelf.computeShelfDepthBlur(4f, 0f, 1f);
+        float nearRad = com.cinetv.launcher.ui.DvdCaseView.computeOpticalBlurRadiusPx(nearShelfBlur);
+        float outerRad = com.cinetv.launcher.ui.DvdCaseView.computeOpticalBlurRadiusPx(outerShelfBlur);
+        assertEquals(1.25f, outerRad / nearRad, 0.03f);
+
+        // Opened DVD backdrop bokeh stays shallow, photographic, and free of blocky /4 downsampling
+        int[] lowSpec = com.cinetv.launcher.ui.DvdOpeningView.computeApertureBlurSpec(
+                com.cinetv.launcher.device.PerformanceProfile.Tier.LOW, true);
+        int[] highSpec = com.cinetv.launcher.ui.DvdOpeningView.computeApertureBlurSpec(
+                com.cinetv.launcher.device.PerformanceProfile.Tier.HIGH, false);
+        assertTrue("Downscale divisor must stay <= 3 to prevent 8-bit square artifacts", lowSpec[0] <= 3);
+        assertTrue("High-tier bokeh radius must remain restrained and optical", highSpec[1] <= 4);
+
+        // Proactive shelf dwell remarks, title formatting, and silence during screen-off/screensaver
+        String dwellRemark = com.cinetv.launcher.ai.VoiceCompanion.proactiveShelfRemark("Inception", "Cuma Gecesi", 8.8, true);
+        assertTrue(dwellRemark.contains("Inception"));
+        assertEquals("Cuma gecesi", com.cinetv.launcher.ai.VoiceCompanion.formatTitleForSpeech("CUMA GECESİ", true));
+        assertFalse(com.cinetv.launcher.ai.VoiceCompanion.screensaverWoke(true).trim().isEmpty());
+        assertFalse(com.cinetv.launcher.ai.VoiceCompanion.screensaverWoke(false).trim().isEmpty());
+        assertTrue(com.cinetv.launcher.ai.EmaLightningTts.shouldSuppressSpeech(true, true));
+        assertTrue(com.cinetv.launcher.ai.EmaLightningTts.shouldSuppressSpeech(false, false));
+        assertFalse(com.cinetv.launcher.ai.EmaLightningTts.shouldSuppressSpeech(false, true));
+        com.cinetv.launcher.ai.EmaLightningTts.clearScreensaversForTest();
+        assertFalse(com.cinetv.launcher.ai.EmaLightningTts.isScreensaverActive());
+        com.cinetv.launcher.ai.EmaLightningTts.setScreensaverActive("home", true);
+        assertTrue(com.cinetv.launcher.ai.EmaLightningTts.isScreensaverActive());
+        com.cinetv.launcher.ai.EmaLightningTts.setScreensaverActive("home", false);
+        assertFalse(com.cinetv.launcher.ai.EmaLightningTts.isScreensaverActive());
     }
 }

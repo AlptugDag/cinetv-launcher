@@ -34,12 +34,14 @@ public class ScreensaverActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        com.cinetv.launcher.ai.EmaLightningTts.setScreensaverActive("activity", true);
         view.start();
         handler.postDelayed(sleep, 10 * 60 * 1000L);
     }
 
     @Override
     protected void onPause() {
+        com.cinetv.launcher.ai.EmaLightningTts.setScreensaverActive("activity", false);
         view.stop();
         handler.removeCallbacks(sleep);
         super.onPause();

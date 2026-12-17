@@ -232,7 +232,9 @@ public class SpatialAndGuardTest {
         int[] mid = DvdOpeningView.computeApertureBlurSpec(PerformanceProfile.Tier.MID, false);
         int[] high = DvdOpeningView.computeApertureBlurSpec(PerformanceProfile.Tier.HIGH, false);
         assertTrue(low[0] > mid[0] && mid[0] > high[0]);
-        assertTrue("Equivalent optical bokeh spread should stay roughly consistent across tiers",
-                low[0] * low[1] >= 50 && mid[0] * mid[1] >= 50 && high[0] * high[1] >= 50);
+        assertTrue("Equivalent optical bokeh spread should stay natural and consistent (~12px) across tiers",
+                low[0] * low[1] >= 10 && low[0] * low[1] <= 18
+                        && mid[0] * mid[1] >= 10 && mid[0] * mid[1] <= 18
+                        && high[0] * high[1] >= 10 && high[0] * high[1] <= 18);
     }
 }

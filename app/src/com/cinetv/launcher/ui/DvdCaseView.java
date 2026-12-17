@@ -35,7 +35,7 @@ public class DvdCaseView extends View {
     private android.graphics.ColorFilter themeFilter;
     private float ca, sa, cb, sb, cr = 1f, sr = 0f, persp;
 
-    private final Paint bmpPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final Paint bmpPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
     private final Paint wrapPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final Paint fxPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Paint sheenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -52,7 +52,6 @@ public class DvdCaseView extends View {
     private final float[] pt = new float[2];
     private final float[] src = new float[8];
     private final float[] dst = new float[8];
-    private final float[] cocDst = new float[8];
     private final int[] idx = new int[4];
     private final android.graphics.Rect sliceSrc = new android.graphics.Rect();
 
@@ -62,6 +61,20 @@ public class DvdCaseView extends View {
     private static final int DOF_BUCKETS = 16;
     private static final Object[] DOF_EFFECTS = new Object[DOF_BUCKETS];
     private static float dofEffectScale = -1f;
+
+    /**
+     * Pure calibrated optical lens defocus curve (px at 1080p):
+     * immediate neighbor case (blur ~0.24) receives ~1.24px subtle defocus while outer shelf edge
+     * cases (blur = 1.0) receive ~1.55px defocus — exact 1.25x progression.
+     */
+    public static float computeOpticalBlurRadiusPx(float blur) {
+        if (blur <= 0.04f) return 0f;
+        float frac = Math.max(0f, Math.min(1f, blur));
+        float entry = Math.min(1f, frac / 0.24f);
+        float smoothEntry = entry * entry * (3f - 2f * entry);
+        float tail = Math.max(0f, (frac - 0.24f) / 0.76f);
+        return 1.24f * smoothEntry + 0.31f * tail;
+    }
 
     @android.annotation.SuppressLint("NewApi")
     private void applyOpticalBlurEffect(float b) {
@@ -80,9 +93,8 @@ public class DvdCaseView extends View {
         }
         Object eff = DOF_EFFECTS[bucket];
         if (eff == null) {
-            // Subtle photographic optical defocus: ~1.25px on immediate neighbors (titles stay readable) up to ~5.2px at far outer edges
             float frac = bucket / (float) (DOF_BUCKETS - 1);
-            float rad = UiKit.pxf(0.65f + 4.55f * (float) Math.pow(frac, 1.25f));
+            float rad = UiKit.pxf(computeOpticalBlurRadiusPx(frac));
             eff = android.graphics.RenderEffect.createBlurEffect(rad, rad, Shader.TileMode.DECAL);
             DOF_EFFECTS[bucket] = eff;
         }
@@ -197,13 +209,13 @@ public class DvdCaseView extends View {
      */
     public static void computeDofWeights(float blur, float[] out3) {
         float b = Math.max(0f, Math.min(1f, blur));
-        if (b <= 0.5f) {
-            float t = b * 2f;
+        if (b <= 0.30f) {
+            float t = b / 0.30f;
             out3[0] = 1f - t;
             out3[1] = t;
             out3[2] = 0f;
         } else {
-            float t = (b - 0.5f) * 2f;
+            float t = (b - 0.30f) / 0.70f;
             out3[0] = 0f;
             out3[1] = 1f - t;
             out3[2] = t;
@@ -621,28 +633,6 @@ public class DvdCaseView extends View {
             bmpPaint.setAlpha(255);
             canvas.drawBitmap(tex, matrix, bmpPaint);
         } else {
-            boolean softwareCoc = blur > 0.45f && (hasBokeh || hasSoft);
-            if (softwareCoc) {
-                Bitmap haloTex = hasBokeh ? bokeh : soft;
-                float cxFace = (dst[0] + dst[2] + dst[4] + dst[6]) * 0.25f;
-                float cyFace = (dst[1] + dst[3] + dst[5] + dst[7]) * 0.25f;
-                float spread = UiKit.pxf(0.8f + 1.8f * blur);
-                for (int k = 0; k < 4; k++) {
-                    float dx = dst[k * 2] - cxFace;
-                    float dy = dst[k * 2 + 1] - cyFace;
-                    float len = (float) Math.hypot(dx, dy);
-                    float inv = len > 1f ? (1f / len) : 0f;
-                    cocDst[k * 2] = dst[k * 2] + dx * inv * spread;
-                    cocDst[k * 2 + 1] = dst[k * 2 + 1] + dy * inv * spread;
-                }
-                src[0] = 0; src[1] = 0;
-                src[2] = haloTex.getWidth(); src[3] = 0;
-                src[4] = haloTex.getWidth(); src[5] = haloTex.getHeight();
-                src[6] = 0; src[7] = haloTex.getHeight();
-                matrix.setPolyToPoly(src, 0, cocDst, 0, 4);
-                bmpPaint.setAlpha(Math.min(42, Math.round(38f * blur)));
-                canvas.drawBitmap(haloTex, matrix, bmpPaint);
-            }
             computeDofWeights(blur, dofWeights);
             float wSharp = dofWeights[0], wSoft = dofWeights[1], wBokeh = dofWeights[2];
             if (wSharp > 0.02f) {

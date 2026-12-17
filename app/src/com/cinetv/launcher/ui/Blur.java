@@ -84,7 +84,14 @@ public final class Blur {
      * instead of turning muddy grey, while staying fast enough for the lowest-spec TVs.
      */
     public static Bitmap opticalBokeh(Bitmap bmp, int radius) {
-        if (bmp == null || bmp.isRecycled() || radius <= 0) return bmp;
+        return opticalBokeh(bmp, radius, 3);
+    }
+
+    /**
+     * Configurable-pass linear-light optical aperture blur ({@code passes} separable box convolutions).
+     */
+    public static Bitmap opticalBokeh(Bitmap bmp, int radius, int passes) {
+        if (bmp == null || bmp.isRecycled() || radius <= 0 || passes <= 0) return bmp;
         int w = bmp.getWidth(), h = bmp.getHeight();
         if (w <= 1 || h <= 1) return bmp;
         int len = w * h;
@@ -120,7 +127,7 @@ public final class Blur {
             if (doAlpha) a0[i] = c >>> 24;
         }
 
-        for (int pass = 0; pass < 3; pass++) {
+        for (int pass = 0; pass < passes; pass++) {
             boxHChan(r0, r1, w, h, radius);
             boxVChan(r1, r0, w, h, radius);
             boxHChan(g0, g1, w, h, radius);
@@ -150,6 +157,7 @@ public final class Blur {
 
     private static void boxHChan(int[] in, int[] out, int w, int h, int r) {
         int div = r * 2 + 1;
+        int half = div >> 1;
         for (int y = 0; y < h; y++) {
             int row = y * w;
             int sum = 0;
@@ -157,7 +165,7 @@ public final class Blur {
                 sum += in[row + clamp(i, w)];
             }
             for (int x = 0; x < w; x++) {
-                out[row + x] = sum / div;
+                out[row + x] = (sum + half) / div;
                 sum += in[row + clamp(x + r + 1, w)] - in[row + clamp(x - r, w)];
             }
         }
@@ -165,13 +173,14 @@ public final class Blur {
 
     private static void boxVChan(int[] in, int[] out, int w, int h, int r) {
         int div = r * 2 + 1;
+        int half = div >> 1;
         for (int x = 0; x < w; x++) {
             int sum = 0;
             for (int i = -r; i <= r; i++) {
                 sum += in[clamp(i, h) * w + x];
             }
             for (int y = 0; y < h; y++) {
-                out[y * w + x] = sum / div;
+                out[y * w + x] = (sum + half) / div;
                 sum += in[clamp(y + r + 1, h) * w + x] - in[clamp(y - r, h) * w + x];
             }
         }

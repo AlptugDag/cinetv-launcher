@@ -346,4 +346,40 @@ public final class VoiceCompanion {
         String[] pool = {"On it, one moment.", "Let me check the vault.", "Great question, looking now.", "Just a second."};
         return pool[pickNonRepeating("fill_en", pool.length, seed)];
     }
+
+    /** Spontaneous friendly movie remark when the viewer rests on a focused shelf DVD case. */
+    public static String proactiveShelfRemark(String movieTitle, String shelfTitle, double rating, boolean turkish) {
+        String title = movieTitle == null ? "" : movieTitle.trim();
+        if (title.isEmpty()) return "";
+        long seed = System.nanoTime() ^ title.hashCode();
+        if (turkish) {
+            if (rating >= 8.2) {
+                String[] pool = {
+                        title + " gerçekten güçlü bir seçim, gözün onda kalmış gibi görünüyor.",
+                        title + " yüksek puanıyla vitrinin yıldızlarından biri, açmamı ister misin?",
+                        title + ", izleyenlerin çok sevdiği bir başyapıt. Hazırsan kutuyu açalım."
+                };
+                return pool[pickNonRepeating("dwell_hi_tr", pool.length, seed)];
+            }
+            String[] pool = {
+                    title + " ilgini çektiyse kutuyu açıp fragmanına bakabiliriz.",
+                    "Bakıyorum " + title + " üzerinde durdun, bu akşama çok yakışabilir.",
+                    title + " güzel bir tercih gibi duruyor, detaylarına göz atalım mı?",
+                    "İstersen " + title + " filmini açabilir ya da buna benzer yenilerini bulabilirim."
+            };
+            return pool[pickNonRepeating("dwell_gen_tr", pool.length, seed)];
+        }
+        if (rating >= 8.2) {
+            String[] pool = {
+                    title + " is a standout favorite on this shelf. Shall we open the case?",
+                    "Great eye — " + title + " is one of the highest-rated picks here."
+            };
+            return pool[pickNonRepeating("dwell_hi_en", pool.length, seed)];
+        }
+        String[] pool = {
+                title + " looks tempting — press OK if you want to peek inside the case.",
+                "Considering " + title + "? We can open it or find similar titles anytime."
+        };
+        return pool[pickNonRepeating("dwell_gen_en", pool.length, seed)];
+    }
 }

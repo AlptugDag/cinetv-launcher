@@ -97,7 +97,7 @@ public class DvdOpeningView extends View {
     private View[] backdropLayers;
     private Bitmap blurredStageFallback;
     private int lastAppliedBlurRadius = -1;
-    private final Paint blurredStagePaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private final Paint blurredStagePaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
     private Shader vignetteShade;
     private int vignetteW = -1, vignetteH = -1;
     private Bitmap inner, disc;
@@ -169,18 +169,18 @@ public class DvdOpeningView extends View {
     }
 
     /**
-     * Pure f/1.8 aperture backdrop blur preset [downscaleDivisor, opticalBlurRadiusPx]:
-     * keeps consistent ~55px equivalent optical bokeh spread across all hardware tiers while
-     * running in ~2-4 ms once on open and 0 ms blur cost per animation frame.
+     * Realistic shallow-DoF backdrop blur preset [downscaleDivisor, opticalBlurRadiusPx]:
+     * keeps a natural, photographic ~6-7px optical bokeh spread across all hardware tiers so room
+     * architecture, neighboring DVD art, clock, and tiles remain smoothly recognizable without blocky squares.
      */
     public static int[] computeApertureBlurSpec(com.cinetv.launcher.device.PerformanceProfile.Tier tier, boolean gpuLimited) {
         if (tier == com.cinetv.launcher.device.PerformanceProfile.Tier.LOW || gpuLimited) {
-            return new int[]{8, 7};
+            return new int[]{3, 2};
         }
         if (tier == com.cinetv.launcher.device.PerformanceProfile.Tier.MID) {
-            return new int[]{6, 9};
+            return new int[]{2, 3};
         }
-        return new int[]{5, 11};
+        return new int[]{2, 4};
     }
 
     private void captureOpticalBackdrop() {
@@ -208,23 +208,49 @@ public class DvdOpeningView extends View {
             int[] spec = computeApertureBlurSpec(
                     com.cinetv.launcher.device.PerformanceProfile.tier(ctx),
                     com.cinetv.launcher.device.PerformanceProfile.gpuLimited(ctx));
-            int div = spec[0];
+            int div = Math.min(3, Math.max(2, spec[0]));
             int rad = spec[1];
-            int bw = Math.max(48, sw / div);
-            int bh = Math.max(27, sh / div);
-            boolean compact = ctx != null && com.cinetv.launcher.device.PerformanceProfile.lowMemory(ctx);
-            Bitmap snap = Bitmap.createBitmap(bw, bh, compact ? Bitmap.Config.RGB_565 : Bitmap.Config.ARGB_8888);
-            Canvas sc = new Canvas(snap);
-            sc.drawColor(Color.BLACK);
-            sc.scale(bw / (float) sw, bh / (float) sh);
-            for (View layer : layers) {
-                if (layer == null || layer.getVisibility() != VISIBLE) continue;
-                int save = sc.save();
-                sc.translate(layer.getLeft() - layer.getScrollX(), layer.getTop() - layer.getScrollY());
-                layer.draw(sc);
-                sc.restoreToCount(save);
+            int bw = Math.max(96, sw / div);
+            int bh = Math.max(54, sh / div);
+            Bitmap snap;
+            if (div > 2) {
+                // Two-step optical downsample (1/2 -> 1/div) eliminates bilinear grid aliasing on sharp UI edges
+                int mw = Math.max(bw, sw / 2);
+                int mh = Math.max(bh, sh / 2);
+                Bitmap half = Bitmap.createBitmap(mw, mh, Bitmap.Config.ARGB_8888);
+                Canvas hc = new Canvas(half);
+                hc.drawColor(Color.BLACK);
+                hc.scale(mw / (float) sw, mh / (float) sh);
+                for (View layer : layers) {
+                    if (layer == null || layer.getVisibility() != VISIBLE) continue;
+                    int save = hc.save();
+                    hc.translate(layer.getLeft() - layer.getScrollX(), layer.getTop() - layer.getScrollY());
+                    layer.draw(hc);
+                    hc.restoreToCount(save);
+                }
+                snap = Bitmap.createScaledBitmap(half, bw, bh, true);
+                if (snap != half) half.recycle();
+                if (!snap.isMutable() || snap.getConfig() != Bitmap.Config.ARGB_8888) {
+                    Bitmap mut = snap.copy(Bitmap.Config.ARGB_8888, true);
+                    snap.recycle();
+                    snap = mut;
+                }
+            } else {
+                snap = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
+                Canvas sc = new Canvas(snap);
+                sc.drawColor(Color.BLACK);
+                sc.scale(bw / (float) sw, bh / (float) sh);
+                for (View layer : layers) {
+                    if (layer == null || layer.getVisibility() != VISIBLE) continue;
+                    int save = sc.save();
+                    sc.translate(layer.getLeft() - layer.getScrollX(), layer.getTop() - layer.getScrollY());
+                    layer.draw(sc);
+                    sc.restoreToCount(save);
+                }
             }
-            blurredStageFallback = Blur.opticalBokeh(snap, rad);
+            Blur.opticalBokeh(snap, rad, 2);
+            ThemeArt.applyTriangularDither(snap);
+            blurredStageFallback = snap;
         } catch (Throwable ignored) {
             blurredStageFallback = null;
         }
@@ -238,7 +264,7 @@ public class DvdOpeningView extends View {
         backgroundStage.setScaleY(scale);
         backgroundStage.setAlpha(1f - 0.14f * d);
         if (android.os.Build.VERSION.SDK_INT >= 31) {
-            int rad = Math.round(d * 34f);
+            int rad = Math.round(d * 6.5f);
             if (rad != lastAppliedBlurRadius) {
                 lastAppliedBlurRadius = rad;
                 if (rad <= 1) {

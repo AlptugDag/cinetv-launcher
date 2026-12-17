@@ -2128,10 +2128,10 @@ public final class Panels {
 
         // Level 2: Balanced / Gamze Mode (Recommended)
         boolean isL2 = enabled && currentLevel == Prefs.TTS_LEVEL_BALANCED;
-        String l2Title = tr ? "Gamze Modu: Akıllı Arama & AI (Önerilen)" : "Gamze Mode: Smart Search & AI (Recommended)";
+        String l2Title = tr ? "Gamze Modu: Dengeli Asistan (Önerilen)" : "Gamze Mode: Balanced Assistant (Recommended)";
         String l2Sub = tr
-                ? "Hem sesli hem TV/telefon kumandasından yapılan yazılı aramalarda ve AI sorularında ölçülü, zeki geri bildirim verir."
-                : "Provides concise, smart spoken feedback for voice, TV and phone remote searches, and answers AI queries.";
+                ? "Sesli/yazılı arama yanıtlarına ek olarak açılışta selamlar, vitrin başlıklarını ve DVD kutu yorumlarını seslendirir."
+                : "Speaks search and AI answers plus TV greetings, showcase titles, and DVD case remarks.";
         root.addView(Controls.tile(ctx, l2Title, l2Sub, isL2, v -> {
             Prefs.setFlag(ctx, Prefs.EMA_TTS, true);
             Prefs.setTtsLevel(ctx, Prefs.TTS_LEVEL_BALANCED);
@@ -2143,12 +2143,12 @@ public final class Panels {
         boolean isL3 = enabled && currentLevel == Prefs.TTS_LEVEL_PROACTIVE;
         String l3Title = tr ? "Gelişmiş Asistan (Proaktif)" : "Advanced Assistant (Proactive)";
         String l3Sub = tr
-                ? "Aramalar ve AI yanıtlarına ek olarak TV açılışında kısa ve sıcak bir selamlama."
-                : "Search & AI responses plus a brief greeting when the TV wakes.";
+                ? "Dengeli moda ek olarak tema değişimi, ekran koruyucu dönüşü ve rafta duraksadığınız filmler için spontane öneriler sunar."
+                : "Adds room theme remarks, screensaver welcome-backs, and spontaneous film suggestions on the shelf.";
         root.addView(Controls.tile(ctx, l3Title, l3Sub, isL3, v -> {
             Prefs.setFlag(ctx, Prefs.EMA_TTS, true);
             Prefs.setTtsLevel(ctx, Prefs.TTS_LEVEL_PROACTIVE);
-            com.cinetv.launcher.ai.EmaLightningTts.speak(ctx, tr ? "Gelişmiş asistan devrede." : "Advanced assistant active.");
+            com.cinetv.launcher.ai.EmaLightningTts.speak(ctx, tr ? "Gelişmiş proaktif asistan devrede." : "Advanced proactive assistant active.");
             host.replace(() -> buildTtsSettings(ctx, host, a));
         }));
 
