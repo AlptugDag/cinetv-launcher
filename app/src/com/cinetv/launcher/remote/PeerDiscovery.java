@@ -10,12 +10,16 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
+import java.io.FileReader;
 import java.io.InputStreamReader;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.HttpURLConnection;
+import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.InterfaceAddress;
+import java.net.NetworkInterface;
 import java.net.Socket;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -23,6 +27,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -65,8 +70,8 @@ public final class PeerDiscovery {
     private static volatile NsdManager.DiscoveryListener discListener;
     private static volatile String registeredName;
     private static volatile DatagramSocket udpSocket;
+    private static volatile WifiManager.MulticastLock persistentMulticastLock;
     private static volatile long lastScanCompletedAt;
-    private static volatile boolean scanInProgress;
 
     static final class PeerInfo {
         final String name;
@@ -74,15 +79,21 @@ public final class PeerDiscovery {
         final int port;
         final String url;
         final String secureUrl;
+        final String relayPeerId;
         final String method;
         final long lastSeenMs;
 
         PeerInfo(String name, String ip, int port, String secureUrl, String method, long lastSeenMs) {
+            this(name, ip, port, secureUrl, "", method, lastSeenMs);
+        }
+
+        PeerInfo(String name, String ip, int port, String secureUrl, String relayPeerId, String method, long lastSeenMs) {
             this.name = (name == null || name.trim().isEmpty()) ? ip : name.trim();
             this.ip = ip;
             this.port = port > 0 ? port : 8080;
             this.url = "http://" + ip + ":" + this.port + "/";
             this.secureUrl = sanitizeSecureUrl(secureUrl);
+            this.relayPeerId = sanitizeRelayPeerId(relayPeerId);
             this.method = method != null ? method : "lan";
             this.lastSeenMs = lastSeenMs;
         }
@@ -98,6 +109,13 @@ public final class PeerDiscovery {
         if (s.isEmpty() || "null".equalsIgnoreCase(s)) return "";
         if (!s.startsWith("https://")) return "";
         return s.endsWith("/") ? s : (s + "/");
+    }
+
+    static String sanitizeRelayPeerId(String raw) {
+        if (raw == null) return "";
+        String s = raw.trim();
+        if (s.isEmpty() || "null".equalsIgnoreCase(s)) return "";
+        return s.matches("[a-zA-Z0-9_-]{6,64}") ? s : "";
     }
 
     static boolean isValidLanIpv4(String ip) {
@@ -132,6 +150,10 @@ public final class PeerDiscovery {
     }
 
     static String buildBeaconPacket(String name, String ip, int port, String secureUrl) {
+        return buildBeaconPacket(name, ip, port, secureUrl, "");
+    }
+
+    static String buildBeaconPacket(String name, String ip, int port, String secureUrl, String relayPeerId) {
         try {
             JSONObject obj = new JSONObject();
             obj.put("name", (name == null || name.trim().isEmpty()) ? "CineTV" : name.trim());
@@ -139,6 +161,8 @@ public final class PeerDiscovery {
             obj.put("port", port > 0 ? port : 8080);
             String sec = sanitizeSecureUrl(secureUrl);
             if (!sec.isEmpty()) obj.put("secure", sec);
+            String rp = sanitizeRelayPeerId(relayPeerId);
+            if (!rp.isEmpty()) obj.put("relayPeerId", rp);
             return UDP_HERE_PREFIX + obj.toString();
         } catch (Throwable ignored) {
             return UDP_HERE_PREFIX + "{\"name\":\"CineTV\",\"port\":8080}";
@@ -158,10 +182,11 @@ public final class PeerDiscovery {
             if (ip.isEmpty()) return null;
             int port = obj.optInt("port", 8080);
             if (port <= 0 || port > 65535) port = 8080;
-            if (ip.equals(selfIp) && port == selfPort) return null;
+            if ((ip.equals(selfIp) || RemotePairing.isLocalIp(ip)) && port == selfPort) return null;
             String name = obj.optString("name", "").trim();
             String secure = sanitizeSecureUrl(obj.optString("secure", ""));
-            return new PeerInfo(name.isEmpty() ? ip : name, ip, port, secure, "udp", nowMs);
+            String relayPeerId = sanitizeRelayPeerId(obj.optString("relayPeerId", ""));
+            return new PeerInfo(name.isEmpty() ? ip : name, ip, port, secure, relayPeerId, "udp", nowMs);
         } catch (Throwable ignored) {
             return null;
         }
@@ -169,14 +194,15 @@ public final class PeerDiscovery {
 
     static PeerInfo parseHttpInfoPeer(String jsonBody, String ip, int port, String selfIp, int selfPort, long nowMs) {
         if (jsonBody == null || jsonBody.isEmpty() || !isValidLanIpv4(ip)) return null;
-        if (ip.equals(selfIp) && port == selfPort) return null;
+        if ((ip.equals(selfIp) || RemotePairing.isLocalIp(ip)) && port == selfPort) return null;
         try {
             JSONObject obj = new JSONObject(jsonBody);
             if (!obj.optBoolean("ok", false)) return null;
             String name = obj.optString("name", "").trim();
             if (name.isEmpty()) return null;
             String secure = obj.isNull("secure") ? "" : sanitizeSecureUrl(obj.optString("secure", ""));
-            return new PeerInfo(name, ip, port, secure, "subnet", nowMs);
+            String relayPeerId = obj.isNull("relayPeerId") ? "" : sanitizeRelayPeerId(obj.optString("relayPeerId", ""));
+            return new PeerInfo(name, ip, port, secure, relayPeerId, "subnet", nowMs);
         } catch (Throwable ignored) {
             return null;
         }
@@ -198,6 +224,10 @@ public final class PeerDiscovery {
         appCtx = ctx.getApplicationContext();
         if (started) return;
         started = true;
+        // Hold MulticastLock while running so Android TV Wi-Fi chips do not drop incoming UDP_PING or mDNS packets
+        if (persistentMulticastLock == null) {
+            persistentMulticastLock = acquireMulticastLock(appCtx);
+        }
         startUdpDiscovery();
         startNsdDiscovery(appCtx);
         // Run one light discovery burst shortly after startup so peers are ready immediately
@@ -213,9 +243,11 @@ public final class PeerDiscovery {
         bootScan.start();
     }
 
-    /** Stops background LAN peer discovery sockets and NSD listeners to save memory while playback runs. */
+    /** Stops background LAN peer discovery sockets and NSD listeners. */
     public static synchronized void stop() {
         started = false;
+        releaseMulticastLock(persistentMulticastLock);
+        persistentMulticastLock = null;
         DatagramSocket sock = udpSocket;
         udpSocket = null;
         if (sock != null) {
@@ -243,8 +275,8 @@ public final class PeerDiscovery {
     }
 
     /**
-     * Runs an active multi-layer LAN discovery pass (UDP broadcast + NSD refresh + fast /24 HTTP sweep).
-     * Safe to call from HTTP request threads; coalesces overlapping scans.
+     * Runs an active multi-layer LAN discovery pass (UDP broadcast + NSD refresh + ARP-prioritized /24 HTTP sweep).
+     * Safe to call from HTTP/Relay request threads; concurrent callers wait on SCAN_LOCK and receive the fresh result.
      */
     public static JSONArray scanNow(Context ctx, boolean force) {
         if (ctx != null) appCtx = ctx.getApplicationContext();
@@ -260,17 +292,15 @@ public final class PeerDiscovery {
             if (!force && (now - lastScanCompletedAt) < MIN_SCAN_COOLDOWN_MS) {
                 return peers();
             }
-            if (scanInProgress) {
-                return peers();
-            }
-            scanInProgress = true;
-            WifiManager.MulticastLock mLock = acquireMulticastLock(appCtx);
+            WifiManager.MulticastLock mLock = (persistentMulticastLock != null && persistentMulticastLock.isHeld())
+                    ? null
+                    : acquireMulticastLock(appCtx);
             try {
-                // 1. UDP broadcast ping + self announcement
+                // 1. UDP broadcast ping + self announcement across all active interfaces
                 sendUdpBurst();
-                // 2. Restart NSD browse if needed so newly booted TVs are rediscovered
+                // 2. Restart NSD browse so newly booted TVs are rediscovered
                 restartNsdBrowse(appCtx);
-                // 3. Fast parallel /24 LAN HTTP sweep (works even when routers drop multicast/broadcast)
+                // 3. Fast ARP-prioritized parallel /24 LAN HTTP sweep across all CineTV ports (8080/8081/8765)
                 Set<String> foundDuringSweep = sweepLocalSubnet();
                 // 4. Prune peers that weren't seen recently and didn't respond to sweep
                 long cutoff = System.currentTimeMillis();
@@ -285,7 +315,6 @@ public final class PeerDiscovery {
             } catch (Throwable t) {
                 Log.w(TAG, "Active peer scan warning: " + t.getMessage());
             } finally {
-                scanInProgress = false;
                 releaseMulticastLock(mLock);
             }
         }
@@ -360,7 +389,8 @@ public final class PeerDiscovery {
         String ip = RemotePairing.localIp();
         int port = TvWebRemoteServer.port();
         String secure = TvWebRemoteServer.secureBaseUrl();
-        return buildBeaconPacket(name, ip, port, secure);
+        String relayId = c != null ? RelayHost.peerId(c) : "";
+        return buildBeaconPacket(name, ip, port, secure, relayId);
     }
 
     private static void sendUdpAnnouncementAsync() {
@@ -376,11 +406,33 @@ public final class PeerDiscovery {
         sendUdpPacket(UDP_PING);
     }
 
+    private static Set<String> collectBroadcastTargets() {
+        Set<String> targets = new LinkedHashSet<>();
+        String selfIp = RemotePairing.localIp();
+        String directed = directedBroadcast(selfIp);
+        if (directed != null) targets.add(directed);
+        try {
+            for (NetworkInterface nif : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                if (!nif.isUp() || nif.isLoopback()) continue;
+                for (InterfaceAddress ia : nif.getInterfaceAddresses()) {
+                    if (ia == null) continue;
+                    InetAddress bc = ia.getBroadcast();
+                    if (bc instanceof Inet4Address && !bc.isLoopbackAddress()) {
+                        String host = bc.getHostAddress();
+                        if (host != null && !host.isEmpty()) targets.add(host);
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        targets.add("255.255.255.255");
+        return targets;
+    }
+
     private static void sendUdpPacket(String payload) {
         if (payload == null) return;
         byte[] data = payload.getBytes(StandardCharsets.UTF_8);
-        String selfIp = RemotePairing.localIp();
-        String directed = directedBroadcast(selfIp);
+        Set<String> targets = collectBroadcastTargets();
         DatagramSocket sock = udpSocket;
         DatagramSocket temp = null;
         try {
@@ -389,15 +441,11 @@ public final class PeerDiscovery {
                 temp.setBroadcast(true);
                 sock = temp;
             }
-            if (directed != null) {
+            for (String target : targets) {
                 try {
-                    sock.send(new DatagramPacket(data, data.length, InetAddress.getByName(directed), UDP_PORT));
+                    sock.send(new DatagramPacket(data, data.length, InetAddress.getByName(target), UDP_PORT));
                 } catch (Throwable ignored) {
                 }
-            }
-            try {
-                sock.send(new DatagramPacket(data, data.length, InetAddress.getByName("255.255.255.255"), UDP_PORT));
-            } catch (Throwable ignored) {
             }
         } catch (Throwable ignored) {
         } finally {
@@ -523,23 +571,92 @@ public final class PeerDiscovery {
         }
     }
 
-    // ---- Layer 3: Active Fast /24 LAN HTTP Subnet Sweep ----------------------------------------
+    // ---- Layer 3: ARP-Prioritized Fast /24 LAN HTTP Subnet Sweep -------------------------------
+
+    private static List<String> readArpNeighborIps(String prefix, Set<String> selfIps) {
+        List<String> out = new ArrayList<>();
+        try (BufferedReader br = new BufferedReader(new FileReader("/proc/net/arp"))) {
+            String line = br.readLine(); // header
+            while ((line = br.readLine()) != null) {
+                String[] cols = line.trim().split("\\s+");
+                if (cols.length < 4) continue;
+                String ip = cols[0].trim();
+                String mac = cols[3].trim();
+                if (!isValidLanIpv4(ip)) continue;
+                if (selfIps.contains(ip)) continue;
+                if ("00:00:00:00:00:00".equals(mac)) continue;
+                if (prefix == null || ip.startsWith(prefix)) {
+                    if (!out.contains(ip)) out.add(ip);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return out;
+    }
+
+    private static int[] buildProbePorts(int selfPort) {
+        LinkedHashSet<Integer> set = new LinkedHashSet<>();
+        if (selfPort > 0) set.add(selfPort);
+        set.add(8080);
+        set.add(8081);
+        set.add(8765);
+        int[] arr = new int[set.size()];
+        int idx = 0;
+        for (int p : set) arr[idx++] = p;
+        return arr;
+    }
 
     private static Set<String> sweepLocalSubnet() {
         Set<String> foundKeys = Collections.synchronizedSet(new HashSet<String>());
         final String selfIp = RemotePairing.localIp();
+        final Set<String> selfIps = RemotePairing.allLocalIps();
         final int selfPort = TvWebRemoteServer.port();
         final String prefix = subnetPrefix(selfIp);
         if (prefix == null) return foundKeys;
 
-        final int[] probePorts = (selfPort == 8080) ? new int[]{8080} : new int[]{8080, selfPort};
-        final ExecutorService pool = Executors.newFixedThreadPool(24);
-        final CountDownLatch latch = new CountDownLatch(254);
+        final int[] probePorts = buildProbePorts(selfPort);
+        final List<String> orderedHosts = new ArrayList<>(254);
+        final Set<String> queued = new HashSet<>();
+
+        // Phase A: Known peers + kernel ARP neighbors first (active LAN TVs discovered in <250ms)
+        for (PeerInfo existing : peers.values()) {
+            if (existing != null && isValidLanIpv4(existing.ip) && !selfIps.contains(existing.ip) && queued.add(existing.ip)) {
+                orderedHosts.add(existing.ip);
+            }
+        }
+        for (String arpIp : readArpNeighborIps(prefix, selfIps)) {
+            if (queued.add(arpIp)) orderedHosts.add(arpIp);
+        }
+        // Phase B: Remaining /24 subnet hosts
         for (int host = 1; host <= 254; host++) {
-            final String candidateIp = prefix + host;
+            String candidateIp = prefix + host;
+            if (!selfIps.contains(candidateIp) && queued.add(candidateIp)) {
+                orderedHosts.add(candidateIp);
+            }
+        }
+
+        int poolSize = 48;
+        try {
+            if (appCtx != null) {
+                if (com.cinetv.launcher.device.PerformanceProfile.ultraLowRam(appCtx)) {
+                    poolSize = 12;
+                } else if (com.cinetv.launcher.device.PerformanceProfile.lowMemory(appCtx)) {
+                    poolSize = 20;
+                }
+            }
+        } catch (Throwable ignored) {
+            poolSize = 16;
+        }
+        ExecutorService pool;
+        try {
+            pool = Executors.newFixedThreadPool(poolSize);
+        } catch (OutOfMemoryError oom) {
+            pool = Executors.newFixedThreadPool(8);
+        }
+        final CountDownLatch latch = new CountDownLatch(orderedHosts.size());
+        for (final String candidateIp : orderedHosts) {
             pool.execute(() -> {
                 try {
-                    if (candidateIp.equals(selfIp)) return;
                     for (int port : probePorts) {
                         PeerInfo hit = probeHttpPeer(candidateIp, port, selfIp, selfPort);
                         if (hit != null) {
@@ -554,7 +671,7 @@ public final class PeerDiscovery {
             });
         }
         try {
-            latch.await(4200L, TimeUnit.MILLISECONDS);
+            latch.await(5500L, TimeUnit.MILLISECONDS);
         } catch (InterruptedException ignored) {
         } finally {
             pool.shutdownNow();
@@ -576,7 +693,7 @@ public final class PeerDiscovery {
         Socket s = null;
         try {
             s = new Socket();
-            s.connect(new InetSocketAddress(ip, port), 260);
+            s.connect(new InetSocketAddress(ip, port), 180);
         } catch (Throwable ignored) {
             return null;
         } finally {
@@ -590,7 +707,7 @@ public final class PeerDiscovery {
             URL url = new URL("http://" + ip + ":" + port + "/api/info");
             conn = (HttpURLConnection) url.openConnection();
             conn.setConnectTimeout(350);
-            conn.setReadTimeout(600);
+            conn.setReadTimeout(700);
             conn.setRequestMethod("GET");
             conn.setUseCaches(false);
             if (conn.getResponseCode() != 200) return null;
@@ -617,7 +734,8 @@ public final class PeerDiscovery {
         if (prev != null) {
             String bestName = (!incoming.name.equals(incoming.ip)) ? incoming.name : prev.name;
             String bestSecure = !incoming.secureUrl.isEmpty() ? incoming.secureUrl : prev.secureUrl;
-            peers.put(key, new PeerInfo(bestName, incoming.ip, incoming.port, bestSecure, incoming.method, incoming.lastSeenMs));
+            String bestRelay = !incoming.relayPeerId.isEmpty() ? incoming.relayPeerId : prev.relayPeerId;
+            peers.put(key, new PeerInfo(bestName, incoming.ip, incoming.port, bestSecure, bestRelay, incoming.method, incoming.lastSeenMs));
         } else {
             peers.put(key, incoming);
         }
@@ -645,16 +763,16 @@ public final class PeerDiscovery {
         }
     }
 
-    /** Other CineTV TVs here: [{name, url, secureUrl, ip, port, method, lastSeenMs}]. */
+    /** Other CineTV TVs here: [{name, url, secureUrl, relayPeerId, ip, port, method, lastSeenMs}]. */
     public static JSONArray peers() {
         JSONArray out = new JSONArray();
-        String selfIp = RemotePairing.localIp();
+        Set<String> selfIps = RemotePairing.allLocalIps();
         int selfPort = TvWebRemoteServer.port();
         long now = System.currentTimeMillis();
         List<PeerInfo> sorted = new ArrayList<>();
         for (Map.Entry<String, PeerInfo> entry : peers.entrySet()) {
             PeerInfo p = entry.getValue();
-            if (p.ip.equals(selfIp) && p.port == selfPort) continue;
+            if (selfIps.contains(p.ip) && p.port == selfPort) continue;
             if ((now - p.lastSeenMs) > STALE_MS * 3L) {
                 peers.remove(entry.getKey());
                 continue;
@@ -677,6 +795,7 @@ public final class PeerDiscovery {
                         .put("method", p.method)
                         .put("lastSeenMs", p.lastSeenMs);
                 if (!p.secureUrl.isEmpty()) item.put("secureUrl", p.secureUrl);
+                if (!p.relayPeerId.isEmpty()) item.put("relayPeerId", p.relayPeerId);
                 out.put(item);
             } catch (Throwable ignored) {
             }

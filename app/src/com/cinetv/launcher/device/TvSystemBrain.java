@@ -91,7 +91,11 @@ public final class TvSystemBrain {
         public float refreshHz;
         public List<Integer> supportedRates = new ArrayList<>();
         public List<String> hdrFormats = new ArrayList<>();
-        public int matchFrameRateMode = AFR_SEAMLESS;
+        public int matchFrameRateMode = AFR_ALWAYS;
+        public boolean seamlessSupported;
+        public boolean afrBlocked;
+        public boolean afrReadyForNuvio;
+        public String afrBlockReason = "";
         public boolean allmEnabled;
 
         // HDMI-CEC & Inputs
@@ -227,6 +231,14 @@ public final class TvSystemBrain {
                         s.supportedRates.addAll(hzSet);
                         Collections.sort(s.supportedRates);
                     }
+                    if (mode != null && Build.VERSION.SDK_INT >= 31) {
+                        try {
+                            Object alts = mode.getClass().getMethod("getAlternativeRefreshRates").invoke(mode);
+                            if (alts instanceof float[] && ((float[]) alts).length > 0) {
+                                s.seamlessSupported = true;
+                            }
+                        } catch (Throwable ignored) {}
+                    }
                 }
                 if (s.panelWidth <= 0) {
                     DisplayMetrics dm = ctx.getResources().getDisplayMetrics();
@@ -259,12 +271,13 @@ public final class TvSystemBrain {
             }
         } catch (Throwable ignored) {}
 
-        // System Global settings: HDMI-CEC, AFR, ALLM, Surround
+        // System settings: HDMI-CEC, AFR (Android 12+ DisplayManager / Settings.Secure + Global fallback), ALLM, Surround
         ContentResolver cr = ctx.getContentResolver();
         s.cecEnabled = readGlobalInt(cr, "hdmi_control_enabled", 1) == 1;
         s.cecAutoWake = readGlobalInt(cr, "hdmi_control_auto_wakeup_enabled", 1) == 1;
         s.cecAutoStandby = readGlobalInt(cr, "hdmi_control_auto_device_off_enabled", 1) == 1;
-        s.matchFrameRateMode = readGlobalInt(cr, "match_content_frame_rate", AFR_SEAMLESS);
+        s.matchFrameRateMode = readMatchFrameRateMode(ctx);
+        inspectAfrReadiness(ctx, s, tr);
         s.allmEnabled = readGlobalInt(cr, "minimal_post_processing_allowed", 0) == 1;
         s.surroundMode = readGlobalInt(cr, "encoded_surround_output", SURROUND_AUTO);
 
@@ -352,21 +365,156 @@ public final class TvSystemBrain {
     }
 
     public static boolean setMatchFrameRate(Context ctx, int mode) {
+        return repairAdaptiveFrameRate(ctx, mode);
+    }
+
+    /**
+     * Reads the live OS Match Content Frame Rate preference:
+     * 1) DisplayManager.getMatchContentFrameRateUserPreference() on Android 12+ (API 31+)
+     * 2) Settings.Secure.match_content_frame_rate (canonical Android 12+ storage)
+     * 3) Settings.Global.match_content_frame_rate (legacy / OEM fallback)
+     */
+    public static int readMatchFrameRateMode(Context ctx) {
+        if (ctx == null) return AFR_ALWAYS;
+        if (Build.VERSION.SDK_INT >= 31) {
+            try {
+                Object dm = ctx.getSystemService(Context.DISPLAY_SERVICE);
+                if (dm != null) {
+                    Object res = dm.getClass().getMethod("getMatchContentFrameRateUserPreference").invoke(dm);
+                    if (res instanceof Integer) {
+                        int val = (Integer) res;
+                        if (val >= AFR_NEVER && val <= AFR_ALWAYS) return val;
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
+        ContentResolver cr = ctx.getContentResolver();
+        int sec = readSecureInt(cr, "match_content_frame_rate", -1);
+        if (sec >= AFR_NEVER && sec <= AFR_ALWAYS) return sec;
+        int glob = readGlobalInt(cr, "match_content_frame_rate", -1);
+        if (glob >= AFR_NEVER && glob <= AFR_ALWAYS) return glob;
+        // Android 8/9/10/11 (Mi Box S, Xiaomi TV Stick HD/4K) has no QMS-only gate:
+        // apps switch refresh rate directly via preferredDisplayModeId unless system-locked.
+        return Build.VERSION.SDK_INT >= 31 ? AFR_SEAMLESS : AFR_ALWAYS;
+    }
+
+    /**
+     * Repairs OS-level Adaptive Frame Rate (AFR) blockers that prevent Android TV's Match Content Frame Rate
+     * from turning on or being detected/triggered by Nuvio & ExoPlayer:
+     * - Clears fixed refresh-rate pin locks (min_refresh_rate, peak_refresh_rate, user_refresh_rate,
+     *   preferred_refresh_rate, disable_refresh_rate_switching) that cause DisplayModeDirector to lock 60Hz
+     * - Writes match_content_frame_rate to BOTH Settings.Secure (Android 12+) and Settings.Global (OEM fallback)
+     * - Commits live into DisplayManagerService via `cmd display set-match-content-frame-rate-pref <mode>`
+     *   so Nuvio immediately detects the updated preference without requiring a TV reboot.
+     */
+    public static boolean repairAdaptiveFrameRate(Context ctx, int mode) {
+        if (ctx == null) return false;
         int clamped = Math.max(AFR_NEVER, Math.min(AFR_ALWAYS, mode));
-        return putGlobalSetting(ctx, "match_content_frame_rate", String.valueOf(clamped));
+        invalidateCache();
+        boolean ok = false;
+        ContentResolver cr = ctx.getContentResolver();
+        try {
+            if (clamped != AFR_NEVER) {
+                try { Settings.System.putString(cr, "min_refresh_rate", null); } catch (Throwable ignored) {}
+                try { Settings.System.putString(cr, "peak_refresh_rate", null); } catch (Throwable ignored) {}
+                try { Settings.System.putString(cr, "user_refresh_rate", null); } catch (Throwable ignored) {}
+                try { Settings.Secure.putString(cr, "user_refresh_rate", null); } catch (Throwable ignored) {}
+                try { Settings.Global.putInt(cr, "disable_refresh_rate_switching", 0); } catch (Throwable ignored) {}
+            }
+            boolean secOk = false;
+            try { secOk = Settings.Secure.putInt(cr, "match_content_frame_rate", clamped); } catch (Throwable ignored) {}
+            boolean globOk = false;
+            try { globOk = Settings.Global.putInt(cr, "match_content_frame_rate", clamped); } catch (Throwable ignored) {}
+            ok = secOk || globOk;
+        } catch (Throwable ignored) {}
+
+        final Context app = ctx.getApplicationContext();
+        final StringBuilder cmd = new StringBuilder();
+        if (clamped != AFR_NEVER) {
+            cmd.append("settings delete system min_refresh_rate 2>/dev/null; ")
+               .append("settings delete system peak_refresh_rate 2>/dev/null; ")
+               .append("settings delete system user_refresh_rate 2>/dev/null; ")
+               .append("settings delete secure user_refresh_rate 2>/dev/null; ")
+               .append("settings delete global preferred_refresh_rate 2>/dev/null; ")
+               .append("settings put global disable_refresh_rate_switching 0 2>/dev/null; ");
+            if (Build.VERSION.SDK_INT >= 31) {
+                cmd.append("device_config put display_manager enable_seamless_refresh_rate_switching true 2>/dev/null; ");
+            }
+        }
+        cmd.append("settings put secure match_content_frame_rate ").append(clamped).append(" 2>/dev/null; ")
+           .append("settings put global match_content_frame_rate ").append(clamped).append(" 2>/dev/null; ")
+           .append("settings put global match_content_frame_rate_mode ").append(clamped).append(" 2>/dev/null; ");
+        if (Build.VERSION.SDK_INT >= 31) {
+            cmd.append("cmd display set-match-content-frame-rate-pref ").append(clamped).append(" 2>/dev/null || true");
+        } else {
+            cmd.append("true");
+        }
+        final String shellCmd = cmd.toString();
+        SYS_EXEC.execute(() -> {
+            LocalAdb.shell(app, shellCmd, 3500);
+            invalidateCache();
+        });
+        return ok;
+    }
+
+    /** Convenience one-tap AFR repair targeting AFR_ALWAYS (non-seamless + seamless) for Nuvio 24p/25p/50p detection. */
+    public static boolean repairAdaptiveFrameRateForNuvio(Context ctx) {
+        return repairAdaptiveFrameRate(ctx, AFR_ALWAYS);
     }
 
     public static int cycleMatchFrameRate(Context ctx) {
-        int cur = readGlobalInt(ctx.getContentResolver(), "match_content_frame_rate", AFR_SEAMLESS);
-        int next = (cur + 1) % 3;
-        setMatchFrameRate(ctx, next);
+        int cur = readMatchFrameRateMode(ctx);
+        int next = (cur == AFR_ALWAYS) ? AFR_SEAMLESS : (cur == AFR_SEAMLESS ? AFR_NEVER : AFR_ALWAYS);
+        repairAdaptiveFrameRate(ctx, next);
         return next;
     }
 
     public static String matchFrameRateLabel(int mode, boolean tr) {
         if (mode == AFR_NEVER) return tr ? "Kapalı (Sabit Hz)" : "Never (Fixed Hz)";
-        if (mode == AFR_ALWAYS) return tr ? "Her Zaman Eşle (24p Sinema)" : "Always Match (24p Cinema)";
-        return tr ? "Kesintisiz (Seamless)" : "Seamless (Recommended)";
+        if (mode == AFR_ALWAYS) return tr ? "Her Zaman Eşle (Nuvio 24p Uyumlu · Önerilen)" : "Always Match (Nuvio 24p Ready · Recommended)";
+        return tr ? "Sadece Kesintisiz (Seamless / QMS)" : "Seamless Only (QMS)";
+    }
+
+    private static void inspectAfrReadiness(Context ctx, Snapshot s, boolean tr) {
+        ContentResolver cr = ctx.getContentResolver();
+        List<String> blockers = new ArrayList<>();
+        try {
+            float minHz = readSystemFloat(cr, "min_refresh_rate", 0f);
+            float peakHz = readSystemFloat(cr, "peak_refresh_rate", 0f);
+            if (minHz > 0f && peakHz > 0f && Math.abs(minHz - peakHz) < 1.0f) {
+                blockers.add(tr ? ("Sabit " + Math.round(peakHz) + "Hz sistem kilidi") : ("Fixed " + Math.round(peakHz) + "Hz system lock"));
+            } else if (minHz >= 50f) {
+                blockers.add(tr ? ("min_refresh_rate=" + Math.round(minHz) + "Hz engeli") : ("min_refresh_rate=" + Math.round(minHz) + "Hz lock"));
+            }
+        } catch (Throwable ignored) {}
+        if (readGlobalInt(cr, "disable_refresh_rate_switching", 0) == 1) {
+            blockers.add(tr ? "disable_refresh_rate_switching açık" : "disable_refresh_rate_switching enabled");
+        }
+        int secVal = readSecureInt(cr, "match_content_frame_rate", -1);
+        int globVal = readGlobalInt(cr, "match_content_frame_rate", -1);
+        if (Build.VERSION.SDK_INT >= 31 && secVal != s.matchFrameRateMode) {
+            blockers.add(tr ? "DisplayManager / Secure ayar uyumsuzluğu" : "DisplayManager / Secure setting mismatch");
+        } else if (secVal >= 0 && globVal >= 0 && secVal != globVal) {
+            blockers.add(tr ? "Secure / Global AFR ayarı uyumsuz" : "Secure / Global AFR mismatch");
+        }
+        if (s.supportedRates.size() > 1 && s.matchFrameRateMode == AFR_NEVER) {
+            blockers.add(tr ? "Sistem AFR kapalı (Nuvio geçemez)" : "System AFR off (blocked for Nuvio)");
+        } else if (Build.VERSION.SDK_INT >= 31 && s.supportedRates.size() > 1
+                && s.matchFrameRateMode == AFR_SEAMLESS && !s.seamlessSupported) {
+            blockers.add(tr ? "Yalnızca QMS/Seamless seçili · TV QMS desteklemediği için Nuvio 24p'ye geçemez" : "Seamless-only active on non-QMS panel · blocks Nuvio 24p");
+        }
+        s.afrBlocked = !blockers.isEmpty();
+        s.afrReadyForNuvio = s.supportedRates.size() > 1 && !s.afrBlocked && s.matchFrameRateMode != AFR_NEVER;
+        if (!blockers.isEmpty()) {
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < blockers.size(); i++) {
+                if (i > 0) sb.append(" · ");
+                sb.append(blockers.get(i));
+            }
+            s.afrBlockReason = sb.toString();
+        } else {
+            s.afrBlockReason = "";
+        }
     }
 
     public static boolean setAllmGameMode(Context ctx, boolean on) {
@@ -462,6 +610,10 @@ public final class TvSystemBrain {
             o.put("supportedRates", new JSONArray(s.supportedRates));
             o.put("hdr", new JSONArray(s.hdrFormats));
             o.put("matchFrameRate", s.matchFrameRateMode);
+            o.put("seamlessSupported", s.seamlessSupported);
+            o.put("afrBlocked", s.afrBlocked);
+            o.put("afrReadyForNuvio", s.afrReadyForNuvio);
+            o.put("afrBlockReason", s.afrBlockReason);
             o.put("allm", s.allmEnabled);
 
             o.put("cecEnabled", s.cecEnabled);
@@ -518,21 +670,43 @@ public final class TvSystemBrain {
         }
     }
 
+    private static int readSecureInt(ContentResolver cr, String key, int def) {
+        try {
+            return Settings.Secure.getInt(cr, key, def);
+        } catch (Throwable ignored) {
+            return def;
+        }
+    }
+
+    private static float readSystemFloat(ContentResolver cr, String key, float def) {
+        try {
+            return Settings.System.getFloat(cr, key, def);
+        } catch (Throwable ignored) {
+            return def;
+        }
+    }
+
     private static String detectSoc() {
         String raw = getProp("ro.board.platform");
         if (raw.isEmpty()) raw = Build.HARDWARE;
         if (raw == null || raw.isEmpty()) raw = Build.BOARD;
-        String low = raw.toLowerCase(Locale.ROOT);
-        if (low.contains("mt") || low.contains("mediatek") || low.contains("m73") || low.contains("m56")) {
+        String combined = (raw + " " + (Build.BOARD != null ? Build.BOARD : "") + " "
+                + (Build.HARDWARE != null ? Build.HARDWARE : "") + " "
+                + (Build.DEVICE != null ? Build.DEVICE : "")).toLowerCase(Locale.ROOT);
+        if (combined.contains("mt") || combined.contains("mediatek") || combined.contains("m73") || combined.contains("m56")) {
             return "MediaTek (" + raw.toUpperCase(Locale.ROOT) + ")";
         }
-        if (low.contains("amlogic") || low.contains("g12") || low.contains("sm1") || low.contains("sc2") || low.contains("t9")) {
+        if (combined.contains("amlogic") || combined.contains("meson") || combined.contains("gxl") || combined.contains("gxm")
+                || combined.contains("g12") || combined.contains("sm1") || combined.contains("sc2")
+                || combined.contains("s805") || combined.contains("s905") || combined.contains("s4")
+                || combined.contains("t9") || combined.contains("aquaman") || combined.contains("euclid")
+                || combined.contains("once") || combined.contains("crocea")) {
             return "Amlogic (" + raw.toUpperCase(Locale.ROOT) + ")";
         }
-        if (low.contains("rtd") || low.contains("realtek")) {
+        if (combined.contains("rtd") || combined.contains("realtek")) {
             return "Realtek (" + raw.toUpperCase(Locale.ROOT) + ")";
         }
-        if (low.contains("qcom") || low.contains("msm") || low.contains("sdm")) {
+        if (combined.contains("qcom") || combined.contains("msm") || combined.contains("sdm")) {
             return "Qualcomm (" + raw.toUpperCase(Locale.ROOT) + ")";
         }
         return raw.toUpperCase(Locale.ROOT);

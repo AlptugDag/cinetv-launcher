@@ -224,7 +224,7 @@ public final class OptimizationRuleEngine {
         public int blurDownscale = 14;
 
         // Display & HDR
-        public int recommendedAfrMode = TvSystemBrain.AFR_SEAMLESS;
+        public int recommendedAfrMode = TvSystemBrain.AFR_ALWAYS;
         public boolean enableFilmmakerMode = true;
         public boolean disableMemc = true;
         public boolean enableDolbyVision = false;
@@ -472,7 +472,9 @@ public final class OptimizationRuleEngine {
         boolean isSony = oem.contains("sony") || oem.contains("bravia");
         boolean isTcl = oem.contains("tcl") || oem.contains("thomson") || oem.contains("iffalcon");
         boolean isPhilips = oem.contains("philips") || oem.contains("tpvision") || oem.contains("tpv");
-        boolean isXiaomi = oem.contains("xiaomi") || oem.contains("redmi") || oem.contains("mibox") || oem.contains("mitv");
+        boolean isXiaomi = oem.contains("xiaomi") || oem.contains("redmi") || oem.contains("mibox")
+                || oem.contains("mitv") || oem.contains("mdz-") || oem.contains("tv stick")
+                || oem.contains("aquaman") || oem.contains("euclid") || oem.contains("once") || oem.contains("crocea");
         boolean isHisense = oem.contains("hisense") || oem.contains("toshiba") || oem.contains("vidaa");
         boolean isVestel = oem.contains("vestel") || oem.contains("regal") || oem.contains("hi-level") || oem.contains("seg");
 
@@ -896,15 +898,15 @@ public final class OptimizationRuleEngine {
                     "Targeted native panel resolution to avoid wasted 4K bandwidth.");
         }
 
-        // D05: Multi-refresh panel Auto Frame Rate (24p cinema judder elimination)
+        // D05: Multi-refresh panel Auto Frame Rate (24p cinema judder elimination & Nuvio AFR unlock)
         evaluated++;
         if (s.refreshRateCount > 1) {
-            plan.recommendedAfrMode = TvSystemBrain.AFR_SEAMLESS;
+            plan.recommendedAfrMode = TvSystemBrain.AFR_ALWAYS;
             fire(plan, "D05", Domain.DISPLAY, Severity.HIGH, 89,
-                    "Otomatik Kare Hızı Eşleme (AFR · 24p Sinema)",
-                    "Auto Frame Rate Matching (24p Cinema)",
-                    "23.976/24 fps filmlerde titreşimsiz sinema akışı için kesintisiz AFR etkin.",
-                    "Enabled seamless AFR for judder-free 23.976/24 fps cinema cadence.");
+                    "Otomatik Kare Hızı Eşleme (AFR · Nuvio 24p Kilidi Açık)",
+                    "Auto Frame Rate Matching (AFR · Nuvio 24p Unlocked)",
+                    "Sabit Hz sistem kilitleri temizlenir ve Nuvio'nun 23.976/24/25/50 fps geçişi algılaması için AFR Her Zaman modu uygulanır.",
+                    "Clears fixed-Hz OS locks and commits Always AFR via DisplayManager so Nuvio detects and switches 24p/25p/50p cleanly.");
         }
 
         // D06: High refresh rate panel (>= 100 Hz)
@@ -1532,15 +1534,16 @@ public final class OptimizationRuleEngine {
                     "Neutralized edge filters while preserving Ambilight and standby integrity.");
         }
 
-        // O05: Xiaomi Mi Box / Mi TV
+        // O05: Xiaomi Mi Box / TV Stick / Mi TV
         evaluated++;
         if (isXiaomi) {
             plan.purgeBackgroundBeforePlayback = true;
+            plan.diskCacheCeilingMb = Math.min(plan.diskCacheCeilingMb, 48);
             fire(plan, "O05", Domain.OEM, Severity.MEDIUM, 68,
-                    "Xiaomi Mi Box / Mi TV Bellek Koruması",
-                    "Xiaomi Mi Box / Mi TV Memory Guard",
-                    "PatchWall arka plan yükü baskılandı, 4K oynatma öncesi RAM temizliği aktif.",
-                    "Suppressed PatchWall overhead with pre-playback RAM relief.");
+                    "Xiaomi TV Stick / Mi Box Bellek & Depolama Koruması",
+                    "Xiaomi TV Stick / Mi Box Memory & Storage Guard",
+                    "PatchWall yükü baskılandı, 8 GB depolama için önbellek 48 MB ile sınırlandı ve oynatma öncesi RAM temizliği aktif.",
+                    "Suppressed PatchWall overhead, capped cache to 48 MB for 8 GB storage, and enabled pre-playback RAM relief.");
         }
 
         // O06: Hisense / Toshiba
@@ -1756,7 +1759,7 @@ public final class OptimizationRuleEngine {
                 DeviceTweaks.preventUnwantedLiveTvSubtitles(app);
             }
             if (snap.refreshRateCount > 1) {
-                TvSystemBrain.setMatchFrameRate(app, plan.recommendedAfrMode);
+                TvSystemBrain.repairAdaptiveFrameRate(app, plan.recommendedAfrMode);
             }
             if (plan.btLatencySafeMode) {
                 TvSystemBrain.setSurroundMode(app, TvSystemBrain.SURROUND_NEVER);

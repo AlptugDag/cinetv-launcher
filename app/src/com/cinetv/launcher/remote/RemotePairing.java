@@ -163,4 +163,31 @@ public final class RemotePairing {
             return null;
         }
     }
+
+    /** Returns every non-loopback, non-link-local IPv4 address bound on this TV (Wi-Fi + Ethernet). */
+    public static java.util.Set<String> allLocalIps() {
+        java.util.Set<String> ips = new java.util.LinkedHashSet<>();
+        String primary = localIp();
+        if (primary != null && !primary.isEmpty()) ips.add(primary);
+        try {
+            for (NetworkInterface nif : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                if (!nif.isUp() || nif.isLoopback()) continue;
+                String name = nif.getName().toLowerCase(java.util.Locale.ROOT);
+                if (name.contains("tun") || name.contains("p2p") || name.contains("dummy")) continue;
+                for (InetAddress a : Collections.list(nif.getInetAddresses())) {
+                    if (a instanceof Inet4Address && !a.isLoopbackAddress() && !a.isLinkLocalAddress()) {
+                        String host = a.getHostAddress();
+                        if (host != null && !host.isEmpty()) ips.add(host);
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return ips;
+    }
+
+    public static boolean isLocalIp(String candidate) {
+        if (candidate == null || candidate.trim().isEmpty()) return false;
+        return allLocalIps().contains(candidate.trim());
+    }
 }

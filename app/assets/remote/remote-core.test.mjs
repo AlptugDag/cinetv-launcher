@@ -21,6 +21,7 @@ import {
   classifyCastInput,
   normalizeTvIdentityKey,
   selectPreferredPeerUrl,
+  clearPairingStateUrl,
   mergeDiscoveredTvs,
   parseQrTvTarget,
   TV_THEMES,
@@ -139,7 +140,7 @@ test("Service Worker Caching Strategy: Request classification separates posters,
     "shell"
   );
   assert.equal(
-    classifyCacheRequest({ url: "http://localhost:3000/windows", method: "GET", mode: "navigate" }),
+    classifyCacheRequest({ url: "http://localhost:3000/remote/", method: "GET", mode: "navigate" }),
     "shell"
   );
 });
@@ -557,4 +558,48 @@ test("Three.js 3D DVD Showcase: case proportions, parallax kinematics, shadow br
   const cinemaLight = resolveDvdThemeLighting("cinema");
   assert.equal(neonLight.rimRedColor, 0xff1f4b);
   assert.notEqual(neonLight.keyColor, cinemaLight.keyColor);
+});
+
+test("Multi-TV Relay Discovery & Pairing Reset URL Cleanup", () => {
+  const peer = {
+    name: "Yatak Odası TV",
+    ip: "192.168.1.64",
+    port: 8080,
+    url: "http://192.168.1.64:8080/",
+    secureUrl: "https://192-168-1-64.local-ip.sh:9443/",
+    relayPeerId: "cinetv-bedroom-02"
+  };
+  assert.equal(
+    selectPreferredPeerUrl(peer, "https:", {
+      isRelay: true,
+      relayBaseUrl: "https://alptugdag.github.io/cinetv-launcher/remote/"
+    }),
+    "https://alptugdag.github.io/cinetv-launcher/remote/#p=cinetv-bedroom-02"
+  );
+
+  const merged = mergeDiscoveredTvs({
+    currentUrl: "https://alptugdag.github.io/cinetv-launcher/remote/#p=cinetv-salon-01",
+    currentIp: "192.168.1.50",
+    currentRelayPeerId: "cinetv-salon-01",
+    livePeers: [
+      { name: "Salon TV", ip: "192.168.1.50", port: 8080, relayPeerId: "cinetv-salon-01" },
+      peer
+    ],
+    savedTvs: [],
+    currentProtocol: "https:",
+    isRelay: true,
+    relayBaseUrl: "https://alptugdag.github.io/cinetv-launcher/remote/"
+  });
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].name, "Yatak Odası TV");
+  assert.equal(merged[0].url, "https://alptugdag.github.io/cinetv-launcher/remote/#p=cinetv-bedroom-02");
+
+  assert.equal(
+    clearPairingStateUrl("https://alptugdag.github.io/cinetv-launcher/remote/?k=abc#p=cinetv-salon-01&k=abc&s=remote", { clearPeer: true }),
+    "/cinetv-launcher/remote/#s=remote"
+  );
+  assert.equal(
+    clearPairingStateUrl("http://192.168.1.50:8080/?k=secret#k=secret", { clearPeer: false }),
+    "/"
+  );
 });

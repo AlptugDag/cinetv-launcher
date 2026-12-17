@@ -1,9 +1,9 @@
-// CineTV Service Worker v1.0.0.68
+// CineTV Service Worker v1.0.0.69
 // Implements resilient caching for movie posters (Cache-First + Stale-While-Revalidate + Mirror Fallback)
 // and movie metadata/catalog endpoints (Network-First with fast timeout + Stale-While-Revalidate + Catalog Synthesis)
 // so the CineTV launcher and companion remote remain functional and responsive on unstable connections.
 
-const SW_VERSION = "1.0.0.68";
+const SW_VERSION = "1.0.0.69";
 const SHELL_CACHE = `cinetv-shell-v${SW_VERSION}`;
 const METADATA_CACHE = `cinetv-metadata-v${SW_VERSION}`;
 const POSTER_CACHE = `cinetv-posters-v${SW_VERSION}`;
@@ -23,8 +23,7 @@ const SHELL_PRECACHE_URLS = [
   "./remote-core.mjs",
   "./icon-192.png?v=20",
   "./icon.png?v=20",
-  "./apple-touch-icon.png?v=20",
-  "/windows"
+  "./apple-touch-icon.png?v=20"
 ];
 
 const LIVE_BYPASS_PATHS = [
@@ -117,9 +116,6 @@ function classifyRequest(request) {
     pathname === "/index.html" ||
     pathname === "/remote" ||
     pathname === "/remote/" ||
-    pathname === "/windows" ||
-    pathname === "/windows/" ||
-    pathname === "/windows/index.html" ||
     pathname.endsWith("/manifest.webmanifest") ||
     pathname.endsWith("/remote-core.mjs") ||
     /\.(png|svg|ico|css|woff2?)(\?.*)?$/i.test(pathname)
@@ -458,11 +454,6 @@ async function handleShellRequest(request, event) {
   if (directMatch) return directMatch;
 
   if (request.mode === "navigate") {
-    const url = new URL(request.url);
-    if (url.pathname.startsWith("/windows")) {
-      const winFallback = await cache.match("/windows");
-      if (winFallback) return winFallback;
-    }
     const indexFallback = (await cache.match("./index.html")) || (await cache.match("./"));
     if (indexFallback) return indexFallback;
   }

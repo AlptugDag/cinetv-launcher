@@ -289,9 +289,6 @@ export function classifyCacheRequest(reqInfo) {
     pathname === "/index.html" ||
     pathname === "/remote" ||
     pathname === "/remote/" ||
-    pathname === "/windows" ||
-    pathname === "/windows/" ||
-    pathname === "/windows/index.html" ||
     pathname.endsWith("/manifest.webmanifest") ||
     pathname.endsWith("/remote-core.mjs") ||
     /\.(png|svg|ico|css|woff2?)(\?.*)?$/i.test(pathname)
@@ -651,10 +648,16 @@ export function normalizeTvIdentityKey(rawUrl, fallbackIp = "") {
 
 /**
  * Picks the best target URL for switching to a discovered peer TV.
- * Preserves HTTPS (required for camera/mic/PWA) when the phone is on HTTPS and the peer supports it.
+ * - When currently connected via GitHub Pages Relay and the peer advertises a relayPeerId,
+ *   prefer the same-origin Relay hash target (#p=...) so switching never hits mixed-content or DNS-rebinding blocks.
+ * - Preserves HTTPS (required for camera/mic/PWA) when the phone is on HTTPS and the peer supports it.
  */
-export function selectPreferredPeerUrl(peer, currentProtocol = "http:") {
+export function selectPreferredPeerUrl(peer, currentProtocol = "http:", opts = {}) {
   if (!peer || typeof peer !== "object") return "";
+  const relayPeerId = typeof peer.relayPeerId === "string" ? peer.relayPeerId.trim() : "";
+  if (opts && opts.isRelay && relayPeerId && opts.relayBaseUrl) {
+    return `${String(opts.relayBaseUrl).replace(/#.*$/, "")}#p=${encodeURIComponent(relayPeerId)}`;
+  }
   const secure = typeof peer.secureUrl === "string" ? peer.secureUrl.trim()
     : (typeof peer.secure === "string" ? peer.secure.trim() : "");
   const plain = typeof peer.url === "string" ? peer.url.trim()
@@ -666,15 +669,41 @@ export function selectPreferredPeerUrl(peer, currentProtocol = "http:") {
 }
 
 /**
+ * Strips pairing credentials (query `k` and hash `k`/`p`) from a URL so resetting pairing
+ * never resurrects stale credentials on reload or PWA reopen.
+ */
+export function clearPairingStateUrl(rawHref, { clearPeer = true } = {}) {
+  try {
+    const u = new URL(String(rawHref || "http://localhost/"));
+    u.searchParams.delete("k");
+    if (clearPeer) u.searchParams.delete("p");
+    const rawHash = (u.hash || "").replace(/^#/, "");
+    if (rawHash && rawHash.includes("=")) {
+      const hp = new URLSearchParams(rawHash);
+      hp.delete("k");
+      if (clearPeer) hp.delete("p");
+      const rest = hp.toString();
+      u.hash = rest ? "#" + rest : "";
+    }
+    return u.pathname + u.search + u.hash;
+  } catch (_) {
+    return "/";
+  }
+}
+
+/**
  * Merges live discovered LAN peers and saved TVs, removes the currently connected TV
- * (matching by URL or canonical IPv4), deduplicates, and sorts live peers first.
+ * (matching by URL, canonical IPv4, or Relay peer ID), deduplicates, and sorts live peers first.
  */
 export function mergeDiscoveredTvs({
   currentUrl = "",
   currentIp = "",
+  currentRelayPeerId = "",
   livePeers = [],
   savedTvs = [],
-  currentProtocol = "http:"
+  currentProtocol = "http:",
+  isRelay = false,
+  relayBaseUrl = ""
 } = {}) {
   const currentKeys = new Set();
   const curClean = String(currentUrl || "").replace(/\/+$/, "").toLowerCase();
@@ -682,24 +711,29 @@ export function mergeDiscoveredTvs({
   const curId = normalizeTvIdentityKey(currentUrl, currentIp);
   if (curId) currentKeys.add(curId);
   if (currentIp) currentKeys.add(String(currentIp).trim());
+  if (currentRelayPeerId) currentKeys.add("relay:" + String(currentRelayPeerId).trim().toLowerCase());
 
   const seen = new Set(currentKeys);
   const out = [];
+  const selectOpts = { isRelay, relayBaseUrl };
 
   for (const p of (Array.isArray(livePeers) ? livePeers : [])) {
     if (!p) continue;
-    const url = selectPreferredPeerUrl(p, currentProtocol);
+    const url = selectPreferredPeerUrl(p, currentProtocol, selectOpts);
     if (!url) continue;
     const idKey = normalizeTvIdentityKey(url, p.ip);
     const urlKey = url.replace(/\/+$/, "").toLowerCase();
-    if (seen.has(idKey) || seen.has(urlKey)) continue;
+    const relayKey = p.relayPeerId ? ("relay:" + String(p.relayPeerId).trim().toLowerCase()) : "";
+    if (seen.has(idKey) || seen.has(urlKey) || (relayKey && seen.has(relayKey))) continue;
     seen.add(idKey);
     seen.add(urlKey);
+    if (relayKey) seen.add(relayKey);
     out.push({
       name: (p.name && String(p.name).trim()) || p.ip || url.replace(/^https?:\/\//, ""),
       url,
-      ip: p.ip || ( /^\d{1,3}(\.\d{1,3}){3}$/.test(idKey) ? idKey : "" ),
+      ip: p.ip || (/^\d{1,3}(\.\d{1,3}){3}$/.test(idKey) ? idKey : ""),
       secureUrl: p.secureUrl || p.secure || "",
+      relayPeerId: p.relayPeerId || "",
       live: true,
       method: p.method || "lan"
     });
@@ -707,18 +741,21 @@ export function mergeDiscoveredTvs({
 
   for (const s of (Array.isArray(savedTvs) ? savedTvs : [])) {
     if (!s || !s.url) continue;
-    const url = selectPreferredPeerUrl(s, currentProtocol);
+    const url = selectPreferredPeerUrl(s, currentProtocol, selectOpts);
     if (!url) continue;
     const idKey = normalizeTvIdentityKey(url, s.ip);
     const urlKey = url.replace(/\/+$/, "").toLowerCase();
-    if (seen.has(idKey) || seen.has(urlKey)) continue;
+    const relayKey = s.relayPeerId ? ("relay:" + String(s.relayPeerId).trim().toLowerCase()) : "";
+    if (seen.has(idKey) || seen.has(urlKey) || (relayKey && seen.has(relayKey))) continue;
     seen.add(idKey);
     seen.add(urlKey);
+    if (relayKey) seen.add(relayKey);
     out.push({
       name: (s.name && String(s.name).trim()) || s.ip || url.replace(/^https?:\/\//, ""),
       url,
-      ip: s.ip || ( /^\d{1,3}(\.\d{1,3}){3}$/.test(idKey) ? idKey : "" ),
+      ip: s.ip || (/^\d{1,3}(\.\d{1,3}){3}$/.test(idKey) ? idKey : ""),
       secureUrl: s.secureUrl || "",
+      relayPeerId: s.relayPeerId || "",
       live: false,
       method: "saved"
     });

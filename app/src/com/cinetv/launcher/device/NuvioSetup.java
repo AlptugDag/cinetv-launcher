@@ -177,7 +177,9 @@ public final class NuvioSetup {
             prefs.put("tunneled_video_playback", false);
             prefs.put("preview_autoplay_in_catalog", false);
             prefs.put("image_memory_cache_mb", lowTier ? 12 : (tier == PerformanceProfile.Tier.MID ? 32 : 56));
-            prefs.put("match_frame_rate", "seamless");
+            prefs.put("match_frame_rate", "always");
+            prefs.put("auto_frame_rate", true);
+            prefs.put("allow_non_seamless_frame_rate", true);
             prefs.put("max_resolution", maxRes);
             prefs.put("max_bitrate_mbps", maxBitrateMbps);
             prefs.put("dolby_vision_enabled", av.dolbyVision);

@@ -982,7 +982,6 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         PosterCache.evictAllForPlayback();
         com.cinetv.launcher.remote.KeyBridge.stopForPlayback();
         com.cinetv.launcher.remote.RelayHost.stopForMemory();
-        com.cinetv.launcher.remote.PeerDiscovery.stop();
         MemoryOptimizer.releaseAirPlayLocks();
         trimWindowHardwareMemory();
         background(() -> {
@@ -998,7 +997,6 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         PosterCache.evictAllForPlayback();
         com.cinetv.launcher.remote.KeyBridge.stopForPlayback();
         com.cinetv.launcher.remote.RelayHost.stopForMemory();
-        com.cinetv.launcher.remote.PeerDiscovery.stop();
         MemoryOptimizer.releaseAirPlayLocks();
         final MainActivity act = instance;
         if (act != null && !inFront) {

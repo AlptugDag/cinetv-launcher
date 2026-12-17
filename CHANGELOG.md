@@ -1,5 +1,18 @@
 # Sürüm notları · Release notes
 
+## 1.0.0.69
+
+- **Android TV Uyarlanabilir Kare Hızı (AFR) & Nuvio 24p Onarımı (`TvSystemBrain`, `AvOptimizer`, `OptimizationRuleEngine`, `NuvioSetup`, `Panels`, `TvWebRemoteServer`):**
+  - Android 12+ cihazlarda `match_content_frame_rate` ayarının yalnızca `Settings.Global` yerine gerçek `DisplayManager` + `Settings.Secure` + `cmd display set-match-content-frame-rate-pref` yoluyla okunup uygulanması sağlandı.
+  - Nuvio ve ExoPlayer'ın 23.976/24/25/50 Hz kare hızı geçişini algılamasını engelleyen sabit yenileme hızı kilitleri (`min_refresh_rate`, `peak_refresh_rate`, `user_refresh_rate`, `disable_refresh_rate_switching`) ve QMS-only (`1`) kısıtı otomatik olarak temizlenip **Her Zaman Eşle (AFR_ALWAYS = 2)** moduna geçirildi; TV Ayarları menüsüne tek dokunuşlu **AFR & Nuvio Kare Hızı Sorununu Onar** aracı eklendi.
+- **Aynı Ağdaki Diğer TV'leri Keşfetme & Geçiş Onarımı (`PeerDiscovery`, `MainActivity`, `RemotePairing`, `TvWebRemoteServer`, `remote/index.html`, `remote-core.mjs`):**
+  - Nuvio veya YouTube oynatılırken arka planda `PeerDiscovery`'nin kapatılması kaldırıldı; pasif `WifiManager.MulticastLock`, tüm aktif ağ arayüzlerine UDP yayını, `/proc/net/arp` öncelikli tarama, tüm CineTV portları (`8080/8081/8765`), çoklu arayüz `Host` doğrulaması ve `relayPeerId` paylaşımı eklendi.
+  - Mobil arayüzde Relay (`#p=...`) TV geçişlerinde sayfa yenilenmemesi hatası, `selfName`/`self` yanıt uyumsuzluğu ve manuel IP ile bağlanma yedeği giderildi.
+- **Eşleşmeyi Sıfırlama Onarımı (`remote/index.html`, `TvWebRemoteServer`, `remote-core.mjs`):**
+  - Eşleşmeyi Sıfırla düğmesi artık `localStorage`, `sessionStorage`, çerezler (`max-age=0`), aktif WebRTC Relay bağlantısı ve URL'deki `?k=` / `#p=&k=` kalıntılarını tamamen temizleyip TV'de anında yeni onay istemi (`/api/pair/request?fresh=1`) başlatır.
+- **Windows PC Sürümü Kaldırıldı:**
+  - Bağımsız Windows PC uygulaması (`/windows/`) ve geliştirme sunucusu / servis işçisi yönlendirmeleri projeden temizlendi; Android TV kurulum yardımcısı korundu.
+
 ## 1.0.0.68
 
 - **Mavi Hollywood Anamorphic Lens Flare & Sinema Işıklandırması (`SpatialEnvironment`, `DvdOpeningView`, `remote/index.html`):**

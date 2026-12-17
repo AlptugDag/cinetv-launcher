@@ -111,8 +111,8 @@ elif [[ "$MANUFACTURER" =~ sony ]] || [[ "$BRAND" =~ sony ]]; then
 elif [[ "$MANUFACTURER" =~ philips|tpv ]] || [[ "$BRAND" =~ philips ]]; then
     echo "==> Matching Profile: Philips Android TV"
     TARGET_BLOAT+=("${PHILIPS_BLOAT[@]}")
-elif [[ "$MANUFACTURER" =~ xiaomi ]] || [[ "$BRAND" =~ xiaomi|redmi ]]; then
-    echo "==> Matching Profile: Xiaomi Mi TV"
+elif [[ "$MANUFACTURER" =~ xiaomi ]] || [[ "$BRAND" =~ xiaomi|redmi ]] || printf '%s' "$MODEL" | tr '[:upper:]' '[:lower:]' | grep -qE 'mibox|mitv|mdz-|aquaman|euclid'; then
+    echo "==> Matching Profile: Xiaomi Mi TV / TV Stick / Mi Box"
     TARGET_BLOAT+=("${XIAOMI_BLOAT[@]}")
 elif [[ "$MANUFACTURER" =~ hisense ]] || [[ "$BRAND" =~ hisense|toshiba ]]; then
     echo "==> Matching Profile: Hisense / Toshiba"

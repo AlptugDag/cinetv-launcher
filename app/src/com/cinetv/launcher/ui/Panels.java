@@ -964,16 +964,37 @@ public final class Panels {
         cecWakeTile.setTag("opt_cec_wake");
         cBrain.addView(cecWakeTile);
 
+        String afrSub = TvSystemBrain.matchFrameRateLabel(snap.matchFrameRateMode, tr);
+        if (snap.afrBlocked && snap.afrBlockReason != null && !snap.afrBlockReason.isEmpty()) {
+            afrSub = (tr ? "Engelli · " : "Blocked · ") + snap.afrBlockReason;
+        } else if (snap.afrReadyForNuvio) {
+            afrSub = afrSub + (tr ? " · Nuvio hazır" : " · Nuvio ready");
+        }
         LinearLayout afrTile = Controls.tile(ctx,
                 tr ? "Kare Hızı Eşleştirme (AFR 24p)" : "Match Content Frame Rate (AFR)",
-                TvSystemBrain.matchFrameRateLabel(snap.matchFrameRateMode, tr),
-                snap.matchFrameRateMode != TvSystemBrain.AFR_NEVER, v -> {
+                afrSub,
+                snap.matchFrameRateMode != TvSystemBrain.AFR_NEVER && !snap.afrBlocked, v -> {
                     int next = TvSystemBrain.cycleMatchFrameRate(ctx);
                     UiKit.toast(ctx, TvSystemBrain.matchFrameRateLabel(next, tr));
                     host.replace(() -> buildSettings(ctx, host, a, PAGE_SYSTEM, "opt_afr_mode"));
                 });
         afrTile.setTag("opt_afr_mode");
         cBrain.addView(afrTile);
+
+        LinearLayout afrRepairTile = Controls.tile(ctx,
+                tr ? "AFR & Nuvio Kare Hızı Sorununu Onar" : "Repair AFR & Nuvio Frame Rate",
+                snap.afrBlocked
+                        ? (tr ? "Sabit Hz kilidini kaldır, DisplayManager AFR'yi Nuvio için aç" : "Clear fixed-Hz locks and unlock DisplayManager AFR for Nuvio")
+                        : (tr ? "Sistem AFR kilitlerini temizle ve DisplayManager'ı Nuvio için yenile" : "Reset OS refresh locks and commit Always AFR for Nuvio"),
+                snap.afrBlocked, v -> {
+                    TvSystemBrain.repairAdaptiveFrameRateForNuvio(ctx);
+                    UiKit.toast(ctx, tr
+                            ? "AFR onarıldı · Sabit Hz kilitleri temizlendi, Nuvio 24p algılaması açıldı"
+                            : "AFR repaired · Fixed-Hz locks cleared, Nuvio 24p detection unlocked");
+                    host.replace(() -> buildSettings(ctx, host, a, PAGE_SYSTEM, "opt_afr_repair"));
+                });
+        afrRepairTile.setTag("opt_afr_repair");
+        cBrain.addView(afrRepairTile);
 
         LinearLayout allmTile = Controls.toggleTile(ctx,
                 tr ? "ALLM Düşük Gecikmeli Oyun Modu" : "ALLM Low-Latency Game Mode",

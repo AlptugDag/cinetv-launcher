@@ -201,7 +201,7 @@ public final class TvWebRemoteServer {
         while (!s.isClosed()) {
             try {
                 final Socket client = s.accept();
-                client.setSoTimeout(8000);
+                client.setSoTimeout(15000);
                 clients.execute(() -> handle(client, false));
             } catch (Throwable e) {
                 if (s.isClosed()) break;
@@ -566,9 +566,10 @@ public final class TvWebRemoteServer {
         switch (path) {
             case "/api/pair/request": {
                 // A phone asking again (a reload, or the page added to the home screen) joins the question
-                // already on the TV instead of starting a second one the TV would never answer.
+                // already on the TV instead of starting a second one — unless fresh=1 (explicit pairing reset).
+                boolean fresh = "1".equals(q.get("fresh")) || "true".equalsIgnoreCase(q.get("fresh"));
                 PairRequest p = pending;
-                if (p != null && p.state == 0 && System.currentTimeMillis() - p.at < 55_000L) {
+                if (!fresh && p != null && p.state == 0 && System.currentTimeMillis() - p.at < 55_000L) {
                     return new JSONObject().put("ok", true).put("id", p.id);
                 }
                 final PairRequest req = new PairRequest();
@@ -612,12 +613,14 @@ public final class TvWebRemoteServer {
             }
             case "/api/info": {
                 String ip = RemotePairing.localIp();
+                String sec = secureUp ? TlsCert.secureBase(ip, securePort) : null;
                 com.cinetv.launcher.service.ThemeManager.Theme activeTheme = com.cinetv.launcher.service.ThemeManager.current(app);
                 return new JSONObject().put("ok", true).put("name", RemotePairing.tvName(app))
                         .put("version", com.cinetv.launcher.service.AppUpdater.currentVersion(app))
                         .put("ip", ip != null ? ip : JSONObject.NULL)
                         .put("port", port)
-                        .put("secure", secureUp ? TlsCert.secureBase(ip, securePort) : JSONObject.NULL)
+                        .put("secure", sec != null ? sec : JSONObject.NULL)
+                        .put("relayPeerId", RelayHost.peerId(app))
                         .put("theme", activeTheme.id)
                         .put("themeName", activeTheme.name)
                         .put("accent", String.format(java.util.Locale.US, "#%06X", activeTheme.accent & 0xFFFFFF))
@@ -628,19 +631,37 @@ public final class TvWebRemoteServer {
                 boolean doScan = "1".equals(q.get("scan")) || "true".equalsIgnoreCase(q.get("scan"));
                 JSONArray found = doScan ? PeerDiscovery.scanNow(app, true) : PeerDiscovery.peers();
                 String ip = RemotePairing.localIp();
+                String sec = secureUp ? TlsCert.secureBase(ip, securePort) : null;
+                String tvName = RemotePairing.tvName(app);
+                JSONObject selfObj = new JSONObject()
+                        .put("name", tvName)
+                        .put("ip", ip != null ? ip : JSONObject.NULL)
+                        .put("port", port)
+                        .put("secureUrl", sec != null ? sec : JSONObject.NULL)
+                        .put("relayPeerId", RelayHost.peerId(app));
                 return new JSONObject().put("ok", true)
                         .put("scanned", doScan)
-                        .put("selfName", RemotePairing.tvName(app))
+                        .put("selfName", tvName)
                         .put("selfIp", ip != null ? ip : JSONObject.NULL)
+                        .put("self", selfObj)
                         .put("peers", found);
             }
             case "/api/peers/scan": {
                 JSONArray found = PeerDiscovery.scanNow(app, true);
                 String ip = RemotePairing.localIp();
+                String sec = secureUp ? TlsCert.secureBase(ip, securePort) : null;
+                String tvName = RemotePairing.tvName(app);
+                JSONObject selfObj = new JSONObject()
+                        .put("name", tvName)
+                        .put("ip", ip != null ? ip : JSONObject.NULL)
+                        .put("port", port)
+                        .put("secureUrl", sec != null ? sec : JSONObject.NULL)
+                        .put("relayPeerId", RelayHost.peerId(app));
                 return new JSONObject().put("ok", true)
                         .put("scanned", true)
-                        .put("selfName", RemotePairing.tvName(app))
+                        .put("selfName", tvName)
                         .put("selfIp", ip != null ? ip : JSONObject.NULL)
+                        .put("self", selfObj)
                         .put("peers", found);
             }
             case "/api/about":
@@ -822,9 +843,16 @@ public final class TvWebRemoteServer {
                 return ok.put("brain", com.cinetv.launcher.device.TvSystemBrain.snapshotJson(app));
             }
             case "/api/system/afr": {
-                int mode = parseInt(q.get("mode"), com.cinetv.launcher.device.TvSystemBrain.AFR_SEAMLESS);
-                com.cinetv.launcher.device.TvSystemBrain.setMatchFrameRate(app, mode);
-                return ok.put("matchFrameRate", mode);
+                int mode = parseInt(q.get("mode"), com.cinetv.launcher.device.TvSystemBrain.AFR_ALWAYS);
+                com.cinetv.launcher.device.TvSystemBrain.repairAdaptiveFrameRate(app, mode);
+                return ok.put("matchFrameRate", mode)
+                        .put("brain", com.cinetv.launcher.device.TvSystemBrain.snapshotJson(app));
+            }
+            case "/api/system/afr/repair": {
+                com.cinetv.launcher.device.TvSystemBrain.repairAdaptiveFrameRateForNuvio(app);
+                return ok.put("repaired", true)
+                        .put("matchFrameRate", com.cinetv.launcher.device.TvSystemBrain.AFR_ALWAYS)
+                        .put("brain", com.cinetv.launcher.device.TvSystemBrain.snapshotJson(app));
             }
             case "/api/system/allm": {
                 boolean on = "1".equals(q.get("enabled"));
@@ -1681,8 +1709,11 @@ public final class TvWebRemoteServer {
     private static boolean isAllowedHost(String host) {
         if (host == null) return true;
         String h = host.contains(":") ? host.substring(0, host.lastIndexOf(':')) : host;
-        String ip = RemotePairing.localIp();
-        return "localhost".equals(h) || "127.0.0.1".equals(h) || h.equals(ip) || TlsCert.isSecureHost(h, ip);
+        if ("localhost".equals(h) || "127.0.0.1".equals(h)) return true;
+        for (String localIp : RemotePairing.allLocalIps()) {
+            if (h.equals(localIp) || TlsCert.isSecureHost(h, localIp)) return true;
+        }
+        return false;
     }
 
     private static boolean constantTimeEquals(String a, String b) {

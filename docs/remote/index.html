@@ -826,7 +826,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       </div>
     </div>
     <p class="note" style="text-align:center;margin-top:14px" data-i="homeHint"></p>
-    <p class="note" id="aboutVersion" style="text-align:center;margin-top:6px;opacity:.72">CineTV · v1.0.0.68</p>
+    <p class="note" id="aboutVersion" style="text-align:center;margin-top:6px;opacity:.72">CineTV · v1.0.0.69</p>
   </section>
 
 </main>
@@ -933,7 +933,27 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
   };
   const setCookie = (name, val) => {
     try {
-      document.cookie = name + "=" + encodeURIComponent(val) + "; path=/; max-age=31536000; SameSite=Lax";
+      if (val === "" || val === null || val === undefined) {
+        document.cookie = name + "=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax";
+      } else {
+        document.cookie = name + "=" + encodeURIComponent(val) + "; path=/; max-age=31536000; SameSite=Lax";
+      }
+    } catch (e) {}
+  };
+  const clearPairingUrlParams = (clearPeer = true) => {
+    try {
+      const u = new URL(location.href);
+      u.searchParams.delete("k");
+      if (clearPeer) u.searchParams.delete("p");
+      const rawHash = (u.hash || "").replace(/^#/, "");
+      if (rawHash && rawHash.includes("=")) {
+        const pms = new URLSearchParams(rawHash);
+        pms.delete("k");
+        if (clearPeer) pms.delete("p");
+        const rest = pms.toString();
+        u.hash = rest ? "#" + rest : "";
+      }
+      history.replaceState(null, "", u.pathname + u.search + u.hash);
     } catch (e) {}
   };
 
@@ -948,7 +968,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       PEER = localStorage.getItem("cinetv.p") || sessionStorage.getItem("cinetv.p") || getCookie("cinetv_p");
     }
   } catch (e) {}
-  const RELAY = location.hostname.endsWith("github.io") && !!PEER;
+  let RELAY = location.hostname.endsWith("github.io") && !!PEER;
   // On the plain address, hop to the TV's secure one (no "not secure" warning) when this phone can reach it.
   if (!RELAY && location.protocol === "http:") {
     (async () => {
@@ -1352,46 +1372,63 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
 
   // Pairing without a QR code: the TV asks "may this phone connect?" and the viewer allows it.
   let pairing = false;
+  let pairGeneration = 0;
   const waitBox = $("waitBox"), waitText = $("waitText");
-  const pair = async () => {
-    if (pairing) return; pairing = true;
-    try {
-      const info = await open("info");
-      if (info && info.paired && info.token) {
-        token = info.token;
-        try {
-          localStorage.setItem("cinetv.k", token);
-          sessionStorage.setItem("cinetv.k", token);
-          setCookie("cinetv_k", token);
-        } catch (e) {}
-        waitBox.hidden = true;
-        pairing = false;
-        connected();
-        return;
-      }
-    } catch (_) {}
+  const pair = async (opts = {}) => {
+    const forceReset = !!(opts && opts.forceReset);
+    if (pairing && !forceReset) return;
+    const myGen = ++pairGeneration;
+    pairing = true;
+    if (!forceReset) {
+      try {
+        const info = await open("info");
+        if (myGen !== pairGeneration) return;
+        if (info && info.paired && info.token) {
+          token = info.token;
+          try {
+            localStorage.setItem("cinetv.k", token);
+            sessionStorage.setItem("cinetv.k", token);
+            setCookie("cinetv_k", token);
+          } catch (e) {}
+          waitBox.hidden = true;
+          pairing = false;
+          connected();
+          return;
+        }
+      } catch (_) {}
+    }
+    if (myGen !== pairGeneration) return;
     waitBox.hidden = false; waitBox.onclick = null; waitText.textContent = t("waiting");
     $("status").textContent = t("connecting");
     if (location.hostname.endsWith("github.io") && !PEER) {
       pairing = false;
-      waitText.textContent = "TV'den 'Kumanda' QR kodunu telefonunuzla okutun";
-      waitBox.onclick = () => location.reload();
+      waitText.textContent = "Eşleşme sıfırlandı · Yeni TV bağlamak için dokunun ve QR kod okutun";
+      waitBox.onclick = () => openTvSwitcher();
       return;
     }
     try {
-      let req = await open("pair/request");
-      while (!req.ok && req.error === "busy") { waitText.textContent = t("busy"); await new Promise(r => setTimeout(r, 3000)); req = await open("pair/request"); }
+      let req = await open(forceReset ? "pair/request?fresh=1" : "pair/request");
+      if (myGen !== pairGeneration) return;
+      while (req && !req.ok && req.error === "busy") {
+        waitText.textContent = t("busy");
+        await new Promise(r => setTimeout(r, 3000));
+        if (myGen !== pairGeneration) return;
+        req = await open(forceReset ? "pair/request?fresh=1" : "pair/request");
+      }
+      if (myGen !== pairGeneration) return;
       if (!req || !req.ok) {
         pairing = false;
-        waitText.textContent = "TV'ye bağlanılamadı. TV'nin açık olduğundan emin olun.";
-        waitBox.onclick = () => pair();
+        waitText.textContent = "TV'ye bağlanılamadı. Tekrar denemek veya başka TV seçmek için dokunun.";
+        waitBox.onclick = () => pair({ forceReset });
         return;
       }
       waitText.textContent = t("waiting");
       for (let i = 0; i < 120; i++) {
         await new Promise(r => setTimeout(r, 1500));
+        if (myGen !== pairGeneration) return;
         const c = await open("pair/claim?id=" + encodeURIComponent(req.id));
-        if (c.state === "allowed") {
+        if (myGen !== pairGeneration) return;
+        if (c && c.state === "allowed") {
           token = c.k;
           try {
             localStorage.setItem("cinetv.k", token);
@@ -1406,17 +1443,56 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
           connected();
           return;
         }
-        if (c.state === "denied" || c.state === "expired") break;
+        if (c && (c.state === "denied" || c.state === "expired")) break;
       }
     } catch (e) {
+      if (myGen !== pairGeneration) return;
       pairing = false;
       waitText.textContent = "TV'ye bağlanılamadı. Tekrar denemek için dokunun.";
-      waitBox.onclick = () => pair();
+      waitBox.onclick = () => pair({ forceReset });
       return;
     }
+    if (myGen !== pairGeneration) return;
     pairing = false;
     waitText.textContent = t("denied");
-    waitBox.onclick = () => pair();
+    waitBox.onclick = () => pair({ forceReset: true });
+  };
+  const resetPairingSession = () => {
+    pairGeneration++;
+    pairing = false;
+    token = null;
+    const isGitHubRelayHost = location.hostname.endsWith("github.io");
+    if (RELAY || isGitHubRelayHost) {
+      PEER = null;
+      RELAY = false;
+      try { if (conn) conn.close(); } catch (_) {}
+      conn = null;
+      linking = null;
+    }
+    if (reconnectCtrl.timer) {
+      clearTimeout(reconnectCtrl.timer);
+      reconnectCtrl.timer = null;
+    }
+    reconnectCtrl.isOnline = false;
+    reconnectCtrl.isReconnecting = false;
+    reconnectCtrl.onStateChange({ status: "offline", isOnline: false, isReconnecting: false });
+    try {
+      localStorage.removeItem("cinetv.k");
+      sessionStorage.removeItem("cinetv.k");
+      setCookie("cinetv_k", "");
+      if (isGitHubRelayHost) {
+        localStorage.removeItem("cinetv.p");
+        sessionStorage.removeItem("cinetv.p");
+        setCookie("cinetv_p", "");
+      }
+    } catch (_) {}
+    clearPairingUrlParams(isGitHubRelayHost);
+    if ($("status")) {
+      delete $("status").dataset.tv;
+      $("status").textContent = t("connecting");
+    }
+    toast("Eşleşme sıfırlandı · TV'de yeni onay bekleniyor");
+    pair({ forceReset: true });
   };
 
   let toastTimer;
@@ -3685,7 +3761,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
   };
 
   // Multi-TV switcher & QR scanner: always accessible even while connected to a TV
-  let latestTvInfo = { name: "", ip: "", secure: "", peers: [] };
+  let latestTvInfo = { name: "", ip: "", secure: "", relayPeerId: "", peers: [] };
   const SAVED_TVS_KEY = "cinetv.savedTvs";
   const loadSavedTvs = () => {
     try {
@@ -3718,8 +3794,12 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       return s.replace(/\/+$/, "").toLowerCase();
     }
   };
-  const selectPreferredPeerUrl = (peer, currentProtocol = location.protocol) => {
+  const selectPreferredPeerUrl = (peer, currentProtocol = location.protocol, opts = {}) => {
     if (!peer || typeof peer !== "object") return "";
+    const relayPeerId = typeof peer.relayPeerId === "string" ? peer.relayPeerId.trim() : "";
+    if (opts && opts.isRelay && relayPeerId && opts.relayBaseUrl) {
+      return `${String(opts.relayBaseUrl).replace(/#.*$/, "")}#p=${encodeURIComponent(relayPeerId)}`;
+    }
     const secure = typeof peer.secureUrl === "string" ? peer.secureUrl.trim()
       : (typeof peer.secure === "string" ? peer.secure.trim() : "");
     const plain = typeof peer.url === "string" ? peer.url.trim()
@@ -3727,47 +3807,55 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
     if (currentProtocol === "https:" && /^https:\/\//i.test(secure)) return secure;
     return plain || secure;
   };
-  const mergeDiscoveredTvs = ({ currentUrl = "", currentIp = "", livePeers = [], savedTvs = [], currentProtocol = location.protocol } = {}) => {
+  const mergeDiscoveredTvs = ({ currentUrl = "", currentIp = "", currentRelayPeerId = "", livePeers = [], savedTvs = [], currentProtocol = location.protocol, isRelay = false, relayBaseUrl = "" } = {}) => {
     const currentKeys = new Set();
     const curClean = String(currentUrl || "").replace(/\/+$/, "").toLowerCase();
     if (curClean) currentKeys.add(curClean);
     const curId = normalizeTvIdentityKey(currentUrl, currentIp);
     if (curId) currentKeys.add(curId);
     if (currentIp) currentKeys.add(String(currentIp).trim());
+    if (currentRelayPeerId) currentKeys.add("relay:" + String(currentRelayPeerId).trim().toLowerCase());
     const seen = new Set(currentKeys);
     const out = [];
+    const selectOpts = { isRelay, relayBaseUrl };
     for (const p of (Array.isArray(livePeers) ? livePeers : [])) {
       if (!p) continue;
-      const url = selectPreferredPeerUrl(p, currentProtocol);
+      const url = selectPreferredPeerUrl(p, currentProtocol, selectOpts);
       if (!url) continue;
       const idKey = normalizeTvIdentityKey(url, p.ip);
       const urlKey = url.replace(/\/+$/, "").toLowerCase();
-      if (seen.has(idKey) || seen.has(urlKey)) continue;
+      const relayKey = p.relayPeerId ? ("relay:" + String(p.relayPeerId).trim().toLowerCase()) : "";
+      if (seen.has(idKey) || seen.has(urlKey) || (relayKey && seen.has(relayKey))) continue;
       seen.add(idKey);
       seen.add(urlKey);
+      if (relayKey) seen.add(relayKey);
       out.push({
         name: (p.name && String(p.name).trim()) || p.ip || url.replace(/^https?:\/\//, ""),
         url,
         ip: p.ip || (/^\d{1,3}(\.\d{1,3}){3}$/.test(idKey) ? idKey : ""),
         secureUrl: p.secureUrl || p.secure || "",
+        relayPeerId: p.relayPeerId || "",
         live: true,
         method: p.method || "lan"
       });
     }
     for (const s of (Array.isArray(savedTvs) ? savedTvs : [])) {
       if (!s || !s.url) continue;
-      const url = selectPreferredPeerUrl(s, currentProtocol);
+      const url = selectPreferredPeerUrl(s, currentProtocol, selectOpts);
       if (!url) continue;
       const idKey = normalizeTvIdentityKey(url, s.ip);
       const urlKey = url.replace(/\/+$/, "").toLowerCase();
-      if (seen.has(idKey) || seen.has(urlKey)) continue;
+      const relayKey = s.relayPeerId ? ("relay:" + String(s.relayPeerId).trim().toLowerCase()) : "";
+      if (seen.has(idKey) || seen.has(urlKey) || (relayKey && seen.has(relayKey))) continue;
       seen.add(idKey);
       seen.add(urlKey);
+      if (relayKey) seen.add(relayKey);
       out.push({
         name: (s.name && String(s.name).trim()) || s.ip || url.replace(/^https?:\/\//, ""),
         url,
         ip: s.ip || (/^\d{1,3}(\.\d{1,3}){3}$/.test(idKey) ? idKey : ""),
         secureUrl: s.secureUrl || "",
+        relayPeerId: s.relayPeerId || "",
         live: false,
         method: "saved"
       });
@@ -3842,19 +3930,55 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
         url: cleanUrl,
         ip: extra.ip || (/^\d{1,3}(\.\d{1,3}){3}$/.test(idKey) ? idKey : ""),
         secureUrl: extra.secureUrl || "",
+        relayPeerId: extra.relayPeerId || "",
         lastSeen: Date.now()
       });
       localStorage.setItem(SAVED_TVS_KEY, JSON.stringify(list.slice(0, 12)));
     } catch (_) {}
   };
   const currentTvBaseUrl = () => RELAY ? (location.origin + location.pathname + "#p=" + encodeURIComponent(PEER || "")) : location.origin;
+  const navigateToTvTarget = targetUrl => {
+    if (!targetUrl) return;
+    try {
+      const target = new URL(targetUrl, location.href);
+      const sameDoc = target.origin === location.origin && target.pathname === location.pathname && target.search === location.search;
+      if (sameDoc && target.hash && target.hash !== location.hash) {
+        const thp = new URLSearchParams(target.hash.replace(/^#/, ""));
+        const nextPeer = thp.get("p");
+        const nextKey = thp.get("k");
+        try {
+          if (nextPeer) {
+            localStorage.setItem("cinetv.p", nextPeer);
+            sessionStorage.setItem("cinetv.p", nextPeer);
+            setCookie("cinetv_p", nextPeer);
+          }
+          if (nextKey) {
+            localStorage.setItem("cinetv.k", nextKey);
+            sessionStorage.setItem("cinetv.k", nextKey);
+            setCookie("cinetv_k", nextKey);
+          } else {
+            localStorage.removeItem("cinetv.k");
+            sessionStorage.removeItem("cinetv.k");
+            setCookie("cinetv_k", "");
+          }
+        } catch (_) {}
+        location.href = target.toString();
+        location.reload();
+        return;
+      }
+      location.href = target.toString();
+    } catch (_) {
+      location.href = targetUrl;
+    }
+  };
   const absorbPeers = peers => {
     if (!Array.isArray(peers)) return;
     latestTvInfo.peers = peers;
+    const selectOpts = { isRelay: RELAY, relayBaseUrl: location.origin + location.pathname };
     peers.forEach(p => {
       if (!p) return;
-      const pref = selectPreferredPeerUrl(p, location.protocol);
-      if (pref) saveTvEntry(p.name, pref, { ip: p.ip || "", secureUrl: p.secureUrl || p.secure || "" });
+      const pref = selectPreferredPeerUrl(p, location.protocol, selectOpts);
+      if (pref) saveTvEntry(p.name, pref, { ip: p.ip || "", secureUrl: p.secureUrl || p.secure || "", relayPeerId: p.relayPeerId || "" });
     });
   };
   const refreshTvInfo = async () => {
@@ -3868,9 +3992,10 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       if (info && info.ip) latestTvInfo.ip = info.ip;
       if (info && info.version && $("aboutVersion")) $("aboutVersion").textContent = "CineTV · v" + info.version;
       if (info && info.secure) latestTvInfo.secure = info.secure;
+      if (info && info.relayPeerId) latestTvInfo.relayPeerId = info.relayPeerId;
       if (info && info.theme) applyTvTheme(info.theme);
       if (info && info.name) {
-        saveTvEntry(info.name, currentTvBaseUrl(), { ip: latestTvInfo.ip, secureUrl: latestTvInfo.secure });
+        saveTvEntry(info.name, currentTvBaseUrl(), { ip: latestTvInfo.ip, secureUrl: latestTvInfo.secure, relayPeerId: latestTvInfo.relayPeerId });
       }
       if (info && Array.isArray(info.peers)) absorbPeers(info.peers);
       return info;
@@ -3882,11 +4007,18 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
     try {
       const res = await open(active ? "peers?scan=1" : "peers");
       if (res && Array.isArray(res.peers)) {
-        if (res.self && res.self.name) latestTvInfo.name = res.self.name;
-        if (res.self && res.self.ip) latestTvInfo.ip = res.self.ip;
-        if (res.self && res.self.secureUrl) latestTvInfo.secure = res.self.secureUrl;
-        absorbPeers(res.peers);
-        return res.peers;
+        const selfName = (res.self && res.self.name) || res.selfName || "";
+        const selfIp = (res.self && res.self.ip) || res.selfIp || "";
+        const selfSecure = (res.self && res.self.secureUrl) || "";
+        const selfRelay = (res.self && res.self.relayPeerId) || "";
+        if (selfName) latestTvInfo.name = selfName;
+        if (selfIp) latestTvInfo.ip = selfIp;
+        if (selfSecure) latestTvInfo.secure = selfSecure;
+        if (selfRelay) latestTvInfo.relayPeerId = selfRelay;
+        if (res.peers.length || !active || !latestTvInfo.peers.length) {
+          absorbPeers(res.peers);
+        }
+        return latestTvInfo.peers;
       }
     } catch (_) {}
     const info = await refreshTvInfo();
@@ -3952,9 +4084,12 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
     const computeOthers = () => mergeDiscoveredTvs({
       currentUrl: currentTvBaseUrl(),
       currentIp: latestTvInfo.ip || "",
+      currentRelayPeerId: latestTvInfo.relayPeerId || PEER || "",
       livePeers: latestTvInfo.peers || [],
       savedTvs: loadSavedTvs(),
-      currentProtocol: location.protocol
+      currentProtocol: location.protocol,
+      isRelay: RELAY,
+      relayBaseUrl: location.origin + location.pathname
     });
     const renderPeerListInto = () => {
       const others = computeOthers();
@@ -3968,13 +4103,13 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       }
       if (!listEl) return;
       if (!others.length) {
-        listEl.innerHTML = `<div style="font-size:13px;color:var(--dim);padding:13px 14px;border-radius:16px;background:rgba(255,255,255,.04);border:1px dashed rgba(255,255,255,.14);line-height:1.45">${isScanningPeers ? "Aynı Wi-Fi ağındaki CineTV cihazları taranıyor…" : "Aynı Wi-Fi ağında başka bir CineTV bulunmadı. Aşağıdan QR kod okutarak diğer TV'ye anında bağlanabilirsiniz."}</div>`;
+        listEl.innerHTML = `<div style="font-size:13px;color:var(--dim);padding:13px 14px;border-radius:16px;background:rgba(255,255,255,.04);border:1px dashed rgba(255,255,255,.14);line-height:1.45">${isScanningPeers ? "Aynı Wi-Fi ağındaki CineTV cihazları taranıyor…" : "Aynı Wi-Fi ağında başka bir CineTV bulunmadı. Aşağıdan IP girerek veya QR kod okutarak diğer TV'ye anında bağlanabilirsiniz."}</div>`;
         return;
       }
       listEl.innerHTML = others.map(p => {
         const subtitle = p.ip ? `${p.ip} · ${p.live ? "Aynı Wi-Fi" : "Kayıtlı"}` : p.url.replace(/^https?:\/\//, "");
         return `
-          <button type="button" class="tv-item" data-tv-url="${esc(p.url)}" data-tv-name="${esc(p.name)}" data-tv-ip="${esc(p.ip || "")}">
+          <button type="button" class="tv-item" data-tv-url="${esc(p.url)}" data-tv-name="${esc(p.name)}" data-tv-ip="${esc(p.ip || "")}" data-tv-relay="${esc(p.relayPeerId || "")}">
             <span class="dot ${p.live ? "on" : ""}"></span>
             <div class="tv-item-info">
               <b>${esc(p.name)}</b>
@@ -3988,9 +4123,9 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
           const target = btn.dataset.tvUrl;
           if (!target) return;
           stopQrScanner();
-          saveTvEntry(btn.dataset.tvName || target, target, { ip: btn.dataset.tvIp || "" });
+          saveTvEntry(btn.dataset.tvName || target, target, { ip: btn.dataset.tvIp || "", relayPeerId: btn.dataset.tvRelay || "" });
           toast("Diğer TV'ye geçiliyor…");
-          location.href = target;
+          navigateToTvTarget(target);
         };
       });
     };
@@ -4022,6 +4157,10 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
         <button type="button" id="tvSwScan" class="tv-scan-btn">Taranıyor…</button>
       </div>
       <div class="tv-list" id="tvOtherList"></div>
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <input id="tvManualIp" type="text" inputmode="url" placeholder="TV IP adresi (ör. 192.168.1.64)" style="flex:1;min-width:0;padding:10px 13px;border-radius:14px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.06);color:#fff;font-size:13px;outline:none">
+        <button type="button" class="btn ghost" id="tvManualConnectBtn" style="padding:10px 14px;font-size:13px;border-radius:14px;white-space:nowrap">Bağlan</button>
+      </div>
       <div class="tv-qr-card">
         <div class="tv-qr-head">
           <div>
@@ -4063,7 +4202,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       saveTvEntry(parsed.label || "CineTV", parsed.url);
       setQrStatus("CineTV bulundu, bağlanılıyor…", "ok");
       toast("QR kod okundu, TV'ye geçiliyor…");
-      setTimeout(() => { location.href = parsed.url; }, 220);
+      setTimeout(() => { navigateToTvTarget(parsed.url); }, 220);
       return true;
     };
 
@@ -4193,26 +4332,34 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
         setQrStatus("Fotoğraf okunamadı. Tekrar deneyin.", "err");
       }
     };
+    const connectManualIp = () => {
+      const inp = $("tvManualIp");
+      const raw = inp ? inp.value.trim() : "";
+      if (!raw) { toast("Geçerli bir TV IP adresi girin"); return; }
+      const parsed = parseQrTvTarget(raw, location.origin, location.pathname);
+      if (!parsed.ok) { toast("Geçersiz TV adresi (ör. 192.168.1.64)"); return; }
+      stopQrScanner();
+      saveTvEntry(parsed.label || raw, parsed.url);
+      toast("TV'ye bağlanılıyor…");
+      navigateToTvTarget(parsed.url);
+    };
+    if ($("tvManualConnectBtn")) $("tvManualConnectBtn").onclick = connectManualIp;
+    if ($("tvManualIp")) $("tvManualIp").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); connectManualIp(); } });
     if ($("tvReconnectBtn")) $("tvReconnectBtn").onclick = () => {
       closeSheet(false);
       reconnectCtrl.scheduleProbe(true, false);
       toast("TV bağlantısı yenileniyor…");
     };
     if ($("tvForgetBtn")) $("tvForgetBtn").onclick = () => {
-      token = null;
-      try {
-        localStorage.removeItem("cinetv.k");
-        sessionStorage.removeItem("cinetv.k");
-        localStorage.removeItem("cinetv.p");
-        setCookie("cinetv_k", "");
-      } catch (_) {}
+      stopQrScanner();
       closeSheet(false);
-      toast("Eşleşme sıfırlandı");
-      pair();
+      resetPairingSession();
     };
 
     renderPeerListInto();
     showSheetSurface();
+    await scanNetworkPeers(false);
+    if (sheetOpen) renderPeerListInto();
     await scanNetworkPeers(true);
     isScanningPeers = false;
     if (sheetOpen) renderPeerListInto();

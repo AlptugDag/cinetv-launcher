@@ -123,7 +123,10 @@ public final class PerformanceProfile {
         String b = ((board == null ? "" : board) + " " + (hardware == null ? "" : hardware)).toLowerCase(java.util.Locale.US);
         if (b.contains("sinchon") || b.contains("mt7322") || b.contains("m7322")) return "sinchon";
         if (b.contains("akropoli") || b.contains("merak")) return "akropoli";
-        if (b.contains("amlogic") || b.contains("meson") || b.contains("gxl") || b.contains("g12") || b.contains("sm1") || b.contains("sc2") || b.contains("s905")) {
+        if (b.contains("amlogic") || b.contains("meson") || b.contains("gxl") || b.contains("gxm")
+                || b.contains("g12") || b.contains("sm1") || b.contains("sc2") || b.contains("s805")
+                || b.contains("s905") || b.contains("s4") || b.contains("aquaman") || b.contains("euclid")
+                || b.contains("once") || b.contains("crocea")) {
             return ramMb > 0 && ramMb < 1800 ? "generic_low_ram" : "amlogic_4k";
         }
         if (b.contains("realtek") || b.contains("rtd") || b.contains("rtk")) {

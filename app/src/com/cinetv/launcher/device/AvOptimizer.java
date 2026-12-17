@@ -137,8 +137,10 @@ public final class AvOptimizer {
                 || all.contains("mt96") || all.contains("m73") || all.contains("m76")) {
             return "mediatek";
         }
-        if (all.contains("amlogic") || all.contains("meson") || all.contains("gxl") || all.contains("g12")
-                || all.contains("sm1") || all.contains("sc2") || all.contains("s905") || all.contains("t96") || all.contains("t98")) {
+        if (all.contains("amlogic") || all.contains("meson") || all.contains("gxl") || all.contains("gxm")
+                || all.contains("g12") || all.contains("sm1") || all.contains("sc2") || all.contains("s805")
+                || all.contains("s905") || all.contains("s4") || all.contains("t96") || all.contains("t98")
+                || all.contains("aquaman") || all.contains("euclid") || all.contains("once") || all.contains("crocea")) {
             return "amlogic";
         }
         if (all.contains("realtek") || all.contains("rtd") || all.contains("rtk")) {
@@ -434,14 +436,10 @@ public final class AvOptimizer {
         }
 
         // Frame-rate matching only helps when the panel offers more than one refresh rate.
+        // Use AFR_ALWAYS (2) and clear any fixed-Hz system locks so non-QMS Android TV panels and Nuvio can switch to 23.976/24/25/50Hz.
         if (r.refreshRates > 1) {
-            if (put(cr, true, "match_content_frame_rate", 1)) {
-                r.applied.add("match_content_frame_rate");
-            } else if (Build.VERSION.SDK_INT >= 31) {
-                final Context app = ctx.getApplicationContext();
-                new Thread(() -> LocalAdb.shell(app, "settings put secure match_content_frame_rate 1 2>/dev/null", 1500),
-                        "cinetv-fr-match").start();
-            }
+            TvSystemBrain.repairAdaptiveFrameRate(ctx, TvSystemBrain.AFR_ALWAYS);
+            r.applied.add("match_content_frame_rate");
         }
 
         // Device-specific audio output chain optimization

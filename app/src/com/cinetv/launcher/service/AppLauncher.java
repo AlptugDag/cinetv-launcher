@@ -512,7 +512,8 @@ public final class AppLauncher {
     public static boolean openSystemPage(Context ctx, String action, String... tvSettingsActivities) {
         com.cinetv.launcher.device.DeviceTweaks.markUserOpenedTv();
         android.content.pm.PackageManager pm = ctx.getPackageManager();
-        String[] settingsPkgs = {"com.android.tv.settings", "com.google.android.tv.settings", "com.android.settings"};
+        String[] settingsPkgs = {"com.android.tv.settings", "com.google.android.tv.settings",
+                "com.xiaomi.mitv.settings", "com.droidlogic.tv.settings", "com.android.settings"};
         for (String pkg : settingsPkgs) {
             for (String cls : tvSettingsActivities) {
                 if (cls == null || isStubComponent(pkg, cls)) continue;

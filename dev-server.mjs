@@ -162,6 +162,21 @@ const server = http.createServer((req, res) => {
 
   if (urlPath.startsWith('/api/')) {
     if (urlPath === '/api/ping') return sendJson(res, { ok: true });
+    if (urlPath === '/api/pair/request') {
+      const id = 'preview-pair-' + Date.now();
+      globalThis.__cinetvPreviewPair = { id, at: Date.now() };
+      return sendJson(res, { ok: true, id });
+    }
+    if (urlPath === '/api/pair/claim') {
+      const cur = globalThis.__cinetvPreviewPair;
+      if (!cur || (q.id && q.id !== cur.id)) {
+        return sendJson(res, { ok: false, state: 'expired' });
+      }
+      if (Date.now() - cur.at >= 1800) {
+        return sendJson(res, { ok: true, state: 'allowed', k: 'preview-token-' + (cur.at % 10000) });
+      }
+      return sendJson(res, { ok: true, state: 'pending' });
+    }
     if (urlPath === '/api/info') {
       return sendJson(res, {
         ok: true,
@@ -170,7 +185,8 @@ const server = http.createServer((req, res) => {
         name: 'CineTV Salon',
         ip: '192.168.1.50',
         port: 3000,
-        version: '1.0.0.68',
+        relayPeerId: 'cinetv-preview-salon01',
+        version: '1.0.0.69',
         theme: 'glass',
         themeName: 'Liquid Glass',
         accent: '#8AD8FF',
@@ -186,6 +202,7 @@ const server = http.createServer((req, res) => {
             port: 8080,
             url: 'http://192.168.1.64:8080/',
             secureUrl: 'https://192-168-1-64.local-ip.sh:9443/',
+            relayPeerId: 'cinetv-preview-yatak02',
             method: 'udp'
           }
         ]
@@ -231,6 +248,13 @@ const server = http.createServer((req, res) => {
         scanned: urlPath === '/api/peers/scan' || q.scan === '1',
         selfName: 'CineTV Salon',
         selfIp: '192.168.1.50',
+        self: {
+          name: 'CineTV Salon',
+          ip: '192.168.1.50',
+          port: 3000,
+          secureUrl: null,
+          relayPeerId: 'cinetv-preview-salon01'
+        },
         peers: [
           {
             name: 'CineTV Yatak Odası',
@@ -238,6 +262,7 @@ const server = http.createServer((req, res) => {
             port: 8080,
             url: 'http://192.168.1.64:8080/',
             secureUrl: 'https://192-168-1-64.local-ip.sh:9443/',
+            relayPeerId: 'cinetv-preview-yatak02',
             method: 'udp'
           }
         ]
@@ -512,14 +537,10 @@ const server = http.createServer((req, res) => {
     filePath = fs.existsSync(candidate1) ? candidate1 : candidate2;
   } else if (urlPath === '/docs' || urlPath === '/docs/') {
     filePath = path.join(__dirname, 'docs', 'index.html');
-  } else if (urlPath === '/windows' || urlPath === '/windows/' || urlPath.startsWith('/windows/')) {
-    const sub = urlPath.replace(/^\/windows\/?/, '');
-    filePath = sub ? path.join(__dirname, 'windows', sub) : path.join(__dirname, 'windows', 'index.html');
   } else {
     const candidateRemote = path.join(remoteDir, urlPath.replace(/^\/+/, ''));
     const candidateDocs = path.join(__dirname, 'docs', urlPath.replace(/^\/+/, ''));
-    const candidateWindows = path.join(__dirname, 'windows', urlPath.replace(/^\/+/, ''));
-    filePath = fs.existsSync(candidateRemote) ? candidateRemote : (fs.existsSync(candidateDocs) ? candidateDocs : candidateWindows);
+    filePath = fs.existsSync(candidateRemote) ? candidateRemote : candidateDocs;
   }
 
   fs.stat(filePath, (err, stats) => {
