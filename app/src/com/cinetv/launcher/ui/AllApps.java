@@ -36,7 +36,7 @@ public final class AllApps {
         void actions(String pkg, String label);
     }
 
-    private static final int COLS = 5, TILE_W = 300, TILE_H = 169, BLOOM_PAD = 48, GAP = 26;
+    private static final int COLS = 5, TILE_W = 300, TILE_H = 169, BLOOM_PAD = 34, GAP = 26;
 
     private AllApps() {}
 
@@ -333,7 +333,7 @@ public final class AllApps {
             int ms = PerformanceProfile.animationMs(ctx, 160);
             if (has) {
                 bloom.setImageBitmap(Glow.bloom(UiKit.px(TILE_W), UiKit.px(TILE_H), bp, UiKit.pxf(30), color));
-                bloom.animate().alpha(UiKit.isLight() ? 0.20f : 0.34f).setDuration(ms).start();
+                bloom.animate().alpha(UiKit.isLight() ? 0.14f : 0.24f).setDuration(ms).start();
                 SpatialEnvironment env = SpatialEnvironment.current();
                 if (env != null) env.focusOn(v, color);
             } else {

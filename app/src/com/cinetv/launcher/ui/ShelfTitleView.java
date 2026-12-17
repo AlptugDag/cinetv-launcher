@@ -76,13 +76,30 @@ public final class ShelfTitleView extends TextView {
         setGravity(Gravity.CENTER);
         setSingleLine(true);
         setIncludeFontPadding(false);
-        setTextSize(TypedValue.COMPLEX_UNIT_PX, UiKit.pxf(20));
-        setPadding(UiKit.px(28), UiKit.px(8), UiKit.px(28), UiKit.px(12));
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, UiKit.pxf(23));
+        setPadding(UiKit.px(32), UiKit.px(6), UiKit.px(32), UiKit.px(8));
         setTextColor(Color.WHITE);
         setTypeface(FontManager.getThemeShowcaseTitleTypeface(themeId, ctx));
         setLetterSpacing(FontManager.getThemeShowcaseLetterSpacing(themeId));
         ensureGlowSprite();
         applyPaletteImmediate();
+    }
+
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+        CharSequence cs = getText();
+        int mw = getMeasuredWidth();
+        int mh = getMeasuredHeight();
+        if (cs != null && cs.length() > 0) {
+            float tw = getPaint().measureText(cs.toString());
+            int minW = Math.round(tw) + getPaddingLeft() + getPaddingRight() + UiKit.px(18);
+            mw = Math.max(mw, minW);
+        }
+        Paint.FontMetrics fm = getPaint().getFontMetrics();
+        int minH = Math.round(fm.descent - fm.ascent) + getPaddingTop() + getPaddingBottom() + UiKit.px(10);
+        mh = Math.max(mh, minH);
+        setMeasuredDimension(resolveSize(mw, widthMeasureSpec), resolveSize(mh, heightMeasureSpec));
     }
 
     private static synchronized Bitmap ensureGlowSprite() {
@@ -264,10 +281,10 @@ public final class ShelfTitleView extends TextView {
         float baseline = (h - textH) * 0.5f - fm.ascent - UiKit.pxf(1.5f);
         float centerY = baseline + (fm.ascent + fm.descent) * 0.5f;
 
-        // 1. Soft GPU-accelerated volumetric outer glow behind the title (genre + movie harmony + voice boost)
+        // 1. Tight, localized optical glow behind the title (preserves room clarity)
         Bitmap sprite = ensureGlowSprite();
         float voice = SpatialOptics.speechEnergy();
-        int gAlpha = Math.min(145, Math.round((hasActiveGenre ? 66f : 46f) + voice * 44f));
+        int gAlpha = Math.min(110, Math.round((hasActiveGenre ? 36f : 24f) + voice * 36f));
         int gr = Color.red(curGlow), gg = Color.green(curGlow), gb = Color.blue(curGlow);
         if (cachedGlowFilter == null || cachedGlowColor != curGlow || cachedGlowAlpha != gAlpha) {
             cachedGlowColor = curGlow;
@@ -275,8 +292,8 @@ public final class ShelfTitleView extends TextView {
             cachedGlowFilter = new PorterDuffColorFilter(Color.argb(gAlpha, gr, gg, gb), PorterDuff.Mode.SRC_IN);
         }
         glowPaint.setColorFilter(cachedGlowFilter);
-        float gxPad = UiKit.pxf(38) * (1f + voice * 0.18f);
-        float gyRad = Math.max(textH * 1.45f, UiKit.pxf(28)) * (1f + voice * 0.22f);
+        float gxPad = UiKit.pxf(20) * (1f + voice * 0.14f);
+        float gyRad = Math.max(textH * 0.95f, UiKit.pxf(16)) * (1f + voice * 0.18f);
         glowDst.set(tx - gxPad, centerY - gyRad, tx + tw + gxPad, centerY + gyRad);
         c.drawBitmap(sprite, null, glowDst, glowPaint);
 
@@ -318,8 +335,8 @@ public final class ShelfTitleView extends TextView {
                     new float[]{0f, 0.54f, 1f}, Shader.TileMode.CLAMP);
         }
         facePaint.setShader(faceShader);
-        facePaint.setShadowLayer(UiKit.pxf(6.5f) * (1f + voice * 0.30f), 0f, 0f,
-                Color.argb(Math.min(175, Math.round(84f + voice * 54f)), gr, gg, gb));
+        facePaint.setShadowLayer(UiKit.pxf(4.0f) * (1f + voice * 0.25f), 0f, 0f,
+                Color.argb(Math.min(145, Math.round(58f + voice * 44f)), gr, gg, gb));
         c.drawText(text, tx, baseline, facePaint);
         facePaint.clearShadowLayer();
 

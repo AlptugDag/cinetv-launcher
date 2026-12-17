@@ -1,5 +1,8 @@
 package com.cinetv.launcher;
 
+import com.cinetv.launcher.device.PerformanceProfile;
+import com.cinetv.launcher.ui.Blur;
+import com.cinetv.launcher.ui.DvdCase;
 import com.cinetv.launcher.ui.DvdOpeningView;
 import com.cinetv.launcher.ui.PosterShelf;
 import com.cinetv.launcher.ui.SpatialOptics;
@@ -190,5 +193,46 @@ public class SpatialAndGuardTest {
             float curr = DvdOpeningView.computeHubPetalAngleRad(i, total);
             assertEquals(step, curr - prev, 1e-4f);
         }
+    }
+
+    @Test
+    public void dvdSpine_catalogNumberIsDeterministicAndWithinRange() {
+        int a = DvdCase.computeSpineCatalogNumber("In the Mood for Love", 2000);
+        int b = DvdCase.computeSpineCatalogNumber("in the mood for love", 2000);
+        int c = DvdCase.computeSpineCatalogNumber("Oldboy", 2003);
+        int empty = DvdCase.computeSpineCatalogNumber(null, 0);
+        assertEquals(a, b);
+        assertTrue(a >= 1 && a <= 999);
+        assertTrue(c >= 1 && c <= 999);
+        assertTrue(empty >= 1 && empty <= 999);
+        assertNotEquals(a, c);
+    }
+
+    // ---- 5. Linear-Light Optical Bokeh & f/1.8 Aperture Specs -----------------------------------
+
+    @Test
+    public void blur_linearLightPreservesSpecularHighlightsAndRoundTrips() {
+        assertEquals(0, Blur.linearToSrgb(Blur.srgbToLinear(0)));
+        assertEquals(128, Blur.linearToSrgb(Blur.srgbToLinear(128)));
+        assertEquals(255, Blur.linearToSrgb(Blur.srgbToLinear(255)));
+
+        // Equal mix of pitch black (0) and specular highlight (255) in linear photon energy (~180 vs flat 127)
+        int mixed = Blur.linearToSrgb((Blur.srgbToLinear(0) + Blur.srgbToLinear(255)) / 2);
+        assertTrue("Linear-light optical blur must preserve luminous bokeh highlights", mixed >= 175 && mixed <= 185);
+    }
+
+    @Test
+    public void apertureDoF_outerEdgesReachDeepBokehWhileCenterRemainsSharp() {
+        assertEquals(0f, PosterShelf.computeShelfDepthBlur(0f, 0f, 0f), 1e-4f);
+        assertEquals(0f, PosterShelf.computeShelfDepthBlur(0f, 0f, 1f), 1e-4f);
+        assertEquals(1f, PosterShelf.computeShelfDepthBlur(4f, 0f, 0f), 1e-4f);
+        assertEquals(1f, PosterShelf.computeShelfDepthBlur(3.2f, 0f, 1f), 1e-4f);
+
+        int[] low = DvdOpeningView.computeApertureBlurSpec(PerformanceProfile.Tier.LOW, false);
+        int[] mid = DvdOpeningView.computeApertureBlurSpec(PerformanceProfile.Tier.MID, false);
+        int[] high = DvdOpeningView.computeApertureBlurSpec(PerformanceProfile.Tier.HIGH, false);
+        assertTrue(low[0] > mid[0] && mid[0] > high[0]);
+        assertTrue("Equivalent optical bokeh spread should stay roughly consistent across tiers",
+                low[0] * low[1] >= 50 && mid[0] * mid[1] >= 50 && high[0] * high[1] >= 50);
     }
 }

@@ -40,7 +40,7 @@ public class AppGrid {
         default void onShowAllApps() {}
     }
 
-    private static final int TILE_W = 380, TILE_H = 214, BLOOM_PAD = 68;
+    private static final int TILE_W = 380, TILE_H = 214, BLOOM_PAD = 42;
 
     private final Context ctx;
     private final Host host;
@@ -461,7 +461,7 @@ public class AppGrid {
         int ms = Math.max(MotionChoreographer.reduced(ctx) ? 80 : 300, PerformanceProfile.animationMs(ctx, 370));
         if (has) {
             bloom.setImageBitmap(Glow.bloom(UiKit.px(TILE_W), UiKit.px(TILE_H), UiKit.px(BLOOM_PAD), UiKit.pxf(32), item.neonColor));
-            bloom.animate().alpha(UiKit.isLight() ? 0.18f : 0.36f).setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
+            bloom.animate().alpha(UiKit.isLight() ? 0.14f : 0.24f).setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
         } else {
             bloom.animate().alpha(0f).setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).withEndAction(() -> bloom.setImageDrawable(null)).start();
         }

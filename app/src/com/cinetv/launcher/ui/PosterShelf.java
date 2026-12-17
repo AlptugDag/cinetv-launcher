@@ -117,7 +117,7 @@ public class PosterShelf extends FrameLayout {
     public PosterShelf(Context ctx) {
         super(ctx);
         caseW = UiKit.px(236);
-        glowPad = UiKit.px(70);
+        glowPad = UiKit.px(46);
         lowProfile = PerformanceProfile.lowProfile(ctx);
         // Spatial HUD does not affect the showcase shelf or the DVD boxes on it
         spatial = false;
@@ -289,7 +289,7 @@ public class PosterShelf extends FrameLayout {
     }
 
     public int shelfHeight() {
-        return Math.round(caseW / DvdCase.ASPECT * 1.45f) + glowPad;
+        return Math.round(caseW / DvdCase.ASPECT * 1.42f) + glowPad;
     }
 
     public Movie focusedMovie() {
@@ -674,15 +674,16 @@ public class PosterShelf extends FrameLayout {
     /**
      * Pure progressive aperture Depth-of-Field curve for the DVD shelf:
      * center focused case (absDist == 0) is 100% razor-sharp (0f); neighbors progressively
-     * fall into soft near-field defocus (|d|=1 -> ~0.34, |d|=2 -> ~0.70, |d|>=3 -> 1.0 full bokeh).
+     * fall into soft near-field defocus and outer edge cases become deeply blurred (1.0f bokeh).
      */
     public static float computeShelfDepthBlur(float absDist, float hover, float focusBlend) {
         if (absDist <= 0.10f) return 0f;
-        float raw = Math.max(0f, Math.min(1f, (absDist - 0.10f) / 2.75f));
-        // Gentle photographic curve: noticeable optical softening right at |d|=1, rich bokeh by |d|=3
-        float curved = (float) Math.pow(raw, 0.92f);
-        float blendFactor = 0.58f + 0.42f * Math.max(0f, Math.min(1f, focusBlend));
-        return Math.max(0f, Math.min(1f, curved * blendFactor * (1f - Math.max(0f, Math.min(1f, hover)))));
+        float fb = Math.max(0f, Math.min(1f, focusBlend));
+        float reach = 3.55f - 0.55f * fb;
+        float raw = Math.max(0f, Math.min(1f, (absDist - 0.10f) / reach));
+        float curved = (float) Math.pow(raw, 0.90f);
+        float restScale = absDist >= 3.4f ? 1f : (0.86f + 0.14f * fb);
+        return Math.max(0f, Math.min(1f, curved * restScale * (1f - Math.max(0f, Math.min(1f, hover)))));
     }
 
     @Override
@@ -771,9 +772,10 @@ public class PosterShelf extends FrameLayout {
         int w = getWidth(), h = getHeight();
         if (lx < 0 || lx > w || ly < 0 || ly > h) return -1;
 
-        boolean focused = hasFocus();
         float anchor = w * 0.5f;
-        float step1 = caseW * (focused ? layoutStep1Factor : Math.max(1.08f, layoutStep1Factor - 0.08f));
+        float fbClamped = Math.max(0f, Math.min(1f, focusBlend));
+        float restStep1 = Math.max(0.75f, layoutStep1Factor - 0.45f);
+        float step1 = caseW * (restStep1 + (layoutStep1Factor - restStep1) * fbClamped);
         int perSide = circular ? Math.max(1, (n - 1) / 2) : VISIBLE_RANGE;
         float stepN = Math.max(caseW * 0.30f, Math.min(caseW * layoutStepNMaxFactor, (w * layoutSpanRatio - step1) / Math.max(1, perSide - 1)));
         float caseH = caseW / DvdCase.ASPECT;
@@ -1171,7 +1173,7 @@ public class PosterShelf extends FrameLayout {
         DvdCaseView v = cases.get(index);
         boolean focused = hasFocus();
         float focusScale = focused ? layoutFocusScale : 0.91f;
-        float centerYaw = focused ? PROFILE_ANGLE : -38f;
+        float centerYaw = focused ? PROFILE_ANGLE : -44f;
         float dim = focused ? 1f : 0.93f;
         float lift = focused ? 1f : 0f;
         float baseTilt = spatial ? (7.0f - 1.2f * lift) : 0f;
@@ -1296,7 +1298,7 @@ public class PosterShelf extends FrameLayout {
         boolean light = PerformanceProfile.gpuLimited(getContext());
         float range = circular ? Math.min(VISIBLE_RANGE, n / 2f) : VISIBLE_RANGE;
         // Smoothly interpolate immediate neighbor spacing between resting and focused states
-        float restStep1 = Math.max(1.08f, layoutStep1Factor - 0.08f);
+        float restStep1 = Math.max(0.75f, layoutStep1Factor - 0.45f);
         float step1FactorBlend = restStep1 + (layoutStep1Factor - restStep1) * fbClamped;
         float step1 = caseW * (step1FactorBlend - 0.08f * riffleEnv);
         int perSide = circular ? Math.max(1, (n - 1) / 2) : VISIBLE_RANGE;
@@ -1360,7 +1362,7 @@ public class PosterShelf extends FrameLayout {
             dim = Math.min(1f, dim + (1f - dim) * (0.90f * hv));
             float blur = computeShelfDepthBlur(ad, hv, fbClamped);
             float spatialWrap = spatial ? -Math.signum(d) * Math.min(7.5f, far * 1.8f) : 0f;
-            float restCenterYaw = -38f + (PROFILE_ANGLE - (-38f)) * hv;
+            float restCenterYaw = -44f + (PROFILE_ANGLE - (-44f)) * hv;
             float centerYaw = restCenterYaw + (PROFILE_ANGLE - restCenterYaw) * fbClamped;
             // Slightly open the side angle of immediate neighbors during rapid riffling so covers fan open
             float sideYaw = SIDE_ANGLE * (1f - 0.34f * hv - 0.12f * riffleEnv * (1f - Math.min(1f, far * 0.5f)));
@@ -1430,7 +1432,7 @@ public class PosterShelf extends FrameLayout {
             int bounceAccent = (fc != null && fc.dvdCase() != null) ? fc.dvdCase().accent : 0;
             ((ShelfSet.Layer) setBack).setFocusBounce(bounceAccent, focused ? 1f : 0.35f);
         }
-        updateShelfFurniture(w, h);
+        updateShelfFurniture(w, h, step1);
     }
 
     private final float[] tmpPt = new float[2];
@@ -1484,28 +1486,27 @@ public class PosterShelf extends FrameLayout {
     }
 
     private int lastFurnW = -1, lastFurnH = -1, lastFurnPerSide = -1;
-    private boolean lastFurnFocused, lastFurnSpatial, lastFurnAsCases;
+    private float lastFurnStep1 = -1f;
+    private boolean lastFurnSpatial, lastFurnAsCases;
     private View lastFurnView;
 
-    private void updateShelfFurniture(int w, int h) {
+    private void updateShelfFurniture(int w, int h, float step1) {
         if (!(setBack instanceof ShelfSet.Layer)) return;
         ShelfSet.Layer shelf = (ShelfSet.Layer) setBack;
         int n = cases.size();
         if (n == 0 || w == 0 || h == 0) return;
 
         float anchor = w * 0.5f;
-        boolean focused = hasFocus();
-        float step1 = caseW * (focused ? layoutStep1Factor : Math.max(1.08f, layoutStep1Factor - 0.08f));
         int perSide = circular ? Math.max(1, (n - 1) / 2) : VISIBLE_RANGE;
         if (w == lastFurnW && h == lastFurnH && perSide == lastFurnPerSide
-                && focused == lastFurnFocused && spatial == lastFurnSpatial
+                && Math.abs(step1 - lastFurnStep1) <= 0.5f && spatial == lastFurnSpatial
                 && asCases == lastFurnAsCases && setBack == lastFurnView) {
             return;
         }
         lastFurnW = w;
         lastFurnH = h;
         lastFurnPerSide = perSide;
-        lastFurnFocused = focused;
+        lastFurnStep1 = step1;
         lastFurnSpatial = spatial;
         lastFurnAsCases = asCases;
         lastFurnView = setBack;

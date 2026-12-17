@@ -257,19 +257,20 @@ public class DvdCaseView extends View {
         persp = caseH * DvdCase.PERSPECTIVE_FACTOR;
         frameThemeId = com.cinetv.launcher.service.ThemeManager.current(getContext()).id;
         if (lift > 0.01f && dvd.bloom != null && !dvd.bloom.isRecycled()) {
-            // Subtle 3D backlight parallax + real-time TTS voice-reactive bloom pulse
+            // Restrained 3D backlight parallax + real-time TTS voice-reactive pulse
             float voice = SpatialOptics.speechEnergy();
-            float voiceScale = 1f + voice * 0.14f;
-            float haloShiftX = -sa * caseW * scale * 0.08f;
-            float haloShiftY = -sb * caseH * scale * 0.08f;
+            float voiceScale = 1f + voice * 0.12f;
+            float haloShiftX = -sa * caseW * scale * 0.06f;
+            float haloShiftY = -sb * caseH * scale * 0.06f;
             if (dvd.halo) {
-                // Restrained studio backlight behind the focused box
-                fxPaint.setAlpha(Math.min(255, (int) ((116 + voice * 54f) * lift)));
-                float bw = caseW * scale * 1.95f * voiceScale, bh = caseH * scale * 1.42f * voiceScale;
-                float bx = cx + haloShiftX, by = cy + caseH * scale * 0.05f + haloShiftY;
+                fxPaint.setColorFilter(null);
+                fxPaint.setAlpha(Math.min(255, (int) ((54 + voice * 44f) * lift)));
+                float bw = caseW * scale * 1.34f * voiceScale, bh = caseH * scale * 1.16f * voiceScale;
+                float bx = cx + haloShiftX, by = cy + caseH * scale * 0.03f + haloShiftY;
                 rect.set(bx - bw / 2f, by - bh / 2f, bx + bw / 2f, by + bh / 2f);
             } else {
-                fxPaint.setAlpha(Math.min(255, (int) ((120 + voice * 52f) * lift)));
+                fxPaint.setColorFilter(null);
+                fxPaint.setAlpha(Math.min(255, (int) ((60 + voice * 42f) * lift)));
                 float bw = dvd.bloom.getWidth() * scale * voiceScale, bh = dvd.bloom.getHeight() * scale * voiceScale;
                 float bx = cx + haloShiftX, by = cy + haloShiftY;
                 rect.set(bx - bw / 2f, by - bh / 2f, bx + bw / 2f, by + bh / 2f);
@@ -316,6 +317,81 @@ public class DvdCaseView extends View {
         return f;
     }
 
+    private static final java.util.HashMap<String, android.graphics.PorterDuffColorFilter> SHADOW_TINTS = new java.util.HashMap<>();
+    private static final java.util.HashMap<Integer, LightingColorFilter> ROOM_LAMBERT = new java.util.HashMap<>();
+
+    private static android.graphics.PorterDuffColorFilter shadowTint(String themeId) {
+        String key = themeId != null ? themeId : "glass";
+        android.graphics.PorterDuffColorFilter f = SHADOW_TINTS.get(key);
+        if (f == null) {
+            int col;
+            switch (key) {
+                case "glass": col = Color.rgb(3, 12, 32); break;
+                case "cinema": col = Color.rgb(18, 3, 5); break;
+                case "redcarpet": col = Color.rgb(24, 2, 7); break;
+                case "neon": col = Color.rgb(10, 6, 26); break;
+                case "metal": col = Color.rgb(7, 9, 13); break;
+                case "closet": col = Color.rgb(38, 36, 34); break;
+                default: col = Color.rgb(4, 10, 24); break;
+            }
+            f = new android.graphics.PorterDuffColorFilter(col, android.graphics.PorterDuff.Mode.SRC_IN);
+            SHADOW_TINTS.put(key, f);
+        }
+        return f;
+    }
+
+    private static int themeIndex(String themeId) {
+        if ("glass".equals(themeId)) return 1;
+        if ("metal".equals(themeId)) return 2;
+        if ("cinema".equals(themeId)) return 3;
+        if ("redcarpet".equals(themeId)) return 4;
+        if ("neon".equals(themeId)) return 5;
+        if ("closet".equals(themeId)) return 6;
+        return 0;
+    }
+
+    /** Combines 3D Lambert shading + physical room ambient light grade into one cached filter (zero alloc). */
+    private static LightingColorFilter roomFaceFilter(String themeId, int l, boolean isFront) {
+        int ti = themeIndex(themeId);
+        int q = Math.max(0, Math.min(255, l)) & ~3;
+        int key = (ti << 10) | (q << 1) | (isFront ? 1 : 0);
+        LightingColorFilter f = ROOM_LAMBERT.get(key);
+        if (f == null) {
+            if (ROOM_LAMBERT.size() > 512) ROOM_LAMBERT.clear();
+            float mr = 1f, mg = 1f, mb = 1f;
+            int ar = 0, ag = 0, ab = 0;
+            float sideW = isFront ? 0.45f : 1.0f;
+            if (ti == 1) { // glass: crisp cool sapphire rim
+                mr = 0.96f; mg = 0.99f; mb = 1.04f;
+                ar = 1; ag = 4; ab = 10;
+            } else if (ti == 2) { // metal: neutral-warm champagne gunmetal
+                mr = 1.02f; mg = 1.01f; mb = 0.99f;
+                ar = 4; ag = 4; ab = 5;
+            } else if (ti == 3) { // cinema: warm tungsten & burgundy bounce
+                mr = 1.04f; mg = 0.96f; mb = 0.86f;
+                ar = 8; ag = 4; ab = 1;
+            } else if (ti == 4) { // redcarpet: regal gala crimson & champagne gold
+                mr = 1.05f; mg = 0.97f; mb = 0.90f;
+                ar = 9; ag = 3; ab = 3;
+            } else if (ti == 5) { // neon: electric magenta-cyan edge kick
+                mr = 1.04f; mg = 0.96f; mb = 1.06f;
+                ar = 7; ag = 2; ab = 11;
+            } else if (ti == 6) { // closet: bright museum gallery alabaster bounce
+                mr = 1.00f; mg = 1.00f; mb = 0.99f;
+                ar = 16; ag = 15; ab = 13;
+            }
+            int mulR = Math.min(255, Math.round(q * (1f + (mr - 1f) * sideW)));
+            int mulG = Math.min(255, Math.round(q * (1f + (mg - 1f) * sideW)));
+            int mulB = Math.min(255, Math.round(q * (1f + (mb - 1f) * sideW)));
+            int addR = Math.min(48, Math.round(ar * sideW));
+            int addG = Math.min(48, Math.round(ag * sideW));
+            int addB = Math.min(48, Math.round(ab * sideW));
+            f = new LightingColorFilter(Color.rgb(mulR, mulG, mulB), Color.rgb(addR, addG, addB));
+            ROOM_LAMBERT.put(key, f);
+        }
+        return f;
+    }
+
     /**
      * Physical contact & lift shadow: seated boxes cast a razor-tight ambient occlusion crease onto
      * the shelf deck plus a directional penumbra falling back-right away from the key light. As a
@@ -330,6 +406,9 @@ public class DvdCaseView extends View {
         float up = liftClamped * caseH * 0.075f;
         float spread = 1f + liftClamped * 0.24f;
         float driftX = liftClamped * hw * 0.14f;
+        boolean lightCloset = "closet".equals(frameThemeId);
+        float shMul = lightCloset ? 0.72f : 1.0f;
+        fxPaint.setColorFilter(shadowTint(frameThemeId));
         // 1. Deep soft penumbra falling back-right onto the shelf deck
         if (dim > 0.45f) {
             footprint(cx, cy,
@@ -338,7 +417,7 @@ public class DvdCaseView extends View {
                     -hd * spread - caseW * (0.08f + 0.06f * liftClamped),
                     hd * spread + caseW * (0.18f + 0.10f * liftClamped),
                     hh + up);
-            int penAlpha = Math.round((168f * (1f - liftClamped * 0.36f)) * dim);
+            int penAlpha = Math.round((158f * shMul * (1f - liftClamped * 0.36f)) * dim);
             if (penAlpha > 4) {
                 fxPaint.setAlpha(penAlpha);
                 drawQuad(canvas, sh, floor, fxPaint);
@@ -353,9 +432,10 @@ public class DvdCaseView extends View {
                     -hd - caseW * 0.032f,
                     hd + caseW * 0.068f,
                     hh + up * 0.85f);
-            fxPaint.setAlpha(Math.round(242f * coreVis * dim));
+            fxPaint.setAlpha(Math.round(234f * (lightCloset ? 0.82f : 1.0f) * coreVis * dim));
             drawQuad(canvas, sh, floor, fxPaint);
         }
+        fxPaint.setColorFilter(null);
     }
 
     /**
@@ -469,22 +549,25 @@ public class DvdCaseView extends View {
         float x3 = x1 * cr - y2 * sr;
         float y3 = x1 * sr + y2 * cr;
         float lambert = Math.max(0f, x3 * LX + y3 * LY + z2 * LZ);
-        float light = Math.min(1f, 0.38f + 0.62f * lambert / 0.76f);
+        boolean lightRoom = UiKit.isLight() || "closet".equals(frameThemeId);
+        float light = lightRoom
+                ? Math.min(1f, 0.50f + 0.50f * lambert / 0.76f)
+                : Math.min(1f, 0.42f + 0.58f * lambert / 0.76f);
         int l = Math.min(255, (int) (255 * light * dim));
-        LightingColorFilter filter = l >= 250 ? null : lighting(l);
-        if (UiKit.isLight()) {
-            // A light room: softer shading, and distance fades towards the room's colour, not black.
-            float shade = 0.62f + 0.38f * light, fog = Math.max(0f, Math.min(0.75f, (1f - dim) * 0.9f));
-            filter = fogLighting(Math.round(255 * shade * (1f - fog)), Math.round(232 * fog));
+        LightingColorFilter filter;
+        if (lightRoom) {
+            float shade = 0.66f + 0.34f * light, fog = Math.max(0f, Math.min(0.68f, (1f - dim) * 0.82f));
+            filter = fogLighting(Math.round(255 * shade * (1f - fog)), Math.round(234 * fog));
+        } else {
+            filter = roomFaceFilter(frameThemeId, l, nz < -0.5f);
         }
 
         for (int k = 0; k < 4; k++) {
             dst[k * 2] = proj[idx[k] * 2];
             dst[k * 2 + 1] = proj[idx[k] * 2 + 1];
         }
-        // The printed artwork keeps its authored color; only the case plastic, spine, and edges
-        // receive the room's color grade.
-        bmpPaint.setColorFilter(nz < -0.5f ? filter : (themeFilter != null ? themeFilter : filter));
+        // Apply unified 3D Lambert shading + physical room ambient light across front, spine, and edges.
+        bmpPaint.setColorFilter(filter != null ? filter : themeFilter);
 
         // 3-tier photorealistic optical Depth-of-Field (sharp L0 -> near-field soft L1 -> deep bokeh L2)
         boolean hasSoft = soft != null && !soft.isRecycled();
@@ -524,7 +607,8 @@ public class DvdCaseView extends View {
             bmpPaint.setAlpha(255);
         }
 
-        if (wrapped && sleeve) {
+        if (wrapped && sleeve && blur < 0.72f) {
+            float specFade = blur <= 0.12f ? 1f : Math.max(0f, 1f - (blur - 0.12f) / 0.60f);
             // Soft collectors' satin cellophane sheen coupled directly to 3D yaw, pitch (tilt), and roll:
             Bitmap wrap = DvdCase.wrap();
             float facing = Math.max(0f, -z2);
@@ -542,7 +626,7 @@ public class DvdCaseView extends View {
                                  "cinema".equalsIgnoreCase(themeId) || "redcarpet".equalsIgnoreCase(themeId) ? 0.95f :
                                  "metal".equalsIgnoreCase(themeId) ? 1.05f :
                                  "neon".equalsIgnoreCase(themeId) ? 1.10f : 0.90f;
-            float wrapStrength = (0.06f + 0.03f * lift + 0.05f * glint) * (0.5f + 0.5f * facing) * dim * themeWrapMul;
+            float wrapStrength = (0.06f + 0.03f * lift + 0.05f * glint) * (0.5f + 0.5f * facing) * dim * themeWrapMul * specFade;
             wrapPaint.setAlpha((int) (255 * Math.min(0.16f, wrapStrength)));
             sliceSrc.set(off, 0, off + win, wrap.getHeight());
             rect.set(0, 0, tex.getWidth(), tex.getHeight());
@@ -551,7 +635,7 @@ public class DvdCaseView extends View {
             canvas.drawBitmap(wrap, sliceSrc, rect, wrapPaint);
 
             // Subtle 3D-synchronized satin sheen and spine bevel catchlight (no harsh center glare):
-            if (lift > 0.05f) {
+            if (lift > 0.05f && specFade > 0.05f) {
                 float tw = tex.getWidth(), th = tex.getHeight();
                 ensureSheenShaders(tw, th, themeId);
                 float normX = Math.max(0.06f, Math.min(0.94f, 0.50f + yawDelta * 0.044f + (glint - 0.5f) * 0.24f));
@@ -561,7 +645,7 @@ public class DvdCaseView extends View {
                 float streakShiftY = (normY - 0.46f) * th * 0.85f;
                 float streakAngle = -roll * 2.5f + tilt * 0.85f;
 
-                int modAlpha = Math.max(0, Math.min(110, Math.round(96f * lift * dim)));
+                int modAlpha = Math.max(0, Math.min(110, Math.round(96f * lift * dim * specFade)));
                 sheenMatrix.setTranslate(flareX, streakShiftY);
                 sheenMatrix.postRotate(streakAngle, flareX, flareY);
 

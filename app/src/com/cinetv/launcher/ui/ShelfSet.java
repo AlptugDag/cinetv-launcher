@@ -271,7 +271,7 @@ final class ShelfSet {
 
             float shadowH = UiKit.pxf(24);
             float contactH = UiKit.pxf(8);
-            float wallShadowH = UiKit.pxf(10);
+            float wallShadowH = UiKit.pxf(14);
 
             deckPath.reset();
             wallShadowPath.reset();
@@ -416,16 +416,17 @@ final class ShelfSet {
             float maxFloor = cachedMaxFloor;
             float flCenter = cachedCenterFloor;
 
-            int edgeDim = Color.argb(255, 115, 115, 120);
-            int midDim = Color.argb(255, 210, 210, 215);
+            boolean lightShelf = "closet".equals(scene);
+            int edgeDim = lightShelf ? Color.argb(255, 206, 202, 194) : Color.argb(255, 118, 120, 126);
+            int midDim = lightShelf ? Color.argb(255, 236, 233, 226) : Color.argb(255, 214, 214, 220);
             Shader hDimMask = new LinearGradient(
                     startX, 0, endX, 0,
                     new int[]{edgeDim, midDim, Color.WHITE, midDim, edgeDim},
                     new float[]{0f, 0.28f, 0.5f, 0.72f, 1f},
                     Shader.TileMode.CLAMP);
 
-            wallGradShader = new LinearGradient(0, minFloor - deckDepth - UiKit.pxf(10), 0, minFloor - deckDepth,
-                    Color.TRANSPARENT, Color.argb(135, 0, 0, 0), Shader.TileMode.CLAMP);
+            wallGradShader = new LinearGradient(0, minFloor - deckDepth - UiKit.pxf(14), 0, minFloor - deckDepth,
+                    Color.TRANSPARENT, lightShelf ? Color.argb(74, 34, 32, 30) : Color.argb(158, 0, 0, 0), Shader.TileMode.CLAMP);
 
             Shader deckV = new LinearGradient(0, minFloor - deckDepth, 0, maxFloor,
                     deckColors, deckPos, Shader.TileMode.CLAMP);
@@ -453,10 +454,11 @@ final class ShelfSet {
                         Color.TRANSPARENT, contactShadowColor, Shader.TileMode.CLAMP)
                     : null;
 
+            float rimScale = lightShelf ? 0.80f : 0.46f;
             int rimDim = Color.argb(255,
-                    (int) (Color.red(rimColor) * 0.42f),
-                    (int) (Color.green(rimColor) * 0.42f),
-                    (int) (Color.blue(rimColor) * 0.42f));
+                    (int) (Color.red(rimColor) * rimScale),
+                    (int) (Color.green(rimColor) * rimScale),
+                    (int) (Color.blue(rimColor) * rimScale));
             rimGradShader = new LinearGradient(
                     startX, 0, endX, 0,
                     new int[]{rimDim, rimColor, rimDim},
@@ -479,9 +481,9 @@ final class ShelfSet {
 
             if (moldingColor != 0) {
                 int moldDim = Color.argb(255,
-                        (int) (Color.red(moldingColor) * 0.42f),
-                        (int) (Color.green(moldingColor) * 0.42f),
-                        (int) (Color.blue(moldingColor) * 0.42f));
+                        (int) (Color.red(moldingColor) * rimScale),
+                        (int) (Color.green(moldingColor) * rimScale),
+                        (int) (Color.blue(moldingColor) * rimScale));
                 moldingGradShader = new LinearGradient(
                         startX, 0, endX, 0,
                         new int[]{moldDim, moldingColor, moldDim},
@@ -493,32 +495,32 @@ final class ShelfSet {
 
             undercutGradShader = undercutColor != 0
                     ? new LinearGradient(startX, 0, endX, 0,
-                        new int[]{Color.argb(80, 0, 0, 0), undercutColor, Color.argb(80, 0, 0, 0)},
+                        new int[]{Color.argb(lightShelf ? 36 : 80, 0, 0, 0), undercutColor, Color.argb(lightShelf ? 36 : 80, 0, 0, 0)},
                         new float[]{0.1f, 0.5f, 0.9f}, Shader.TileMode.CLAMP)
                     : null;
 
             if (isNeon) {
                 neonWideShader = new LinearGradient(startX, 0, endX, 0,
-                        new int[]{Color.argb(30, 6, 182, 212), Color.argb(85, 6, 182, 212), Color.argb(30, 6, 182, 212)},
+                        new int[]{Color.argb(22, 6, 182, 212), Color.argb(62, 6, 182, 212), Color.argb(22, 6, 182, 212)},
                         new float[]{0.1f, 0.5f, 0.9f}, Shader.TileMode.CLAMP);
                 neonMidShader = new LinearGradient(startX, 0, endX, 0,
-                        new int[]{Color.argb(60, 244, 114, 182), Color.argb(180, 244, 114, 182), Color.argb(60, 244, 114, 182)},
+                        new int[]{Color.argb(54, 244, 114, 182), Color.argb(158, 244, 114, 182), Color.argb(54, 244, 114, 182)},
                         new float[]{0.15f, 0.5f, 0.85f}, Shader.TileMode.CLAMP);
                 neonCoreShader = new LinearGradient(startX, 0, endX, 0,
-                        new int[]{Color.argb(90, 255, 230, 250), Color.rgb(255, 240, 252), Color.argb(90, 255, 230, 250)},
+                        new int[]{Color.argb(85, 255, 230, 250), Color.rgb(255, 240, 252), Color.argb(85, 255, 230, 250)},
                         new float[]{0.2f, 0.5f, 0.8f}, Shader.TileMode.CLAMP);
             } else {
                 neonWideShader = neonMidShader = neonCoreShader = null;
             }
 
             dropShadowGradShader = new LinearGradient(0, minFloor + nosingH, 0, maxFloor + nosingH + UiKit.pxf(24),
-                    Color.argb(190, 0, 0, 0), Color.TRANSPARENT, Shader.TileMode.CLAMP);
+                    lightShelf ? Color.argb(115, 28, 30, 34) : Color.argb(190, 0, 0, 0), Color.TRANSPARENT, Shader.TileMode.CLAMP);
 
             if (spotColor != 0) {
                 float cx = w * 0.5f;
-                underSpotShader = new android.graphics.RadialGradient(cx, flCenter + nosingH + UiKit.pxf(6), UiKit.pxf(300),
+                underSpotShader = new android.graphics.RadialGradient(cx, flCenter + nosingH + UiKit.pxf(4), UiKit.pxf(210),
                         spotColor, Color.TRANSPARENT, Shader.TileMode.CLAMP);
-                centerSpotShader = new android.graphics.RadialGradient(cx, flCenter - UiKit.pxf(14), UiKit.pxf(340),
+                centerSpotShader = new android.graphics.RadialGradient(cx, flCenter - UiKit.pxf(12), UiKit.pxf(235),
                         spotColor, Color.TRANSPARENT, Shader.TileMode.CLAMP);
             } else {
                 underSpotShader = centerSpotShader = null;
@@ -666,7 +668,7 @@ final class ShelfSet {
             if (underSpotShader != null) {
                 float cx = w * 0.5f;
                 float flCenter = cachedCenterFloor;
-                float underR = UiKit.pxf(300);
+                float underR = UiKit.pxf(210);
                 p.setStyle(Paint.Style.FILL);
                 p.setShader(underSpotShader);
                 c.save();
@@ -679,7 +681,7 @@ final class ShelfSet {
             if (centerSpotShader != null) {
                 float cx = w * 0.5f;
                 float flCenter = cachedCenterFloor;
-                float spotR = UiKit.pxf(340);
+                float spotR = UiKit.pxf(235);
                 p.setStyle(Paint.Style.FILL);
                 p.setShader(centerSpotShader);
                 c.save();
@@ -694,12 +696,12 @@ final class ShelfSet {
                         cachedBounceCenter = flCenter;
                         cachedBounceW = w;
                         int rC = Color.red(focusBounceColor), gC = Color.green(focusBounceColor), bC = Color.blue(focusBounceColor);
-                        float bR = Math.max(UiKit.pxf(190), caseW * 1.25f);
+                        float bR = Math.max(UiKit.pxf(145), caseW * 0.96f);
                         focusBounceShader = new android.graphics.RadialGradient(
                                 cx, flCenter - deckDepth * 0.25f, bR,
-                                new int[]{Color.argb(Math.round(74 * reflGain), rC, gC, bC),
-                                        Color.argb(Math.round(30 * reflGain), rC, gC, bC), Color.TRANSPARENT},
-                                new float[]{0f, 0.48f, 1f}, Shader.TileMode.CLAMP);
+                                new int[]{Color.argb(Math.round(78 * reflGain), rC, gC, bC),
+                                        Color.argb(Math.round(28 * reflGain), rC, gC, bC), Color.TRANSPARENT},
+                                new float[]{0f, 0.46f, 1f}, Shader.TileMode.CLAMP);
                     }
                     p.setShader(focusBounceShader);
                     p.setAlpha(Math.round(255f * focusBounceStrength));

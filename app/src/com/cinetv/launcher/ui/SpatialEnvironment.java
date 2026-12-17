@@ -51,6 +51,7 @@ public class SpatialEnvironment extends View {
     private Bitmap pattern;
     private Bitmap blurred;
     private Bitmap lightSprite;
+    private Bitmap anamorphicSprite;
     private LinearGradient roomGradient;
     private Paint toneVeil;
     private int toneVeilHeight;
@@ -70,11 +71,11 @@ public class SpatialEnvironment extends View {
     private Bitmap baseCache;
     private static final float OVERSIZE = 1.06f;
 
-    // Pre-allocated floating bokeh orb parameters (zero per-frame allocation)
-    private static final float[] ORB_X = {0.11f, 0.24f, 0.39f, 0.56f, 0.72f, 0.87f, 0.18f, 0.81f};
-    private static final float[] ORB_Y = {0.22f, 0.76f, 0.18f, 0.82f, 0.28f, 0.68f, 0.52f, 0.36f};
-    private static final float[] ORB_R = {0.065f, 0.088f, 0.052f, 0.094f, 0.070f, 0.082f, 0.048f, 0.062f};
-    private static final float[] ORB_SPD = {1.0f, -0.75f, 1.3f, -0.9f, 0.85f, -1.15f, 1.45f, -0.65f};
+    // Pre-allocated subtle peripheral corner bokeh accents (zero central fog, zero per-frame allocation)
+    private static final float[] ORB_X = {0.06f, 0.94f, 0.08f, 0.92f};
+    private static final float[] ORB_Y = {0.14f, 0.16f, 0.86f, 0.84f};
+    private static final float[] ORB_R = {0.024f, 0.026f, 0.022f, 0.024f};
+    private static final float[] ORB_SPD = {0.80f, -0.70f, 0.95f, -0.85f};
     private final Runnable voiceReactiveInvalidator = this::invalidate;
 
     public SpatialEnvironment(Context ctx) {
@@ -82,6 +83,7 @@ public class SpatialEnvironment extends View {
         current = this;
         lite = PerformanceProfile.tier(ctx) == PerformanceProfile.Tier.LOW && PerformanceProfile.gpuLimited(ctx);
         lightSprite = radialSprite(lite ? 128 : 256);
+        anamorphicSprite = anamorphicFlareSprite(lite ? 192 : 384, lite ? 24 : 40);
         setWillNotDraw(false);
     }
 
@@ -190,7 +192,7 @@ public class SpatialEnvironment extends View {
                 Canvas c = new Canvas(small);
                 c.scale(small.getWidth() / (float) w, small.getHeight() / (float) h);
                 drawBaseThreadSafe(c, w, h);
-                final Bitmap blur = Blur.stack(small, 6);
+                final Bitmap blur = Blur.opticalBokeh(small, 6);
                 Bitmap cache = null;
                 if (comp && !customWp) {
                     float scale = lowMem ? 1.0f : OVERSIZE;
@@ -239,8 +241,8 @@ public class SpatialEnvironment extends View {
             canvas.drawBitmap(wallpaper, lSrc, lDst, localPaint);
             Paint veil = new Paint();
             veil.setShader(light
-                    ? new LinearGradient(0, 0, 0, h, Color.argb(26, 242, 239, 233), Color.argb(56, 236, 232, 224), Shader.TileMode.CLAMP)
-                    : new LinearGradient(0, 0, 0, h, Color.argb(18, 0, 0, 0), Color.argb(56, 0, 0, 0), Shader.TileMode.CLAMP));
+                    ? new LinearGradient(0, 0, 0, h, Color.argb(10, 242, 239, 233), Color.argb(26, 236, 232, 224), Shader.TileMode.CLAMP)
+                    : new LinearGradient(0, 0, 0, h, Color.argb(6, 0, 0, 0), Color.argb(24, 0, 0, 0), Shader.TileMode.CLAMP));
             canvas.drawRect(0, 0, w, h, veil);
         } else {
             localPaint.setShader(new LinearGradient(0, 0, 0, h,
@@ -251,10 +253,10 @@ public class SpatialEnvironment extends View {
     }
 
     private void headerShadeThreadSafe(Canvas c, int w, int h) {
-        float sh = h * 0.30f;
+        float sh = h * 0.26f;
         Paint sp = new Paint();
-        sp.setShader(new LinearGradient(0, 0, 0, sh, new int[]{Color.argb(96, 2, 4, 9), Color.argb(34, 2, 4, 9), Color.TRANSPARENT},
-                new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP));
+        sp.setShader(new LinearGradient(0, 0, 0, sh, new int[]{Color.argb(52, 2, 4, 9), Color.argb(14, 2, 4, 9), Color.TRANSPARENT},
+                new float[]{0f, 0.46f, 1f}, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, w, sh, sp);
     }
 
@@ -443,78 +445,112 @@ public class SpatialEnvironment extends View {
         float voice = SpatialOptics.speechEnergy();
         if (focusLight) {
             int r = Color.red(glowColor), g = Color.green(glowColor), b = Color.blue(glowColor);
-            // 1. Soft cinema wall bounce — restrained at rest, swells cleanly with voice
-            float voiceExpand = 1f + voice * 0.28f;
-            float rx = Math.max(w, h) * 0.62f * voiceExpand, ry = rx * 0.78f;
-            int bounceAlpha = Math.min(135, Math.round((light ? 18 : 42) + voice * 46f));
+            // Blend focused film hint softly toward signature Hollywood cinema sapphire
+            int blueR = (r + 14 * 2) / 3;
+            int blueG = (g + 165 * 2) / 3;
+            int blueB = Math.min(255, (b + 245 * 2) / 3);
+            float voiceExpand = 1f + voice * 0.22f;
+
+            // 1. Subtle localized film bounce directly behind focused item (keeps room architecture crisp)
+            float rx = Math.max(w, h) * 0.20f * voiceExpand, ry = rx * 0.68f;
+            int bounceAlpha = Math.min(54, Math.round((light ? 8 : 15) + voice * 26f));
             lightPaint.setColorFilter(filter(Color.argb(bounceAlpha, r, g, b)));
             dst.set(glowX - rx, glowY - ry, glowX + rx, glowY + ry);
             canvas.drawBitmap(lightSprite, null, dst, lightPaint);
 
-            // 2. Refined core behind the focused DVD / tile
-            float core = Math.max(w, h) * 0.22f * (1f + voice * 0.22f);
+            // 2. Signature Hollywood cinema-blue optical core bloom behind focus
+            float core = Math.max(w, h) * 0.125f * (1f + voice * 0.20f);
             if (lite) {
-                int liteAlpha = Math.min(130, Math.round((light ? 16 : 32) + voice * 44f));
-                lightPaint.setColorFilter(filter(Color.argb(liteAlpha, r, g, b)));
-                dst.set(glowX - core, glowY - core * 0.85f, glowX + core, glowY + core * 0.85f);
+                int liteCoreAlpha = Math.min(82, Math.round((light ? 12 : 24) + voice * 30f));
+                lightPaint.setColorFilter(filter(Color.argb(liteCoreAlpha, 14, 165, 245)));
+                dst.set(glowX - core, glowY - core * 0.72f, glowX + core, glowY + core * 0.72f);
                 canvas.drawBitmap(lightSprite, null, dst, lightPaint);
-                if (voice > 0.02f) drawVoiceAura(canvas, w, h, r, g, b, voice);
+
+                // Crisp wide sapphire anamorphic beam (single ultra-fast textured quad on low-tier devices)
+                float lsW = w * 0.48f * voiceExpand, lsH = h * 0.020f * (1f + voice * 0.24f);
+                int lsA = Math.min(115, Math.round((light ? 22 : 52) + voice * 40f));
+                lightPaint.setColorFilter(filter(Color.argb(lsA, 56, 189, 248)));
+                dst.set(glowX - lsW, glowY - lsH, glowX + lsW, glowY + lsH);
+                canvas.drawBitmap(anamorphicSprite, null, dst, lightPaint);
+
+                if (voice > 0.02f) drawVoiceAura(canvas, w, h, 56, 189, 248, voice);
                 if (com.cinetv.launcher.device.NightCare.isVisualActive(getContext())) canvas.drawColor(Color.argb(26, 255, 140, 20), PorterDuff.Mode.SRC_OVER);
                 return;
             }
-            int coreAlpha = Math.min(145, Math.round((light ? 22 : 46) + voice * 50f));
-            lightPaint.setColorFilter(filter(Color.argb(coreAlpha, r, g, b)));
-            dst.set(glowX - core * 1.28f, glowY - core, glowX + core * 1.28f, glowY + core);
+
+            // Full Hollywood Panavision-style multi-stage blue anamorphic lens flare
+            int haloAlpha = Math.min(92, Math.round((light ? 16 : 34) + voice * 34f));
+            lightPaint.setColorFilter(filter(Color.argb(haloAlpha, 14, 145, 240)));
+            dst.set(glowX - core * 1.35f, glowY - core * 0.88f, glowX + core * 1.35f, glowY + core * 0.88f);
             canvas.drawBitmap(lightSprite, null, dst, lightPaint);
 
-            // 3. Delicate anamorphic lens bloom following focus
-            float streakW = w * 0.40f * (1f + voice * 0.34f), streakH = h * 0.052f * (1f + voice * 0.28f);
-            int streakAlpha = Math.min(110, Math.round((light ? 10 : 20) + voice * 38f));
-            lightPaint.setColorFilter(filter(Color.argb(streakAlpha,
-                    Math.min(255, r + 48), Math.min(255, g + 48), Math.min(255, b + 48))));
-            dst.set(glowX - streakW, glowY - streakH, glowX + streakW, glowY + streakH);
+            // 3a. Wide deep-sapphire anamorphic horizontal lens sweep
+            float wideW = w * 0.62f * voiceExpand;
+            float wideH = h * 0.032f * (1f + voice * 0.26f);
+            int wideA = Math.min(110, Math.round((light ? 24 : 54) + voice * 44f));
+            lightPaint.setColorFilter(filter(Color.argb(wideA, 14, 165, 248)));
+            dst.set(glowX - wideW, glowY - wideH, glowX + wideW, glowY + wideH);
+            canvas.drawBitmap(anamorphicSprite, null, dst, lightPaint);
+
+            // 3b. Bright electric sky-blue mid anamorphic beam
+            float midW = w * 0.44f * (1f + voice * 0.20f);
+            float midH = h * 0.012f * (1f + voice * 0.20f);
+            int midA = Math.min(148, Math.round((light ? 34 : 78) + voice * 52f));
+            lightPaint.setColorFilter(filter(Color.argb(midA, 56, 189, 248)));
+            dst.set(glowX - midW, glowY - midH, glowX + midW, glowY + midH);
+            canvas.drawBitmap(anamorphicSprite, null, dst, lightPaint);
+
+            // 3c. Razor white-ice optical filament core right through the focal plane
+            float filW = w * 0.24f * (1f + voice * 0.16f);
+            float filH = h * 0.0046f * (1f + voice * 0.14f);
+            int filA = Math.min(180, Math.round((light ? 42 : 96) + voice * 62f));
+            lightPaint.setColorFilter(filter(Color.argb(filA, 224, 242, 254)));
+            dst.set(glowX - filW, glowY - filH, glowX + filW, glowY + filH);
+            canvas.drawBitmap(anamorphicSprite, null, dst, lightPaint);
+
+            // 3d. Counter-axis optical lens flare ghosts (internal cinema glass reflections)
+            float cx = w * 0.5f, cy = h * 0.5f;
+            float g1x = cx - (glowX - cx) * 0.62f;
+            float g1y = cy - (glowY - cy) * 0.48f;
+            float g1r = Math.min(w, h) * 0.042f;
+            lightPaint.setColorFilter(filter(Color.argb(light ? 12 : 24, 56, 189, 248)));
+            dst.set(g1x - g1r * 1.45f, g1y - g1r * 0.72f, g1x + g1r * 1.45f, g1y + g1r * 0.72f);
             canvas.drawBitmap(lightSprite, null, dst, lightPaint);
 
-            // 4. Subtle moving room aurora sweep
-            float auroraX = w * (0.50f + 0.28f * (float) Math.sin(ambientPhase));
-            float auroraY = h * (0.28f + 0.14f * (float) Math.cos(ambientPhase * 1.2f));
-            float arx = w * 0.52f * (1f + voice * 0.18f), ary = h * 0.28f * (1f + voice * 0.22f);
-            int auroraAlpha = Math.min(95, Math.round((light ? 8 : 16) + voice * 34f));
-            int ar = Math.min(255, (r * 3 + 120) / 4);
-            int ag = Math.min(255, (g * 3 + 160) / 4);
-            int ab = Math.min(255, (b * 3 + 220) / 4);
-            lightPaint.setColorFilter(filter(Color.argb(auroraAlpha, ar, ag, ab)));
-            dst.set(auroraX - arx, auroraY - ary, auroraX + arx, auroraY + ary);
+            float g2x = cx - (glowX - cx) * 1.08f;
+            float g2y = cy - (glowY - cy) * 0.85f;
+            float g2r = Math.min(w, h) * 0.022f;
+            lightPaint.setColorFilter(filter(Color.argb(light ? 10 : 20, 186, 230, 253)));
+            dst.set(g2x - g2r * 1.8f, g2y - g2r * 0.65f, g2x + g2r * 1.8f, g2y + g2r * 0.65f);
             canvas.drawBitmap(lightSprite, null, dst, lightPaint);
 
-            // 5. Soft peripheral bokeh orbs
+            // 4. Subtle Hollywood sapphire corner lens bokeh glints
             float minDim = Math.min(w, h);
             for (int i = 0; i < ORB_X.length; i++) {
                 float p = ambientPhase * ORB_SPD[i] + i * 0.9f;
-                float ox = w * ORB_X[i] + (float) Math.sin(p) * w * 0.036f;
-                float oy = h * ORB_Y[i] + (float) Math.cos(p * 0.85f) * h * 0.042f;
-                float rad = minDim * ORB_R[i] * (0.88f + 0.14f * (float) Math.sin(p * 1.6f) + voice * 0.34f);
-                int oa = Math.min(72, Math.round((light ? 8 : 14) + 5f * (float) Math.sin(p * 1.3f) + voice * 28f));
-                int or_ = (i & 1) == 0 ? Math.min(255, r + 55) : Math.min(255, (r + 225) / 2);
-                int og_ = (i & 1) == 0 ? Math.min(255, g + 55) : Math.min(255, (g + 235) / 2);
-                int ob_ = (i & 1) == 0 ? Math.min(255, b + 55) : Math.min(255, (b + 255) / 2);
-                lightPaint.setColorFilter(filter(Color.argb(Math.max(4, oa), or_, og_, ob_)));
-                dst.set(ox - rad, oy - rad, ox + rad, oy + rad);
+                float ox = w * ORB_X[i] + (float) Math.sin(p) * w * 0.016f;
+                float oy = h * ORB_Y[i] + (float) Math.cos(p * 0.85f) * h * 0.018f;
+                float rad = minDim * ORB_R[i] * (0.90f + 0.10f * (float) Math.sin(p * 1.6f) + voice * 0.22f);
+                int oa = Math.min(34, Math.round((light ? 5 : 11) + 2f * (float) Math.sin(p * 1.3f) + voice * 18f));
+                int or_ = (i & 1) == 0 ? 56 : Math.min(255, (blueR + 186) / 2);
+                int og_ = (i & 1) == 0 ? 189 : Math.min(255, (blueG + 230) / 2);
+                int ob_ = (i & 1) == 0 ? 248 : 255;
+                lightPaint.setColorFilter(filter(Color.argb(Math.max(2, oa), or_, og_, ob_)));
+                dst.set(ox - rad * 1.25f, oy - rad * 0.85f, ox + rad * 1.25f, oy + rad * 0.85f);
                 canvas.drawBitmap(lightSprite, null, dst, lightPaint);
             }
 
-            // 6. Selected genre's graceful chromatic reflection across the showcase stage
+            // 5. Selected genre's localized chromatic reflection along the showcase strip
             if (genreWashStrength > 0.015f) {
                 drawGenreShowcaseWash(canvas, w, h, voice);
             }
 
-            // 7. Voice-reactive floor/horizon cinema aura when Gamze speaks
+            // 6. Voice-reactive floor/horizon cinema aura when Gamze speaks
             if (voice > 0.015f) {
-                drawVoiceAura(canvas, w, h, r, g, b, voice);
+                drawVoiceAura(canvas, w, h, blueR, blueG, blueB, voice);
             }
         } else if (voice > 0.015f) {
-            int r = Color.red(glowColor), g = Color.green(glowColor), b = Color.blue(glowColor);
-            drawVoiceAura(canvas, w, h, r, g, b, voice);
+            drawVoiceAura(canvas, w, h, 56, 189, 248, voice);
         }
         if (com.cinetv.launcher.device.NightCare.isVisualActive(getContext())) {
             // Gentle warm amber/sepia eye-care tone for late night movie viewing
@@ -541,25 +577,24 @@ public class SpatialEnvironment extends View {
         canvas.drawBitmap(lightSprite, null, dst, lightPaint);
     }
 
-    /** Elegant wide shelf-stage reflection bathed in the selected category/genre's signature color. */
+    /** Localized shelf-stage reflection bathed in the selected category/genre's signature color. */
     private void drawGenreShowcaseWash(Canvas canvas, int w, int h, float voice) {
         int gr = Color.red(genreWashColor), gg = Color.green(genreWashColor), gb = Color.blue(genreWashColor);
-        float strength = genreWashStrength * (1f + voice * 0.24f);
-        // Upper-stage showcase wash centered behind the title & shelf deck
+        float strength = genreWashStrength * (1f + voice * 0.20f);
         float sx = w * 0.50f;
-        float sy = h * 0.34f;
-        float srx = w * 0.60f;
-        float sry = h * 0.26f;
-        int topAlpha = Math.min(90, Math.round((light ? 14f : 26f) * strength));
+        float sy = h * 0.42f;
+        float srx = w * 0.34f;
+        float sry = h * 0.10f;
+        int topAlpha = Math.min(44, Math.round((light ? 8f : 14f) * strength));
         lightPaint.setColorFilter(filter(Color.argb(topAlpha, gr, gg, gb)));
         dst.set(sx - srx, sy - sry, sx + srx, sy + sry);
         canvas.drawBitmap(lightSprite, null, dst, lightPaint);
 
         // Delicate lower shelf-rail rim reflection tying the active genre chip to the showcase
-        float ry = h * 0.66f;
-        float rrx = w * 0.54f;
-        float rry = h * 0.10f;
-        int railAlpha = Math.min(82, Math.round((light ? 12f : 22f) * strength));
+        float ry = h * 0.67f;
+        float rrx = w * 0.38f;
+        float rry = h * 0.048f;
+        int railAlpha = Math.min(40, Math.round((light ? 8f : 14f) * strength));
         lightPaint.setColorFilter(filter(Color.argb(railAlpha,
                 Math.min(255, gr + 32), Math.min(255, gg + 32), Math.min(255, gb + 32))));
         dst.set(sx - rrx, ry - rry, sx + rrx, ry + rry);
@@ -567,19 +602,19 @@ public class SpatialEnvironment extends View {
     }
 
     /**
-     * A soft shade under the header so the clock, date and shelf title read on every photographic theme.
+     * A subtle shade under the top bar so the clock and status read clearly without dimming room architecture.
      * Baked into the cached backdrop: it costs nothing per frame.
      */
     private LinearGradient headerShadeShader;
     private int headerShadeHeight = -1;
 
     private void headerShade(Canvas c, int w, int h) {
-        float sh = h * 0.30f;
+        float sh = h * 0.26f;
         if (headerShadeShader == null || headerShadeHeight != h) {
             headerShadeHeight = h;
             headerShadeShader = new LinearGradient(0, 0, 0, sh,
-                    new int[]{Color.argb(96, 2, 4, 9), Color.argb(34, 2, 4, 9), Color.TRANSPARENT},
-                    new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP);
+                    new int[]{Color.argb(52, 2, 4, 9), Color.argb(14, 2, 4, 9), Color.TRANSPARENT},
+                    new float[]{0f, 0.46f, 1f}, Shader.TileMode.CLAMP);
         }
         shadePaint.setShader(headerShadeShader);
         c.drawRect(0, 0, w, sh, shadePaint);
@@ -612,10 +647,10 @@ public class SpatialEnvironment extends View {
             if (toneVeil == null || toneVeilHeight != h || toneVeilLight != light) {
                 toneVeilLight = light;
                 toneVeil = new Paint();
-                // Gentle readability veil that keeps room artwork crisp and clearly legible.
+                // Whisper-light readability veil that preserves room architecture crispness.
                 toneVeil.setShader(light
-                        ? new LinearGradient(0, 0, 0, h, Color.argb(26, 242, 239, 233), Color.argb(56, 236, 232, 224), Shader.TileMode.CLAMP)
-                        : new LinearGradient(0, 0, 0, h, Color.argb(18, 0, 0, 0), Color.argb(56, 0, 0, 0), Shader.TileMode.CLAMP));
+                        ? new LinearGradient(0, 0, 0, h, Color.argb(10, 242, 239, 233), Color.argb(26, 236, 232, 224), Shader.TileMode.CLAMP)
+                        : new LinearGradient(0, 0, 0, h, Color.argb(6, 0, 0, 0), Color.argb(24, 0, 0, 0), Shader.TileMode.CLAMP));
                 toneVeilHeight = h;
             }
             canvas.drawRect(0, 0, w, h, toneVeil);
@@ -729,12 +764,36 @@ public class SpatialEnvironment extends View {
         for (int y = 0; y < size; y++) {
             for (int x = 0; x < size; x++) {
                 float d = (float) Math.hypot(x - c, y - c) / c;
-                float a = d >= 1f ? 0f : (float) Math.pow(1f - d, 1.8f);
+                float a = d >= 1f ? 0f : (float) Math.pow(1f - d, 2.75f);
                 int alpha = Math.max(0, Math.min(255, Math.round(a * 255f + (rnd.nextFloat() - 0.5f) * 3f)));
                 px[y * size + x] = Color.argb(alpha, 255, 255, 255);
             }
         }
         b.setPixels(px, 0, size, 0, 0, size, size);
+        return b;
+    }
+
+    /** Crisp horizontal anamorphic optical streak bitmap with smooth feathered falloff (zero banding). */
+    private static Bitmap anamorphicFlareSprite(int w, int h) {
+        Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        int[] px = new int[w * h];
+        java.util.Random rnd = new java.util.Random(7);
+        float cx = (w - 1) * 0.5f;
+        float cy = (h - 1) * 0.5f;
+        for (int y = 0; y < h; y++) {
+            float dy = Math.abs(y - cy) / Math.max(1f, cy);
+            float vy = dy >= 1f ? 0f : (float) Math.exp(-dy * dy * 4.6f) * (1f - dy * dy);
+            for (int x = 0; x < w; x++) {
+                float dx = Math.abs(x - cx) / Math.max(1f, cx);
+                float hx = dx >= 1f ? 0f : (float) Math.pow(1f - dx, 2.25f);
+                // Subtle optical aperture pinch near the core so streak tapers authentically
+                float pinch = 1f - 0.25f * dx;
+                float a = hx * Math.max(0f, vy * pinch + (1f - dy) * 0.14f * hx * hx);
+                int alpha = Math.max(0, Math.min(255, Math.round(a * 255f + (rnd.nextFloat() - 0.5f) * 2.5f)));
+                px[y * w + x] = Color.argb(alpha, 255, 255, 255);
+            }
+        }
+        b.setPixels(px, 0, w, 0, 0, w, h);
         return b;
     }
 }

@@ -1,5 +1,26 @@
 # Sürüm notları · Release notes
 
+## 1.0.0.68
+
+- **Mavi Hollywood Anamorphic Lens Flare & Sinema Işıklandırması (`SpatialEnvironment`, `DvdOpeningView`, `remote/index.html`):**
+  - Arka plan parıltısı tüm TV ve mobil arayüzde sinematik safir/buz mavisi anamorphic mercek parlamasına (`#0EA5E9` / `#38BDF8` / `#E0F2FE`) dönüştürüldü; çok katmanlı yatay mercek çizgisi, optik çekirdek ve karşı eksen mercek yansımaları (lens ghosts) sıfır kare başı bellek ayırımıyla eklendi.
+- **Lineer-Işık f/1.8 Optik Alan Derinliği & `.poster-glass` Odak Geçişleri (`Blur`, `PosterShelf`, `DvdCase`, `DvdCaseView`, `DvdOpeningView`, `remote/index.html`):**
+  - Tüm donanım katmanlarında düşük performanslı cihazları yormadan çalışan lineer-ışık (`Blur.opticalBokeh`) f/1.8 optik bulanıklık eklendi; merkezdeki DVD tamamen net kalırken yanlara doğru doğal diyafram bulanıklığı artar ve DVD açıldığında arkadaki sahne f/1.8 bokeh ile görünürlüğünü korur.
+  - Web arayüzündeki `.poster-glass` kartları odaklandığında öne doğru keskinleşip dış kenarları ve komşu kartları CSS `backdrop-filter`, `filter` ve 3D `transform` geçişleriyle f/1.8 alan derinliğine iter.
+- **Yeni 2 Aşamalı Modern Hollywood Açılış Animasyonu (`intro.html`, `HomeScreen`):**
+  - Hem 3D Three.js sahnesi hem de düşük RAM'li cihazlar için yerel katman yeniden tasarlandı: önce mavi anamorphic ışık çizgisiyle **ALPTUĞ DAĞ** belirir, ardından sığ alan derinliğiyle çözülerek titanyum/safir 3D amblem eşliğinde **CineTV** açılışını sunar.
+
+## 1.0.0.67
+
+- **Vitrin Başlığı Görünürlüğü & Dengeli DVD Kutu Aralığı (`HomeScreen`, `ShelfTitleView`, `PosterShelf`):**
+  - Üst başlık katman sıralaması (Z-order) ve negatif üst boşluklar düzeltilerek vitrin tür başlığının (`ShelfTitleView`) diğer katmanların altında kalması tamamen giderildi; 3D kabartma ve harf aralığı için ölçüm boşluğu artırıldı.
+  - Vitrindeki merkez DVD kutusu odakta değilken komşu kutularla arasındaki yatay mesafe sıkılaştırıldı ve odak geçişine bağlı olarak raf zeminiyle birlikte pürüzsüz biçimde daraltıldı.
+- **Gerçekçi 3D Mimari Oda Mekanları, Kısılmış Dış Işımalar & Bütünleşik Vitrin Kompoziti (`ThemeArt`, `Closet`, `SpatialEnvironment`, `Glow`, `ShelfSet`, `DvdCaseView`, `AppGrid`, `AllApps`):**
+  - Tüm 6 oda arka planı (Liquid Glass, Brushed Titanium, Cinema Hall, Film Closet, Neon Night, Red Carpet) vitrin rafının ufuk çizgisiyle (`H * 0.67`) hizalı tek nokta perspektifli tavan/korniş, sütun/pervaz ve perspektif zemin derzleriyle gerçek fiziksel mekanlara dönüştürüldü; arka plan çizimini boğan ağır perde ve geniş dış ışımalar daraltıldı.
+  - DVD kutuları ve raf mobilyaları artık her odanın ortam ışığı yansımasını ve oda tonuna uyumlu zemin gölgelerini paylaşır; açık oda (`closet`) raf kenarındaki kirli gri gölgeleme giderildi.
+- **Koleksiyon Kalitesinde Yeni DVD Sırt Tasarımı (`DvdCase`, `SpatialAndGuardTest`):**
+  - Çok duraklı parlak sırt stoku, stüdyo üst başlık bloğu, film rengine uyumlu metalik folyo ayraç çizgileri, film logosu veya aralıklı folyo tipografi, 7 duraklı silindirik sarım gölgelemesi, `#001..#999` katalog numarası (`computeSpineCatalogNumber`), yapım yılı, `UHD · DTS` damgası ve metalik barkod plakası eklendi.
+
 ## 1.0.0.66
 
 - **TTS Kaynağı `canberk7/ema-lightning` (48 kHz) ile Değiştirildi (`EmaLightningTts`, `Panels`, `Prefs`):**

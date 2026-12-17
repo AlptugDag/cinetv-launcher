@@ -27,7 +27,7 @@ import java.util.Random;
  */
 final class Closet {
     private static final int W = 1920, H = 1080;
-    private static final int VERSION = 9;
+    private static final int VERSION = 10;
 
     private static final String[] TITLES = {
             "Seven Samurai", "8½", "The Seventh Seal", "Persona", "Rashomon", "Tokyo Story", "Wild Strawberries",
@@ -142,11 +142,24 @@ final class Closet {
             c.drawOval(new RectF(sx - 14f, BT * 0.38f, sx + 14f, BT * 0.51f), bulb);
         }
 
+        // Architectural gallery cornice molding & brushed pewter horizon datum line behind main showcase shelf
+        Paint cornice = p();
+        cornice.setShader(new LinearGradient(0, BT - 5f, 0, BT + 8f,
+                new int[]{Color.argb(115, 255, 255, 252), Color.argb(85, 168, 162, 150), Color.TRANSPARENT},
+                new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
+        c.drawRect(BL, BT - 5f, BR, BT + 8f, cornice);
+
+        float datumY = H * 0.675f;
+        Paint datum = p();
+        datum.setStrokeWidth(1.5f);
+        datum.setColor(Color.argb(86, 154, 148, 138));
+        c.drawLine(BL, datumY, BR, datumY, datum);
+
         // Gentle architectural top/bottom contrast scrim preserving crisp kirli beyaz visibility
         Paint fall = p();
         fall.setShader(new LinearGradient(0, 0, 0, H,
-                new int[]{Color.argb(60, 26, 28, 32), Color.TRANSPARENT, Color.TRANSPARENT, Color.argb(80, 24, 26, 30)},
-                new float[]{0f, 0.20f, 0.75f, 1f}, Shader.TileMode.CLAMP));
+                new int[]{Color.argb(36, 26, 28, 32), Color.TRANSPARENT, Color.TRANSPARENT, Color.argb(52, 24, 26, 30)},
+                new float[]{0f, 0.18f, 0.78f, 1f}, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, W, H, fall);
 
         depthOfField(out, c);
@@ -154,17 +167,17 @@ final class Closet {
         // Fine 35mm gallery chalk/plaster grain (scaled per performance tier)
         Paint grain = new Paint();
         int grainIters = com.cinetv.launcher.device.PerformanceProfile.tier(ctx) == com.cinetv.launcher.device.PerformanceProfile.Tier.LOW ? 10000
-                : (com.cinetv.launcher.device.PerformanceProfile.tier(ctx) == com.cinetv.launcher.device.PerformanceProfile.Tier.MID ? 30000 : 56000);
+                : (com.cinetv.launcher.device.PerformanceProfile.tier(ctx) == com.cinetv.launcher.device.PerformanceProfile.Tier.MID ? 26000 : 48000);
         for (int i = 0; i < grainIters; i++) {
-            grain.setColor(r.nextBoolean() ? Color.argb(11, 255, 255, 252) : Color.argb(9, 40, 42, 46));
+            grain.setColor(r.nextBoolean() ? Color.argb(10, 255, 255, 252) : Color.argb(8, 40, 42, 46));
             c.drawPoint(r.nextInt(W), r.nextInt(H), grain);
         }
 
         // Subtle neutral architectural gallery vignette (keeps kirli beyaz bright and legible)
         Paint vig = p();
-        vig.setShader(new RadialGradient(VX, VY, W * 0.74f,
-                new int[]{Color.TRANSPARENT, Color.argb(16, 46, 48, 52), Color.argb(68, 30, 32, 36)},
-                new float[]{0f, 0.64f, 1f}, Shader.TileMode.CLAMP));
+        vig.setShader(new RadialGradient(VX, VY, W * 0.76f,
+                new int[]{Color.TRANSPARENT, Color.argb(12, 46, 48, 52), Color.argb(46, 30, 32, 36)},
+                new float[]{0f, 0.66f, 1f}, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, W, H, vig);
     }
 
