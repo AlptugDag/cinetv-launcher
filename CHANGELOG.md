@@ -1,13 +1,18 @@
 # Sürüm notları · Release notes
 
-## 1.0.0.69
+## 1.0.0.70
 
 - **Ekran Kapanırken ve Ekran Koruyucuda TTS Susturma, Proaktif Gamze & Telaffuz İyileştirmeleri (`EmaLightningTts`, `MainActivity`, `TvKeyInterceptorService`, `DeviceTweaks`, `ClockDream`, `ScreensaverActivity`):**
   - TV ekranı kapanırken (`ACTION_SCREEN_OFF`, güç/uyku tuşu, `sleepPanel`) ve ekran koruyucu (`Home` ekran koruyucusu, `ClockDream`, `ScreensaverActivity`) etkinken devam eden TTS seslendirmesi anında durdurulur ve arka plan/sistem uyku geçişlerindeki yanlış tetiklemeler (`onPause` ekran koruyucu kapanışı vb.) dahil tüm yeni konuşmalar engellenir.
   - Rafta bir film üzerinde duraksandığında proaktif sohbet/öneri akışı yeniden canlandırıldı, açılış selamlama aralığı dengelendi (`15 dk`), `"Cuma"` kelimesinin sonundaki uzun ünlü EMA TTS akışında doğal okunacak şekilde kalibre edildi ve çoklu Gradio ayna geçiş süreleri hızlandırıldı.
+- **Uygulama Tepsisi Konum Sabitleme, Metalik Logo Dokusu & Neon Glow Geri Kazanımı (`AppGrid`, `AppArtwork`, `Glow`, `AllApps`):**
+  - Ana ekran uygulama tepsisinde sağa/sola kaydırma sırasında yeni odaklanan kartın önceki komşu ötelemesinde (`translationX`) takılı kalıp yan kartlarla hizasını bozması satır geneli deterministik hizalamayla giderildi; ilk/son kart tuş dinleyici çakışmaları temizlendi.
+  - Tüm uygulama logolarında fırçalanmış platin/metalik parlaklık, çok katmanlı marka neon haleleri (`Glow.bloom` + `drawMetallicBadge` + üçüncü parti ikon parlaklığı) ve odak parıltı şiddeti geri kazandırıldı.
 - **Gerçek Optik Alan Derinliği (DoF), 32-bit Kutu Fırınlama & Vitrin Başlığı Yerleşim Düzeltmeleri (`DvdCase`, `DvdCaseView`, `DvdOpeningView`, `PosterShelf`, `HomeScreen`, `ShelfTitleView`):**
   - Raf üzerindeki DVD kutuları 32-bit dither ile yeniden işlenerek 8-bit kareleşme (posterization/blocky blur) giderildi; yakın yan kutu ile en dış kutu arasındaki bulanıklık oranı tam `1.25x` optik eğriye ayarlandı ve açık DVD kutusunun arka plan bulanıklığı gerçekçi f/2.0 kamera derinliğine yumuşatıldı.
   - Vitrin başlığının odaklanan merkez DVD kutusu veya sağ üst yapay zekâ kartı altında gizlenmesi engellendi.
+- **CI Sürüm Testi & Gradle Güncellemesi (`SpatialAndGuardTest`, `gradle-wrapper.properties`, `build.gradle`):**
+  - `SpatialAndGuardTest` açılış bokeh birim testi yeni sığ optik alan derinliği parametreleriyle eşleştirildi (`AppGrid` yatay hizalama testi eklendi) ve Gradle sarmalayıcısı güncel `9.9.4` (AGP `9.5.3`) sürümüne yükseltildi.
 
 ## 1.0.0.68
 
