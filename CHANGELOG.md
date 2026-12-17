@@ -1,5 +1,13 @@
 # Sürüm notları · Release notes
 
+## 1.0.0.66
+
+- **TTS Kaynağı `canberk7/ema-lightning` (48 kHz) ile Değiştirildi (`EmaLightningTts`, `Panels`, `Prefs`):**
+  - Sistemdeki birincil ses sentezi kaynağı doğrudan `github.com/canberk7/ema-lightning` (`canberkkkkkk-ema-lightning.hf.space/gradio_api/call/synthesize`) üzerinde çalışan **48 kHz** stüdyo akışına geçirildi; Gemini TTS önceliği kaldırıldı ve ölü ayna adresi temizlenerek canlı CPU/ZeroGPU yedek aynalar eklendi.
+  - Eski 24 kHz önbellekten ayrılan `ema48_` önbellek anahtarı, önbelleğe yazmadan önce `RIFF/WAVE` başlık doğrulaması (`isValidWaveAudio`), konuşma kesildiğinde HTTP akışını anında durduran iptal kontrolü ve yeni dijital platform/ses terimi telaffuzları (`EMA-Lightning`, `MUBI`, `EXXEN`, `Spotify`, `Disney+`, `Apple TV+`, `eARC`, `MiniLED`, `Soundbar`, `Tizen`) eklendi.
+- **Mobil Arayüz & Keşfet Vitrini İyileştirmeleri (`remote/index.html`, `remote/sw.js`):**
+  - Keşfet ana sayfasındaki 3D DVD kutusu tamamen kaldırılarak sade ve hızlı Apple Liquid Glass afiş ızgarası korundu; masaüstü/klavye odak ve üzerine gelme (`:hover` / `:focus-visible`) parıltı geçişleri iyileştirildi.
+
 ## 1.0.0.65
 
 - **Canlı 3D Optik Motor, Fotogerçekçi Alan Derinliği & Hareketli Atmosfer (`SpatialEnvironment`, `DvdCaseView`, `PosterShelf`, `DvdOpeningView`, `GlassBevelView`, `Controls`, `TimepieceObservatory`, `GlassKeyboard`):**

@@ -170,7 +170,7 @@ const server = http.createServer((req, res) => {
         name: 'CineTV Salon',
         ip: '192.168.1.50',
         port: 3000,
-        version: '1.0.0.65',
+        version: '1.0.0.66',
         theme: 'glass',
         themeName: 'Liquid Glass',
         accent: '#8AD8FF',

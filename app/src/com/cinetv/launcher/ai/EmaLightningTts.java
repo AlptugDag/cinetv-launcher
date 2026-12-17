@@ -43,13 +43,14 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Gamze's voice: Turkish neural speech from {@code canberkkkkkk/ema-lightning} (24 kHz flow matching),
- * synthesised on public Hugging Face Spaces directly on every CineTV device without falling back to the TV's native TTS.
+ * Gamze's voice: Turkish neural speech from {@code github.com/canberk7/ema-lightning}
+ * ({@code canberkkkkkk/ema-lightning}, 48 kHz flow matching), synthesised directly for every CineTV
+ * device with multi-space failover and Android native TTS as an offline emergency safety net.
  *
  * <ul>
  *   <li><b>Talks like a person, not a page:</b> a reply is split into sentences and synthesised in parallel;
  *       the first sentence plays as soon as it is ready while the remaining sentences finish in the background.</li>
- *   <li><b>Instant fillers & game pre-warming:</b> short phrases and game announcements are synthesised ahead of time
+ *   <li><b>Instant fillers &amp; game pre-warming:</b> short phrases and game announcements are synthesised ahead of time
  *       and cached on disk so they play with zero latency.</li>
  *   <li><b>Knows when she's done:</b> {@link #speak(Context, CharSequence, Runnable)} calls back after
  *       the last word, so a question can reopen the microphone or advance the game.</li>
@@ -58,17 +59,22 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class EmaLightningTts {
 
     private static final String TAG = "CineTvEmaTts";
+    public static final String SOURCE_REPO_URL = "https://github.com/canberk7/ema-lightning";
     public static final String MODEL_ID = "canberkkkkkk/ema-lightning";
     public static final String MODEL_URL = "https://huggingface.co/canberkkkkkk/ema-lightning";
 
-    /** CPU Space: no GPU quota, ~0.5 s per sentence. Tried first. */
-    private static final String CPU_SPACE = "https://mrfakename-ema-lightning.hf.space/gradio_api/call/speak";
-    /** ZeroGPU Space: fast, backup space. */
-    private static final String GPU_SPACE = "https://hugging-apps-ema-lightning.hf.space/gradio_api/call/synthesize";
-    private static final long SKIP_FAILED_MS = 15_000L;
-    private static volatile long cpuFailedAt = -SKIP_FAILED_MS, gpuFailedAt = -SKIP_FAILED_MS;
+    /** Official EMA Lightning Space from canberk7/ema-lightning (ZeroGPU, native 48 kHz). */
+    public static final String OFFICIAL_SPACE = "https://canberkkkkkk-ema-lightning.hf.space/gradio_api/call/synthesize";
+    /** Fast CPU mirror with zero GPU quota limit (48 kHz). */
+    private static final String MIRROR_CPU_SPACE = "https://mrfakename-ema-lightning.hf.space/gradio_api/call/speak";
+    /** Secondary ZeroGPU backup mirror (48 kHz). */
+    private static final String MIRROR_BACKUP_SPACE = "https://yavuzmtr-ema-lightning.hf.space/gradio_api/call/speak";
+    private static final long SKIP_FAILED_MS = 60_000L;
+    private static volatile long officialFailedAt = -SKIP_FAILED_MS;
+    private static volatile long mirrorCpuFailedAt = -SKIP_FAILED_MS;
+    private static volatile long mirrorBackupFailedAt = -SKIP_FAILED_MS;
 
-    private static final int SAMPLE_RATE = 24000;
+    public static final int SAMPLE_RATE = 48000;
     private static final int MAX_CACHE_FILES = 128;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
@@ -102,7 +108,7 @@ public final class EmaLightningTts {
         }
     };
 
-    // Offline safety net: Android native TextToSpeech (used only if Gemini Native TTS & EMA remote spaces fail/offline)
+    // Offline safety net: Android native TextToSpeech (used only if EMA Lightning remote synthesis fails/offline)
     private static final Object NATIVE_LOCK = new Object();
     private static volatile TextToSpeech nativeTts;
     private static volatile boolean nativeReady;
@@ -119,18 +125,12 @@ public final class EmaLightningTts {
         return Math.max(0.85f, Math.min(1.30f, v));
     }
 
-    /** Returns preferred Gemini prebuilt voice name (default "Aoede"). */
-    public static String geminiVoice(Context ctx) {
-        if (ctx == null) return "Aoede";
-        String v = Prefs.get(ctx).getString("tts_gemini_voice", "Aoede");
-        return (v == null || v.trim().isEmpty()) ? "Aoede" : v.trim();
-    }
-
-    /** Returns voice engine mode: "auto" (Gemini Native -> EMA -> System), "gemini", "ema", or "system". */
+    /** Returns voice engine mode: "ema" (canberk7/ema-lightning, default) or "system" (offline TV TTS). */
     public static String engineMode(Context ctx) {
-        if (ctx == null) return "auto";
-        String m = Prefs.get(ctx).getString("tts_engine", "auto");
-        return (m == null || m.trim().isEmpty()) ? "auto" : m.trim();
+        if (ctx == null) return "ema";
+        String m = Prefs.get(ctx).getString("tts_engine", "ema");
+        if ("system".equalsIgnoreCase(m)) return "system";
+        return "ema";
     }
 
     private EmaLightningTts() {}
@@ -280,7 +280,7 @@ public final class EmaLightningTts {
                     }
                     File wav = null;
                     try {
-                        wav = futures.get(i).get(10, TimeUnit.SECONDS);
+                        wav = futures.get(i).get(14, TimeUnit.SECONDS);
                     } catch (Throwable ignored) {
                         futures.get(i).cancel(true);
                     }
@@ -499,6 +499,11 @@ public final class EmaLightningTts {
                 .replaceAll("(?i)\\bAirPlay(?='|\\b)", "Eır Pley")
                 .replaceAll("(?i)\\bTizenTube(?='|\\b)", "Tayzın Tub")
                 .replaceAll("(?i)\\bNuvio(?='|\\b)", "Nuvyo")
+                .replaceAll("(?i)\\bEMA[-\\s]?Lightning\\b", "Ema Laytning")
+                .replaceAll("(?i)\\beARC(?='|\\b)", "i Ark")
+                .replaceAll("(?i)\\bMini-?LED(?='|\\b)", "Mini Led")
+                .replaceAll("(?i)\\bApple\\s*TV\\+", "Epıl Tivi Plas")
+                .replaceAll("(?i)\\bDisney\\+", "Dizni Plas")
                 .replaceAll("(?i)\\bABD(?='|\\b)", "A Be De")
                 .replaceAll("(?i)\\bBBC(?='|\\b)", "Bi Bi Si")
                 .replaceAll("(?i)\\bHBO(?='|\\b)", "Eyç Bi O")
@@ -761,11 +766,9 @@ public final class EmaLightningTts {
         File dir = new File(ctx.getCacheDir(), "ema_tts");
         if (!dir.exists()) //noinspection ResultOfMethodCallIgnored
             dir.mkdirs();
-        String mode = engineMode(ctx);
-        String voice = geminiVoice(ctx);
-        boolean tryGemini = LlmClient.isConfigured(ctx) && ("auto".equalsIgnoreCase(mode) || "gemini".equalsIgnoreCase(mode));
-        String cacheKey = (tryGemini ? "gem_" + voice + "_" : "ema_") + text;
-        File cached = new File(dir, sha256(cacheKey) + ".wav");
+        if ("system".equalsIgnoreCase(engineMode(ctx))) return null;
+
+        File cached = new File(dir, sha256("ema48_" + text) + ".wav");
         if (cached.exists() && cached.length() > 512) {
             //noinspection ResultOfMethodCallIgnored
             cached.setLastModified(System.currentTimeMillis());
@@ -773,38 +776,28 @@ public final class EmaLightningTts {
         }
         if (gen != GENERATION.get() || !online(ctx)) return null;
 
+        // Primary & exclusive neural TTS source: canberk7/ema-lightning (48 kHz flow matching)
+        long now = SystemClock.elapsedRealtime();
+        String wavUrl = null;
+        if (now - officialFailedAt > SKIP_FAILED_MS) {
+            wavUrl = callGradioSpace(OFFICIAL_SPACE, payload(text, true), gen);
+            if (wavUrl == null && gen == GENERATION.get()) officialFailedAt = now;
+        }
+        if (wavUrl == null && gen == GENERATION.get() && now - mirrorCpuFailedAt > SKIP_FAILED_MS) {
+            wavUrl = callGradioSpace(MIRROR_CPU_SPACE, payload(text, false), gen);
+            if (wavUrl == null && gen == GENERATION.get()) mirrorCpuFailedAt = now;
+        }
+        if (wavUrl == null && gen == GENERATION.get() && now - mirrorBackupFailedAt > SKIP_FAILED_MS) {
+            wavUrl = callGradioSpace(MIRROR_BACKUP_SPACE, payload(text, false), gen);
+            if (wavUrl == null && gen == GENERATION.get()) mirrorBackupFailedAt = now;
+        }
+
         byte[] wavBytes = null;
-        // Tier 1: Google Gemini Native Neural TTS (zero cold-start, broadcast-grade Turkish/English prosody)
-        if (tryGemini) {
-            wavBytes = LlmClient.synthesizeGeminiTts(ctx, text, voice, false);
+        if (wavUrl != null && gen == GENERATION.get()) {
+            wavBytes = downloadBytes(wavUrl, 8_500, gen);
         }
 
-        // Tier 2: EMA Lightning Neural TTS (free zero-key Hugging Face flow-matching neural speech)
-        if ((wavBytes == null || wavBytes.length <= 512) && gen == GENERATION.get() && !"gemini".equalsIgnoreCase(mode)) {
-            File emaCached = new File(dir, sha256("ema_" + text) + ".wav");
-            if (emaCached.exists() && emaCached.length() > 512) {
-                //noinspection ResultOfMethodCallIgnored
-                emaCached.setLastModified(System.currentTimeMillis());
-                return emaCached;
-            }
-            long now = SystemClock.elapsedRealtime();
-            String wavUrl = null;
-            // Fast single pass per healthy space (never 4x sequential blocking retries inside one utterance)
-            if (now - cpuFailedAt > SKIP_FAILED_MS) {
-                wavUrl = callGradioSpace(CPU_SPACE, payload(text, true), gen);
-                if (wavUrl == null && gen == GENERATION.get()) cpuFailedAt = now;
-            }
-            if (wavUrl == null && gen == GENERATION.get() && now - gpuFailedAt > SKIP_FAILED_MS) {
-                wavUrl = callGradioSpace(GPU_SPACE, payload(text, false), gen);
-                if (wavUrl == null && gen == GENERATION.get()) gpuFailedAt = now;
-            }
-            if (wavUrl != null && gen == GENERATION.get()) {
-                wavBytes = downloadBytes(wavUrl, 8_000);
-                cached = emaCached;
-            }
-        }
-
-        if (wavBytes == null || wavBytes.length <= 512 || gen != GENERATION.get()) return null;
+        if (!isValidWaveAudio(wavBytes) || gen != GENERATION.get()) return null;
         File tmp = new File(dir, cached.getName() + ".tmp");
         try (FileOutputStream fos = new FileOutputStream(tmp)) {
             fos.write(wavBytes);
@@ -828,15 +821,20 @@ public final class EmaLightningTts {
         }
     }
 
-    /** Both Spaces take (text, speed, seed, ...): the CPU one adds a "randomize" flag before the sample rate. */
-    private static String payload(String text, boolean cpu) {
+    /**
+     * Official canberk7/ema-lightning (/synthesize) takes [text, speed, seed, sample_rate];
+     * community /speak mirrors add a "randomize" boolean before sample_rate.
+     */
+    private static String payload(String text, boolean official) {
         try {
             JSONArray data = new JSONArray().put(text).put(1.0).put(0);
-            if (cpu) data.put(false);
+            if (!official) data.put(false);
             data.put(SAMPLE_RATE);
             return new JSONObject().put("data", data).toString();
         } catch (Throwable t) {
-            return "{\"data\":[\"Merhaba\",1.0,0,24000]}";
+            return official
+                    ? "{\"data\":[\"Merhaba\",1.0,0,48000]}"
+                    : "{\"data\":[\"Merhaba\",1.0,0,false,48000]}";
         }
     }
 
@@ -1234,19 +1232,29 @@ public final class EmaLightningTts {
         prewarmFillers(ctx);
     }
 
-    private static byte[] downloadBytes(String urlStr, int timeoutMs) {
+    /** Verifies RIFF/WAVE header and minimum audio payload length so proxy/HTML errors are never cached. */
+    public static boolean isValidWaveAudio(byte[] bytes) {
+        return bytes != null
+                && bytes.length > 512
+                && bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'F'
+                && bytes[8] == 'W' && bytes[9] == 'A' && bytes[10] == 'V' && bytes[11] == 'E';
+    }
+
+    private static byte[] downloadBytes(String urlStr, int timeoutMs, int gen) {
         HttpURLConnection conn = null;
         try {
             conn = (HttpURLConnection) new URL(urlStr).openConnection();
+            conn.setInstanceFollowRedirects(true);
             conn.setConnectTimeout(timeoutMs);
             conn.setReadTimeout(timeoutMs);
-            conn.setRequestProperty("User-Agent", "CineTV-EMA-Lightning/1.0");
+            conn.setRequestProperty("User-Agent", "CineTV-EMA-Lightning/2.0 (" + SOURCE_REPO_URL + ")");
             if (conn.getResponseCode() != 200) return null;
             try (InputStream in = conn.getInputStream();
                  ByteArrayOutputStream out = new ByteArrayOutputStream(65536)) {
                 byte[] buf = new byte[8192];
                 int n;
                 while ((n = in.read(buf)) != -1) {
+                    if (gen != GENERATION.get()) return null;
                     out.write(buf, 0, n);
                     if (out.size() > 8 * 1024 * 1024) return null;
                 }
@@ -1345,6 +1353,7 @@ public final class EmaLightningTts {
                 "jaws", "cavs", "alien", "eyliyın", "titanic", "titanik", "avatar", "avatar", "gladiator", "gladyatör", "matrix", "metriks",
                 "oppenheimer", "opınhaymır", "barbie", "barbi", "dune", "dyun", "parasite", "parazit", "whiplash", "vipleş",
                 "netflix", "netfliks", "youtube", "yutub", "google", "gugıl", "apple", "epıl", "airpods", "eyirpods",
+                "mubi", "mubi", "exxen", "eksen", "spotify", "sıpotifay", "tizen", "tayzın", "soundbar", "saundbar",
                 "trailer", "treylır", "series", "siiriz", "season", "siizın", "episode", "epizod", "show", "şov",
                 "dolby", "dolbi", "atmos", "atmos", "vision", "vijın", "prime", "praym", "max", "meks", "plus", "plas",
                 "gemini", "ceminay", "bluetooth", "bluutut", "android", "android"

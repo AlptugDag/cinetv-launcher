@@ -439,6 +439,15 @@ public class LogicTest {
         assertFalse("Raw digits must not remain in normalized speech: " + yearsAndNumbers,
                 yearsAndNumbers.matches(".*\\d.*"));
 
+        assertEquals("https://github.com/canberk7/ema-lightning", com.cinetv.launcher.ai.EmaLightningTts.SOURCE_REPO_URL);
+        assertEquals("https://canberkkkkkk-ema-lightning.hf.space/gradio_api/call/synthesize", com.cinetv.launcher.ai.EmaLightningTts.OFFICIAL_SPACE);
+        assertEquals(48000, com.cinetv.launcher.ai.EmaLightningTts.SAMPLE_RATE);
+        assertFalse(com.cinetv.launcher.ai.EmaLightningTts.isValidWaveAudio(null));
+        assertFalse(com.cinetv.launcher.ai.EmaLightningTts.isValidWaveAudio("<html>error</html>".getBytes()));
+        String streamingPhonetics = com.cinetv.launcher.ai.EmaLightningTts.normalizeForSpeech("EMA-Lightning ve Spotify eARC destekli MiniLED TV.");
+        assertTrue(streamingPhonetics.contains("Ema Laytning"));
+        assertTrue(streamingPhonetics.contains("Sıpotifay"));
+
         int[] sample = new int[64];
         assertFalse("First ambient frame with no previous reference must not trigger as changed",
                 com.cinetv.launcher.ui.AmbientGate.changed(null, sample));

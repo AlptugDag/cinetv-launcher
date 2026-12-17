@@ -1,0 +1,13 @@
+{
+  "name": "cinetv",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node dev-server.mjs",
+    "start": "node dev-server.mjs",
+    "build": "node --check dev-server.mjs && node --check app/assets/remote/remote-core.mjs && node --check app/assets/remote/sw.js",
+    "lint": "node --check dev-server.mjs && node --check app/assets/remote/remote-core.mjs && node --check app/assets/remote/sw.js && node --test app/assets/remote/remote-core.test.mjs",
+    "test": "node --test app/assets/remote/remote-core.test.mjs"
+  }
+}

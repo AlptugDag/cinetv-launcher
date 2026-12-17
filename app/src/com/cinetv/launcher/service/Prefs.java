@@ -96,7 +96,7 @@ public final class Prefs {
     }
 
     /**
-     * Natural Turkish TTS powered by canberkkkkkk/ema-lightning.
+     * Natural 48 kHz Turkish TTS powered by github.com/canberk7/ema-lightning (canberkkkkkk/ema-lightning).
      * Enabled by default across all CineTV devices.
      */
     public static boolean emaTts(Context ctx) {

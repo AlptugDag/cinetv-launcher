@@ -874,22 +874,14 @@ public final class Panels {
         speedTile.setTag("opt_tts_speed");
         cVoice.addView(speedTile);
 
-        // Live Voice Engine Mode Cycler (Auto: Gemini -> EMA -> System | Gemini | EMA | System)
-        final String[] engines = {"auto", "gemini", "ema", "system"};
+        // Live TTS Voice Source Cycler (EMA Lightning 48 kHz -> Offline TV System TTS)
         String curEngine = EmaLightningTts.engineMode(ctx);
         LinearLayout engineTile = Controls.tile(ctx,
-                tr ? "Nöral Ses Motoru Önceliği" : "Neural Voice Engine Priority",
+                tr ? "TTS Ses Kaynağı" : "TTS Voice Source",
                 ttsEngineLabel(curEngine, tr),
                 !"system".equalsIgnoreCase(curEngine), v -> {
                     String now = EmaLightningTts.engineMode(ctx);
-                    int idx = 0;
-                    for (int e = 0; e < engines.length; e++) {
-                        if (engines[e].equalsIgnoreCase(now)) {
-                            idx = (e + 1) % engines.length;
-                            break;
-                        }
-                    }
-                    String next = engines[idx];
+                    String next = "system".equalsIgnoreCase(now) ? "ema" : "system";
                     Prefs.get(ctx).edit().putString("tts_engine", next).apply();
                     UiKit.toast(ctx, ttsEngineLabel(next, tr));
                     host.replace(() -> buildSettings(ctx, host, a, PAGE_AI, "opt_tts_engine"));
@@ -908,10 +900,8 @@ public final class Panels {
     }
 
     private static String ttsEngineLabel(String mode, boolean tr) {
-        if ("gemini".equalsIgnoreCase(mode)) return tr ? "Sadece Gemini Nöral TTS (Yüksek Kalite)" : "Gemini Neural TTS Only (Studio)";
-        if ("ema".equalsIgnoreCase(mode)) return tr ? "EMA Lightning (Ücretsiz Türkçe Nöral)" : "EMA Lightning (Free Neural)";
         if ("system".equalsIgnoreCase(mode)) return tr ? "Çevrimdışı TV Sistem Sesi" : "Offline TV System TTS";
-        return tr ? "Otomatik (Gemini → EMA → Sistem)" : "Auto (Gemini → EMA → System)";
+        return tr ? "EMA Lightning · 48 kHz (canberk7/ema-lightning)" : "EMA Lightning · 48 kHz (canberk7/ema-lightning)";
     }
 
     // ── Category 3: TV Sistemi & Donanım Beyni ──────────────────────────────────────────────────
