@@ -93,6 +93,23 @@ public final class ShelfRail extends HorizontalScrollView {
         row.setPadding(UiKit.px(centered ? 108 : 12), UiKit.px(6), UiKit.px(64), UiKit.px(10));
     }
 
+    private android.animation.ObjectAnimator scrollAnim;
+
+    void glideScrollTo(int targetX) {
+        if (scrollAnim != null) {
+            scrollAnim.cancel();
+            scrollAnim = null;
+        }
+        int cur = getScrollX();
+        if (Math.abs(targetX - cur) <= 2) return;
+        int dur = Math.max(MotionChoreographer.reduced(getContext()) ? 90 : 320,
+                com.cinetv.launcher.device.PerformanceProfile.animationMs(getContext(), 390));
+        scrollAnim = android.animation.ObjectAnimator.ofInt(this, "scrollX", cur, targetX);
+        scrollAnim.setDuration(dur);
+        scrollAnim.setInterpolator(MotionChoreographer.EASE_SILK);
+        scrollAnim.start();
+    }
+
     public void focusFirst() {
         for (Card c : cards) {
             if (c.isActive()) {
@@ -217,6 +234,8 @@ public final class ShelfRail extends HorizontalScrollView {
         private int lastBarW = -1;
         private int lastFillW = -1;
 
+        private final int[] focusLoc = new int[2];
+
         Card(Context ctx, String name, MovieCatalog.Category category) {
             super(ctx);
             this.name = name;
@@ -232,17 +251,17 @@ public final class ShelfRail extends HorizontalScrollView {
 
             setOnFocusChangeListener((v, has) -> {
                 refreshSurface();
-                UiKit.lift(v, has, 1.09f, 300);
+                UiKit.lift(v, has, 1.09f, 370);
                 if (has) {
                     com.cinetv.launcher.device.SystemAudio.tick(getContext());
                     SpatialEnvironment env = SpatialEnvironment.current();
                     if (env != null) env.focusOn(v, signatureColor);
                     if (listener != null) listener.onHoverGenre(name, category, signatureColor);
-                    int[] loc = new int[2];
-                    getLocationOnScreen(loc);
+                    getLocationOnScreen(focusLoc);
                     int w = ShelfRail.this.getWidth();
-                    if (loc[0] < UiKit.px(80) || loc[0] + getWidth() > w - UiKit.px(80)) {
-                        ShelfRail.this.smoothScrollTo(Math.max(0, getLeft() - w / 2 + getWidth() / 2), 0);
+                    if (focusLoc[0] < UiKit.px(80) || focusLoc[0] + getWidth() > w - UiKit.px(80)) {
+                        int targetScroll = Math.max(0, getLeft() - w / 2 + getWidth() / 2);
+                        ShelfRail.this.glideScrollTo(targetScroll);
                     }
                 }
                 invalidate();

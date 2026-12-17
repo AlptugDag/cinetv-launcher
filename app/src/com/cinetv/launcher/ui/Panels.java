@@ -2971,6 +2971,9 @@ public final class Panels {
                     ? com.cinetv.launcher.device.OptimizationRuleEngine.runFullOptimization(ctx, av, net)
                     : com.cinetv.launcher.device.OptimizationRuleEngine.evaluate(
                             com.cinetv.launcher.device.OptimizationRuleEngine.capture(ctx, av, net));
+            final MemoryOptimizer.LiveOptimizationAudit liveAudit = (rulePlan != null && rulePlan.liveAudit != null)
+                    ? rulePlan.liveAudit
+                    : MemoryOptimizer.auditLiveOptimizations(ctx);
             final com.cinetv.launcher.service.StreamProfile profile = com.cinetv.launcher.service.StreamProfile.recommend(net, av);
             NuvioSetup.deployConfigs(ctx);
             Prefs.get(ctx).edit().putString("setup_report", av.toJson().toString())
@@ -2978,7 +2981,11 @@ public final class Panels {
             main.post(() -> {
                 final boolean trLang = "tr".equals(Locale.getDefault().getLanguage());
                 StringBuilder sb = new StringBuilder();
+                if (liveAudit != null) {
+                    sb.append(liveAudit.detailLines(trLang)).append("\n");
+                }
                 if (rulePlan != null) {
+                    sb.append("  • ").append(rulePlan.torrentSummaryLine(trLang)).append("\n\n");
                     sb.append(trLang
                             ? ("Akıllı Optimizasyon Motoru (" + rulePlan.totalRulesEvaluated + " Kural): Sağlık Skoru "
                                     + rulePlan.healthScore + "/100  ·  " + rulePlan.triggeredRules.size() + " kural etkin")
@@ -3619,16 +3626,27 @@ public final class Panels {
                     v.postDelayed(() -> host.replace(() -> buildWizard(ctx, host)), 2000);
                 }));
 
-        // 5. Background & TV optimization
-        boolean optOk = MemoryOptimizer.isTvOptimized(ctx);
+        // 5. Background, Torrent & TV optimization (live OS-verified)
+        MemoryOptimizer.LiveOptimizationAudit optAudit = MemoryOptimizer.auditLiveOptimizations(ctx);
+        boolean optOk = optAudit.isVerifiedActive();
         list.addView(Controls.tile(ctx,
-                turkish ? "5. Sıkıştırılmış Bellek & Arka Plan" : "5. Compressed Memory & Background",
-                optOk ? (turkish ? "Uygulama sıkıştırma açık, arka plan ve TV Denetçisi optimize edildi" : "App compaction on, background and TV checks optimized")
-                      : (turkish ? "Arka plan uygulamalarını dondurup gereksiz servisleri kapatmak için dokunun" : "Tap to freeze background apps and stop needless services"),
+                turkish ? "5. Bellek, Torrent & Ağ Optimizasyonu" : "5. Memory, Torrent & Network Optimization",
+                optOk ? (turkish ? (optAudit.verifiedChecks + "/" + optAudit.totalChecks + " sistem ayarı doğrulandı · Torrent TCP & Doze koruması aktif")
+                                 : (optAudit.verifiedChecks + "/" + optAudit.totalChecks + " OS settings verified · Torrent TCP & Doze guard active"))
+                      : (turkish ? ("Şu an " + optAudit.verifiedChecks + "/" + optAudit.totalChecks + " aktif · Uygulayıp doğrulamak için dokunun")
+                                 : ("Currently " + optAudit.verifiedChecks + "/" + optAudit.totalChecks + " active · Tap to apply & verify")),
                 optOk, v -> {
-                    MemoryOptimizer.applyTvOptimizations(ctx);
-                    UiKit.toast(ctx, turkish ? "Optimizasyon uygulandı" : "Optimization applied");
-                    v.postDelayed(() -> host.replace(() -> buildWizard(ctx, host)), 800);
+                    UiKit.toast(ctx, turkish ? "TV ve Torrent optimizasyonları uygulanıyor..." : "Applying TV & Torrent optimizations...");
+                    new Thread(() -> {
+                        MemoryOptimizer.applyTvOptimizations(ctx);
+                        MemoryOptimizer.LiveOptimizationAudit after = MemoryOptimizer.auditLiveOptimizations(ctx);
+                        v.post(() -> {
+                            UiKit.toast(ctx, turkish
+                                    ? ("Doğrulanan optimizasyon: " + after.verifiedChecks + "/" + after.totalChecks + " aktif")
+                                    : ("Verified optimizations: " + after.verifiedChecks + "/" + after.totalChecks + " active"));
+                            host.replace(() -> buildWizard(ctx, host));
+                        });
+                    }, "cinetv-wiz-opt").start();
                 }));
 
         // Right Column: Mandatory Name, AI Key, TMDB Key & QR Codes

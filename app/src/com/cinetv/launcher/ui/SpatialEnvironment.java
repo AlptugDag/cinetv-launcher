@@ -327,8 +327,8 @@ public class SpatialEnvironment extends View {
         final int startColor = genreWashStrength > 0.02f ? genreWashColor : targetColor;
         final float startStrength = genreWashStrength;
         genreAnimator = ValueAnimator.ofFloat(0f, 1f);
-        genreAnimator.setDuration(PerformanceProfile.animationMs(getContext(), 360));
-        genreAnimator.setInterpolator(new DecelerateInterpolator(2f));
+        genreAnimator.setDuration(PerformanceProfile.animationMs(getContext(), 420));
+        genreAnimator.setInterpolator(MotionChoreographer.EASE_SILK);
         genreAnimator.addUpdateListener(a -> {
             float f = (float) a.getAnimatedValue();
             genreWashColor = (int) argb.evaluate(f, startColor, targetColor);
@@ -352,21 +352,12 @@ public class SpatialEnvironment extends View {
         if (missingBackdrop && !rebuilding && getWidth() > 0 && getHeight() > 0) {
             rebuild(getWidth(), getHeight());
         }
-        startAmbientMotion();
     }
 
     private void startAmbientMotion() {
-        if (lite || (theme != null && theme.pureBlack)) return;
-        if (ambientAnimator != null && ambientAnimator.isRunning()) return;
-        ambientAnimator = ValueAnimator.ofFloat(0f, (float) (Math.PI * 2.0));
-        ambientAnimator.setDuration(18_000L);
-        ambientAnimator.setRepeatCount(ValueAnimator.INFINITE);
-        ambientAnimator.setInterpolator(new LinearInterpolator());
-        ambientAnimator.addUpdateListener(a -> {
-            ambientPhase = (float) a.getAnimatedValue();
-            invalidate();
-        });
-        ambientAnimator.start();
+        // Intentionally event-driven (repaints on focus/theme/genre changes) rather than a continuous
+        // 60fps full-screen invalidate loop, keeping GPU headroom free for silky D-pad navigation.
+        stopAmbientMotion();
     }
 
     private void stopAmbientMotion() {

@@ -530,6 +530,8 @@ const server = http.createServer((req, res) => {
     filePath = path.join(__dirname, 'app', 'assets', 'splash', 'intro.html');
   } else if (urlPath === '/' || urlPath === '/index.html' || urlPath === '/remote' || urlPath === '/remote/') {
     filePath = path.join(remoteDir, 'index.html');
+  } else if (/\/apple-touch-icon[^/]*\.png$/i.test(urlPath)) {
+    filePath = path.join(remoteDir, 'apple-touch-icon.png');
   } else if (urlPath.startsWith('/static/')) {
     const assetName = urlPath.slice('/static/'.length);
     const candidate1 = path.join(remoteDir, assetName);

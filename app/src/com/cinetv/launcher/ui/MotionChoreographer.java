@@ -25,6 +25,9 @@ public final class MotionChoreographer {
     /** Exponential out deceleration: fast authoritative launch, silky architectural settle. */
     public static final Interpolator EASE_OUT_EXPO = new PathInterpolator(0.16f, 1f, 0.3f, 1f);
 
+    /** Velvety cinema silk deceleration: smooth, unhurried acceleration and gentle floating settle for TV navigation. */
+    public static final Interpolator EASE_SILK = new PathInterpolator(0.22f, 0.86f, 0.36f, 1f);
+
     /** Quintic out deceleration for smooth exits and panel settles. */
     public static final Interpolator EASE_OUT_QUINT = new PathInterpolator(0.22f, 1f, 0.36f, 1f);
 

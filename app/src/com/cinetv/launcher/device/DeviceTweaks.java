@@ -152,22 +152,37 @@ public final class DeviceTweaks {
         }, "cinetv-airplay-name").start();
     }
 
+    private static volatile boolean fastBootScheduled;
+
     /**
      * Keeps CineTV unthrottled in the background without touching OEM quickboot/standby properties.
      * Note: Grundig / Arçelik / Beko (MediaTek) TVs rely on persist.sys.quickboot and persist.sys.power.quickboot
      * for single-press STR standby and fast wake; never clear those properties.
      */
     public static void applyFastBootTweaks(Context ctx) {
-        if (SystemClock.elapsedRealtime() < BOOT_GUARD_MS) return;
+        if (ctx == null) return;
+        final Context app = ctx.getApplicationContext();
+        long elapsed = SystemClock.elapsedRealtime();
+        if (elapsed < BOOT_GUARD_MS) {
+            if (!fastBootScheduled) {
+                fastBootScheduled = true;
+                long delay = Math.max(2_000L, BOOT_GUARD_MS - elapsed + 1_500L);
+                new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                    fastBootScheduled = false;
+                    applyFastBootTweaks(app);
+                }, delay);
+            }
+            return;
+        }
         new Thread(() -> {
-            String pkg = ctx.getPackageName();
+            String pkg = app.getPackageName();
             String cmd = "settings put secure screensaver_activate_on_sleep 0 2>/dev/null; "
                     + "setprop persist.sys.disable_rescue true 2>/dev/null; "
                     + "setprop persist.sys.enable_rescue 0 2>/dev/null; "
                     + "device_config put package_manager_service enable_rescue_party false 2>/dev/null; "
                     + "cmd deviceidle whitelist +" + pkg + " 2>/dev/null; "
                     + "cmd appops set " + pkg + " RUN_IN_BACKGROUND allow 2>/dev/null; ";
-            com.cinetv.launcher.remote.LocalAdb.shell(ctx, cmd, 2500);
+            com.cinetv.launcher.remote.LocalAdb.shell(app, cmd, 2500);
         }, "cinetv-fastboot").start();
     }
 
@@ -208,6 +223,10 @@ public final class DeviceTweaks {
             {"global", "wifi_scan_always_enabled"},
             {"global", "ble_scan_always_enabled"},
             {"global", "wifi_sleep_policy"},
+            {"global", "wifi_suspend_optimizations_enabled"},
+            {"global", "tcp_default_init_rwnd"},
+            {"global", "wifi_watchdog_on"},
+            {"global", "network_avoid_bad_wifi"},
             {"global", "hdmi_control_enabled"},
             {"global", "hdmi_control_auto_wakeup_enabled"},
             {"global", "hdmi_control_auto_device_off_enabled"},

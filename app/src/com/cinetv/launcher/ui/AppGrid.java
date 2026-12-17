@@ -457,27 +457,34 @@ public class AppGrid {
         return frame;
     }
 
+    private final float[] focusTiltTmp = new float[2];
+
     private void applyFocus(View frame, ImageView bloom, View art, AppTileItem item, boolean has, float[] rest) {
-        int ms = Math.max(MotionChoreographer.reduced(ctx) ? 80 : 300, PerformanceProfile.animationMs(ctx, 370));
+        int ms = Math.max(MotionChoreographer.reduced(ctx) ? 90 : 360, PerformanceProfile.animationMs(ctx, 420));
+        bloom.animate().cancel();
         if (has) {
             bloom.setImageBitmap(Glow.bloom(UiKit.px(TILE_W), UiKit.px(TILE_H), UiKit.px(BLOOM_PAD), UiKit.pxf(32), item.neonColor));
-            bloom.animate().alpha(UiKit.isLight() ? 0.14f : 0.24f).setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
+            bloom.animate().alpha(UiKit.isLight() ? 0.14f : 0.24f).setDuration(ms).setInterpolator(MotionChoreographer.EASE_SILK).start();
         } else {
-            bloom.animate().alpha(0f).setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).withEndAction(() -> bloom.setImageDrawable(null)).start();
+            bloom.animate().alpha(0f).setDuration(ms).setInterpolator(MotionChoreographer.EASE_SILK)
+                    .withEndAction(() -> { if (!frame.hasFocus()) bloom.setImageDrawable(null); }).start();
         }
-        art.animate().alpha(has ? 1f : 0.90f).setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
+        art.animate().cancel();
+        art.animate().alpha(has ? 1f : 0.90f).setDuration(ms).setInterpolator(MotionChoreographer.EASE_SILK).start();
         if (art instanceof ViewGroup) {
             View focusedArt = ((ViewGroup) art).findViewWithTag("art_focused");
             if (focusedArt != null) {
-                focusedArt.animate().alpha(has ? 1f : 0f).setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
+                focusedArt.animate().cancel();
+                focusedArt.animate().alpha(has ? 1f : 0f).setDuration(ms).setInterpolator(MotionChoreographer.EASE_SILK).start();
             }
             View sheen = ((ViewGroup) art).findViewWithTag("flow_sheen");
             if (sheen != null) {
+                sheen.animate().cancel();
                 if (has) {
                     sheen.setTranslationX(-UiKit.pxf(38));
-                    sheen.animate().alpha(0.68f).translationX(UiKit.pxf(18)).setDuration(ms + 180).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
+                    sheen.animate().alpha(0.68f).translationX(UiKit.pxf(18)).setDuration(ms + 200).setInterpolator(MotionChoreographer.EASE_SILK).start();
                 } else {
-                    sheen.animate().alpha(0f).translationX(0f).setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
+                    sheen.animate().alpha(0f).translationX(0f).setDuration(ms).setInterpolator(MotionChoreographer.EASE_SILK).start();
                 }
             }
         }
@@ -494,16 +501,16 @@ public class AppGrid {
         float focusRotY = 0f;
         float focusRotX = 0f;
         if (has && !MotionChoreographer.reduced(ctx)) {
-            float[] tilt = new float[2];
-            SpatialOptics.focusTiltDegrees(SpatialOptics.focusNx(), SpatialOptics.focusNy(), 2.2f, tilt);
-            focusRotX = tilt[0];
-            focusRotY = tilt[1];
+            SpatialOptics.focusTiltDegrees(SpatialOptics.focusNx(), SpatialOptics.focusNy(), 2.6f, focusTiltTmp);
+            focusRotX = focusTiltTmp[0];
+            focusRotY = focusTiltTmp[1];
         }
+        frame.animate().cancel();
         frame.animate().scaleX(has ? 1.085f : 1f).scaleY(has ? 1.085f : 1f)
                 .rotationY(has ? focusRotY : rest[0]).rotationX(has ? focusRotX : rest[1])
                 .translationY(has ? -UiKit.pxf(12) : rest[3]).translationZ(has ? UiKit.pxf(46) : rest[2])
-                .setDuration(has ? ms : Math.round(ms * 0.88f))
-                .setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
+                .setDuration(has ? ms : Math.round(ms * 0.92f))
+                .setInterpolator(MotionChoreographer.EASE_SILK).start();
     }
 
     /** The focused tile grows; its row-mates move aside smoothly without abrupt snaps. */
@@ -515,8 +522,9 @@ public class AppGrid {
         for (int i = 0; i < row.getChildCount(); i++) {
             View n = row.getChildAt(i);
             if (n == tile) continue;
+            n.animate().cancel();
             n.animate().translationX(has ? (i < at ? -shift : shift) : 0f)
-                    .setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
+                    .setDuration(ms).setInterpolator(MotionChoreographer.EASE_SILK).start();
         }
     }
 

@@ -61,7 +61,7 @@ public class GlassBevelView extends View {
     private int cachedAuraRgb = 0xFFFFFF;
 
     private final Runnable opticsListener = () -> {
-        if (isAttachedToWindow() && getVisibility() == VISIBLE) {
+        if ((isFocused || focusProgress > 0.02f) && isAttachedToWindow() && getVisibility() == VISIBLE) {
             invalidate();
         }
     };
@@ -120,7 +120,7 @@ public class GlassBevelView extends View {
             sweepAnimator.cancel();
         }
 
-        final long dur = PerformanceProfile.animationMs(getContext(), 290);
+        final long dur = PerformanceProfile.animationMs(getContext(), 360);
         if (dur <= 0L) {
             focusProgress = focused ? 1.0f : 0.0f;
             sweepProgress = 1.0f;
@@ -133,18 +133,18 @@ public class GlassBevelView extends View {
 
         focusAnimator = ValueAnimator.ofFloat(startVal, endVal);
         focusAnimator.setDuration(dur);
-        focusAnimator.setInterpolator(MotionChoreographer.EASE_OUT_EXPO);
+        focusAnimator.setInterpolator(MotionChoreographer.EASE_SILK);
         focusAnimator.addUpdateListener(animation -> {
             focusProgress = (Float) animation.getAnimatedValue();
             invalidate();
         });
         focusAnimator.start();
 
-        if (focused && !MotionChoreographer.reduced(getContext())) {
+        if (focused && !lowTier && !MotionChoreographer.reduced(getContext())) {
             sweepProgress = 0f;
             sweepAnimator = ValueAnimator.ofFloat(0f, 1f);
-            sweepAnimator.setDuration(PerformanceProfile.animationMs(getContext(), 560));
-            sweepAnimator.setInterpolator(MotionChoreographer.EASE_OUT_EXPO);
+            sweepAnimator.setDuration(PerformanceProfile.animationMs(getContext(), 580));
+            sweepAnimator.setInterpolator(MotionChoreographer.EASE_SILK);
             sweepAnimator.addUpdateListener(a -> {
                 sweepProgress = (Float) a.getAnimatedValue();
                 invalidate();

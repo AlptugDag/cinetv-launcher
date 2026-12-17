@@ -101,21 +101,21 @@ public final class UiKit {
     public static void lift(View v, boolean focused, float scaleTo, int durationMs) {
         if (v == null) return;
         Context ctx = v.getContext();
-        int d = Math.max(MotionChoreographer.reduced(ctx) ? 80 : 250, MotionChoreographer.scaledDuration(ctx, Math.max(250, durationMs)));
+        v.animate().cancel();
+        int d = Math.max(MotionChoreographer.reduced(ctx) ? 90 : 320, MotionChoreographer.scaledDuration(ctx, Math.max(340, durationMs)));
         float targetRotX = 0f, targetRotY = 0f;
         if (focused && !MotionChoreographer.reduced(ctx)) {
             android.util.DisplayMetrics dm = ctx.getResources().getDisplayMetrics();
-            v.setCameraDistance(dm.density * 3400f);
+            v.setCameraDistance(dm.density * 3600f);
             v.getLocationOnScreen(LIFT_LOC);
-            float cx = LIFT_LOC[0] + v.getWidth() * 0.5f;
-            float cy = LIFT_LOC[1] + v.getHeight() * 0.5f;
-            SpatialEnvironment env = SpatialEnvironment.current();
-            int accent = env != null ? env.glowColor() : SpatialOptics.focusAccent();
-            SpatialOptics.updateFocus(cx, cy, dm.widthPixels, dm.heightPixels, accent);
-            SpatialOptics.focusTiltDegrees(SpatialOptics.focusNx(), SpatialOptics.focusNy(), 4.2f, LIFT_TILT);
+            float nx = SpatialOptics.normalizeCoord(LIFT_LOC[0] + v.getWidth() * 0.5f, Math.max(1, dm.widthPixels));
+            float ny = SpatialOptics.normalizeCoord(LIFT_LOC[1] + v.getHeight() * 0.5f, Math.max(1, dm.heightPixels));
+            SpatialOptics.focusTiltDegrees(nx, ny, 3.6f, LIFT_TILT);
             targetRotX = LIFT_TILT[0];
             targetRotY = LIFT_TILT[1];
             if (android.os.Build.VERSION.SDK_INT >= 28) {
+                SpatialEnvironment env = SpatialEnvironment.current();
+                int accent = env != null ? env.glowColor() : SpatialOptics.focusAccent();
                 v.setOutlineSpotShadowColor(SpatialOptics.tintedShadowColor(accent, 248));
                 v.setOutlineAmbientShadowColor(SpatialOptics.tintedShadowColor(accent, 200));
             }
@@ -130,8 +130,8 @@ public final class UiKit {
                 .rotationY(targetRotY)
                 .translationY(focused ? -pxf(4.2f) : 0f)
                 .translationZ(focused ? pxf(38) : 0f)
-                .setDuration(d)
-                .setInterpolator(focused ? MotionChoreographer.SPRING_CINEMA : MotionChoreographer.EASE_OUT_EXPO)
+                .setDuration(focused ? d : Math.round(d * 0.92f))
+                .setInterpolator(MotionChoreographer.EASE_SILK)
                 .start();
     }
 

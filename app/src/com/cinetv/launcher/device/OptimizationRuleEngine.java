@@ -215,10 +215,10 @@ public final class OptimizationRuleEngine {
         public boolean purgeBackgroundBeforePlayback = false;
         public boolean evictPosterCacheOnLowMem = false;
 
-        // Animation & tvOS responsiveness
+        // Animation & tvOS responsiveness (keep animatorScale at 1.0f so silky UI curves are never cut in half)
         public float windowAnimScale = 0.50f;
         public float transitionAnimScale = 0.50f;
-        public float animatorScale = 0.65f;
+        public float animatorScale = 1.0f;
         public boolean enableParallaxFocus = true;
         public boolean enableSpringTransitions = true;
         public int blurDownscale = 14;
@@ -258,6 +258,14 @@ public final class OptimizationRuleEngine {
         public boolean disableTunneledPlayback = true;
         public boolean enableHardwareDecoding = true;
 
+        // Torrent / P2P streaming calibration (Nuvio / Stremio / TorrServer / Kodi)
+        public int torrentRamCacheMb = 48;
+        public int torrentPreloadMb = 20;
+        public int torrentMaxConnections = 55;
+        public int torrentUploadLimitKbps = 1024;
+        public boolean torrentUseDiskCache = false;
+        public boolean torrentSequentialFirstLast = true;
+
         // Storage & OS
         public boolean trimDiskCaches = false;
         public int diskCacheCeilingMb = 128;
@@ -266,6 +274,19 @@ public final class OptimizationRuleEngine {
         public boolean deferBootJobs = false;
         public boolean suppressLiveTvCaptions = true;
         public boolean protectOemQuickBoot = true;
+
+        // Real OS read-back audit populated by runFullOptimization()
+        public MemoryOptimizer.LiveOptimizationAudit liveAudit;
+
+        public String torrentSummaryLine(boolean tr) {
+            return tr
+                    ? "Torrent Profili: " + torrentRamCacheMb + " MB RAM tamponu · " + torrentPreloadMb
+                    + " MB ön yükleme · " + torrentMaxConnections + " eş bağlantısı · "
+                    + (torrentUseDiskCache ? "Disk önbellek" : "eMMC korumalı RAM modu")
+                    : "Torrent Profile: " + torrentRamCacheMb + " MB RAM cache · " + torrentPreloadMb
+                    + " MB preload · " + torrentMaxConnections + " max peers · "
+                    + (torrentUseDiskCache ? "Disk cache" : "eMMC-safe RAM-only");
+        }
 
         public String summaryLine(boolean tr) {
             return tr
@@ -300,9 +321,19 @@ public final class OptimizationRuleEngine {
                         .put("nuvioBufferMb", nuvioBufferMb)
                         .put("nuvioMaxRes", nuvioMaxRes)
                         .put("nuvioScraperConcurrency", nuvioScraperConcurrency)
+                        .put("torrentRamCacheMb", torrentRamCacheMb)
+                        .put("torrentPreloadMb", torrentPreloadMb)
+                        .put("torrentMaxConnections", torrentMaxConnections)
+                        .put("torrentUploadLimitKbps", torrentUploadLimitKbps)
+                        .put("torrentUseDiskCache", torrentUseDiskCache)
                         .put("recommendedDns", recommendedDns)
                         .put("recommendedAfrMode", recommendedAfrMode)
                         .put("recommendedSurroundMode", recommendedSurroundMode);
+                if (liveAudit != null) {
+                    o.put("verifiedOsChecks", liveAudit.verifiedChecks)
+                            .put("totalOsChecks", liveAudit.totalChecks)
+                            .put("torrServerSynced", liveAudit.torrServerSynced);
+                }
                 JSONArray arr = new JSONArray();
                 for (TriggeredRule r : triggeredRules) arr.put(r.toJson());
                 o.put("rules", arr);
@@ -1622,17 +1653,17 @@ public final class OptimizationRuleEngine {
         // DOMAIN 9: APPLE TV / tvOS FLUIDITY & EXPERIENCE (Rules T01 - T08 : 8 rules)
         // =========================================================================================
 
-        // T01: tvOS-grade snappy animation cadence
+        // T01: tvOS-grade snappy window transitions with natural 1.0x UI spring animator cadence
         evaluated++;
         plan.windowAnimScale = lowRam ? 0.45f : 0.55f;
         plan.transitionAnimScale = lowRam ? 0.45f : 0.55f;
-        plan.animatorScale = lowRam ? 0.60f : 0.75f;
+        plan.animatorScale = 1.0f;
         plan.enableSpringTransitions = true;
         fire(plan, "T01", Domain.TVOS, Severity.OPTIMAL, 77,
                 "tvOS Akıcı Yay Hareket Kalibrasyonu",
                 "tvOS Fluid Spring Motion Calibration",
-                "Android'in sert pencere geçişleri yumuşak yay fiziği ve hızlı yanıt sürelerine ayarlandı.",
-                "Replaced stiff Android transitions with fluid spring cadence and crisp response.");
+                "Pencere geçişleri hızlandırılırken uygulama içi yay animasyonları doğal 1.0x akıcılıkta korunur.",
+                "Snappy Android window switches paired with natural 1.0x in-app spring animation cadence.");
 
         // T02: Parallax 3D focus lift & specular sheen
         evaluated++;
@@ -1696,6 +1727,37 @@ public final class OptimizationRuleEngine {
                     "AOT compilation, idle whitelist, and universal phone remote bridge fully armed.");
         }
 
+        // Compute deterministic hardware-calibrated Torrent / P2P streaming parameters
+        boolean wifi5Ghz = s.wifi && !s.ethernet && s.wifiFreqMhz >= 4900;
+        boolean wifi24Ghz = s.wifi && !s.ethernet && s.wifiFreqMhz > 0 && s.wifiFreqMhz < 4900;
+        if (ultraLowRam) {
+            plan.torrentRamCacheMb = 20;
+            plan.torrentPreloadMb = 10;
+            plan.torrentMaxConnections = wifi24Ghz ? 24 : 30;
+            plan.torrentUploadLimitKbps = 512;
+        } else if (lowRam) {
+            plan.torrentRamCacheMb = 32;
+            plan.torrentPreloadMb = 14;
+            plan.torrentMaxConnections = s.ethernet ? 45 : (wifi5Ghz ? 38 : 30);
+            plan.torrentUploadLimitKbps = 512;
+        } else if (midRam) {
+            plan.torrentRamCacheMb = 64;
+            plan.torrentPreloadMb = 28;
+            plan.torrentMaxConnections = s.ethernet ? 75 : (wifi5Ghz ? 60 : 42);
+            plan.torrentUploadLimitKbps = 1024;
+        } else {
+            plan.torrentRamCacheMb = 112;
+            plan.torrentPreloadMb = 44;
+            plan.torrentMaxConnections = s.ethernet ? 110 : (wifi5Ghz ? 80 : 50);
+            plan.torrentUploadLimitKbps = 2048;
+        }
+        // Keep torrent cache in RAM on TVs to prevent 8-16 GB eMMC flash wear and random disk I/O stutter
+        plan.torrentUseDiskCache = false;
+        plan.torrentSequentialFirstLast = true;
+        if ((s.wifi && !s.ethernet && s.wifiRssiDbm < -72 && s.wifiRssiDbm > -120) || s.jitterMs > 30.0) {
+            plan.torrentPreloadMb = Math.min(plan.torrentRamCacheMb - 6, plan.torrentPreloadMb + 6);
+        }
+
         plan.totalRulesEvaluated = evaluated;
 
         // Sort triggered rules by severity weight desc, then priority desc
@@ -1725,8 +1787,9 @@ public final class OptimizationRuleEngine {
     }
 
     /**
-     * Captures live hardware telemetry, evaluates all 90 rules, and safely applies every reversible
-     * optimization to the TV (memory, AV, network, Nuvio, system brain, and storage hygiene).
+     * Captures live hardware telemetry, evaluates all 104 rules + torrent P2P calibration,
+     * safely applies every reversible optimization (via ContentResolver + LocalAdb fallback),
+     * and runs a real live OS read-back audit stored on {@link OptimizationPlan#liveAudit}.
      */
     public static OptimizationPlan runFullOptimization(Context ctx, AvOptimizer.Report avIn, NetworkProbe.Result netProbe) {
         Context app = ctx.getApplicationContext();
@@ -1735,16 +1798,17 @@ public final class OptimizationRuleEngine {
         OptimizationPlan plan = evaluate(snap);
 
         try {
-            // 1. Apply memory & background lifecycle rules
+            // 1. Apply memory, torrent app protection, TorrServer sync, and background lifecycle rules
             if (plan.purgeBackgroundBeforePlayback || plan.evictPosterCacheOnLowMem) {
                 MemoryOptimizer.cleanBackground(app, app.getPackageName());
             }
             if (plan.evictPosterCacheOnLowMem) {
                 PosterCache.trimMemory();
             }
-            MemoryOptimizer.applyTvOptimizations(app);
+            MemoryOptimizer.applyTvOptimizations(app, plan);
 
-            // 2. Apply tvOS-grade animation scale & system brain rules
+            // 2. Apply tvOS-grade window/transition scale (keeping animatorScale=1.0f) & screensaver timeout
+            boolean wroteScaleDirect = false;
             if (DeviceTweaks.canWriteSecureSettings(app)) {
                 android.content.ContentResolver cr = app.getContentResolver();
                 try {
@@ -1752,8 +1816,18 @@ public final class OptimizationRuleEngine {
                     android.provider.Settings.Global.putFloat(cr, android.provider.Settings.Global.TRANSITION_ANIMATION_SCALE, plan.transitionAnimScale);
                     android.provider.Settings.Global.putFloat(cr, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, plan.animatorScale);
                     android.provider.Settings.Secure.putInt(cr, "screensaver_timeout", plan.screensaverTimeoutSec * 1000);
+                    wroteScaleDirect = true;
                 } catch (Throwable ignored) {
                 }
+            }
+            if (!wroteScaleDirect) {
+                String scaleCmd = String.format(Locale.US,
+                        "settings put global window_animation_scale %.2f 2>/dev/null; "
+                                + "settings put global transition_animation_scale %.2f 2>/dev/null; "
+                                + "settings put global animator_duration_scale %.2f 2>/dev/null; "
+                                + "settings put secure screensaver_timeout %d 2>/dev/null",
+                        plan.windowAnimScale, plan.transitionAnimScale, plan.animatorScale, plan.screensaverTimeoutSec * 1000);
+                LocalAdb.shell(app, scaleCmd, 2500);
             }
             if (plan.suppressLiveTvCaptions) {
                 DeviceTweaks.preventUnwantedLiveTvSubtitles(app);
@@ -1765,23 +1839,31 @@ public final class OptimizationRuleEngine {
                 TvSystemBrain.setSurroundMode(app, TvSystemBrain.SURROUND_NEVER);
             }
 
-            // 3. Apply network radio & DNS rules
+            // 3. Apply network radio, TCP RWND=60, Wi-Fi suspend/watchdog & DNS rules
             NetworkOptimizer.optimizeRadio(app);
 
-            // 4. Apply Nuvio calibrated stream profile & temp file hygiene
+            // 4. Apply Nuvio calibrated stream & torrent P2P profile + temp file hygiene
             if (snap.hasNuvio) {
                 StreamProfile sp = StreamProfile.recommend(netProbe, av);
-                NuvioSetup.applyHardwareAndNetworkSettings(app, av, netProbe, sp);
+                NuvioSetup.applyHardwareAndNetworkSettings(app, av, netProbe, sp, plan);
             }
             if (plan.trimDiskCaches) {
                 NuvioSetup.cleanTemporaryFiles(app);
             }
+
+            // 5. Real live OS read-back verification
+            plan.liveAudit = MemoryOptimizer.auditLiveOptimizations(app);
         } catch (Throwable t) {
             Log.w(TAG, "Rule execution partial fallback: " + t.getMessage());
+            try {
+                plan.liveAudit = MemoryOptimizer.auditLiveOptimizations(app);
+            } catch (Throwable ignored) {
+            }
         }
 
         Log.i(TAG, "Evaluated " + plan.totalRulesEvaluated + " rules -> " + plan.triggeredRules.size()
-                + " active, health=" + plan.healthScore + "/100, tier=" + plan.recommendedTier);
+                + " active, health=" + plan.healthScore + "/100, tier=" + plan.recommendedTier
+                + (plan.liveAudit != null ? ", verifiedOS=" + plan.liveAudit.verifiedChecks + "/" + plan.liveAudit.totalChecks : ""));
         return plan;
     }
 

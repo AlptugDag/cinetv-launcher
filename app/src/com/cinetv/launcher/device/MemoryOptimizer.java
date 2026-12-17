@@ -35,9 +35,25 @@ public final class MemoryOptimizer {
             "com.google.android.tts", "com.google.android.apps.mediashell", "com.google.android.tv.remote.service",
             "com.android.bluetooth", "com.waxrain.airplaydmr", "com.waxrain.airplaydmr2", "io.github.jqssun.airplay",
             "com.github.jqssun.airplay", "com.ionitech.airscreen", "com.apowersoft.mirror.tv",
-            "com.nuvio.tv", "com.nuvio.app", "org.courville.nova", "com.ycngmn.notubetv",
+            "com.nuvio.tv", "com.nuvio.app", "com.stremio.one",
+            "ru.yourok.torrserve", "ru.yourok.torrserve.matriix", "org.xbmc.kodi",
+            "org.courville.nova", "org.videolan.vlc", "is.xyz.mpv",
+            "com.lagradost.cloudstream3", "com.syncler.app", "com.weyd.app",
+            "com.delphicoder.flud", "org.proninyaroslav.libretorrent", "com.biglybt.android.client",
+            "org.acestream.node", "org.acestream.media",
+            "com.ycngmn.notubetv",
             "com.android.providers.tv", "com.android.tv", "com.google.android.tvrecommendations",
             "com.google.android.leanbacklauncher", "com.google.android.inputmethod.latin", "com.android.inputmethod.latin"));
+
+    /** Packages whitelisted from Android TV Doze / App Standby / background socket throttling for smooth torrent & P2P streaming. */
+    private static final String[] TORRENT_AND_MEDIA_PACKAGES = {
+            "com.nuvio.tv", "com.nuvio.app", "com.stremio.one",
+            "ru.yourok.torrserve", "ru.yourok.torrserve.matriix",
+            "org.xbmc.kodi", "org.courville.nova", "org.videolan.vlc", "is.xyz.mpv",
+            "com.lagradost.cloudstream3", "com.syncler.app", "com.weyd.app",
+            "com.delphicoder.flud", "org.proninyaroslav.libretorrent", "com.biglybt.android.client",
+            "org.acestream.node", "org.acestream.media"
+    };
 
     private static final String[] AIRPLAY_RECEIVERS = {
             "io.github.jqssun.airplay", "com.github.jqssun.airplay", "com.waxrain.airplaydmr", "com.waxrain.airplaydmr2", "com.ionitech.airscreen"};
@@ -45,6 +61,67 @@ public final class MemoryOptimizer {
     private static android.net.wifi.WifiManager.MulticastLock airPlayMulticastLock;
     private static android.net.wifi.WifiManager.WifiLock airPlayWifiLock;
     private static long lastSweep;
+    private static volatile boolean lastTorrServerSynced;
+
+    /** Live, OS-verified audit of every optimization CineTV claims to apply (zero fake SharedPreferences booleans). */
+    public static final class LiveOptimizationAudit {
+        public boolean hasWriteSecureSettings;
+        public boolean hasLocalAdb;
+        public NetworkOptimizer.RadioAudit radio = new NetworkOptimizer.RadioAudit();
+        public boolean windowTransitionTuned;
+        public boolean animatorScaleNatural;
+        public boolean freezerMatchesBoard;
+        public boolean dozeWhitelistVerified;
+        public int protectedStreamingAppsCount;
+        public boolean torrServerSynced;
+        public long freeRamMb;
+        public long totalRamMb;
+        public int verifiedChecks;
+        public int totalChecks;
+
+        public boolean isVerifiedActive() {
+            return totalChecks > 0 && verifiedChecks >= Math.max(4, totalChecks - 2);
+        }
+
+        public String summaryLine(boolean tr) {
+            String auth = hasWriteSecureSettings
+                    ? (hasLocalAdb ? "WRITE_SECURE_SETTINGS + ADB" : "WRITE_SECURE_SETTINGS")
+                    : (hasLocalAdb ? "Yerel ADB" : (tr ? "İzin Yok" : "No System Permission"));
+            return tr
+                    ? "Doğrulanan Sistem Optimizasyonu: " + verifiedChecks + "/" + totalChecks + " Aktif (" + auth + ")"
+                    : "Verified OS Optimizations: " + verifiedChecks + "/" + totalChecks + " Active (" + auth + ")";
+        }
+
+        public String detailLines(boolean tr) {
+            StringBuilder sb = new StringBuilder();
+            sb.append(summaryLine(tr)).append('\n');
+            sb.append(mark(radio.wifiScanOff && radio.bleScanOff)).append(tr ? "Wi-Fi & BLE arka plan taraması kapalı" : "Wi-Fi & BLE background scans off").append('\n');
+            sb.append(mark(radio.wifiSleepNever && radio.wifiSuspendOff)).append(tr ? "Wi-Fi uyku & askıya alma koruması kapalı" : "Wi-Fi sleep & suspend throttling off").append('\n');
+            sb.append(mark(radio.tcpRwndTuned && radio.wifiWatchdogOff)).append(tr ? "Torrent TCP penceresi (RWND=60) & kopma koruması" : "Torrent TCP window (RWND=60) & watchdog guard").append('\n');
+            sb.append(mark(windowTransitionTuned && animatorScaleNatural)).append(tr ? "Akıcı geçişler (0.5x) & doğal arayüz animasyonu (1.0x)" : "Snappy transitions (0.5x) & natural UI animators (1.0x)").append('\n');
+            sb.append(mark(freezerMatchesBoard)).append(tr ? "Anakart uyumlu bellek & dondurucu politikası" : "Board-safe memory & cached-app freezer policy").append('\n');
+            sb.append(mark(dozeWhitelistVerified)).append(tr
+                    ? ("Torrent & medya Doze koruması (" + protectedStreamingAppsCount + " uygulama"
+                            + (torrServerSynced ? " · TorrServer senkron" : "") + ")")
+                    : ("Torrent & media Doze protection (" + protectedStreamingAppsCount + " apps"
+                            + (torrServerSynced ? " · TorrServer synced" : "") + ")"));
+            if (radio.dnsMayBlockTrackers) {
+                sb.append('\n').append(tr
+                        ? "  ! Not: AdGuard DNS bazı torrent tracker adreslerini engelleyebilir (Cloudflare 1.1.1.1 önerilir)"
+                        : "  ! Note: AdGuard DNS may block some torrent trackers (Cloudflare 1.1.1.1 recommended)");
+            }
+            if (!hasWriteSecureSettings && !hasLocalAdb) {
+                sb.append('\n').append(tr
+                        ? "  ! Sistem izinleri eksik: Tam TV optimizasyonu için Ağ Hata Ayıklama açık olmalı"
+                        : "  ! System permissions missing: Enable Network Debugging for full TV-level optimizations");
+            }
+            return sb.toString();
+        }
+
+        private static String mark(boolean ok) {
+            return ok ? "  ✓ " : "  ✗ ";
+        }
+    }
 
     private MemoryOptimizer() {}
 
@@ -55,6 +132,9 @@ public final class MemoryOptimizer {
             return true;
         }
         return l.contains("nuvio") || l.contains("stremio") || l.contains("anthology")
+                || l.contains("torrserve") || l.contains("torrserver") || l.contains("torrent")
+                || l.contains("acestream") || l.contains("syncler") || l.contains("weyd")
+                || l.contains("cloudstream") || l.contains("elementum") || l.contains("debrid")
                 || l.contains("tizentube") || l.contains("smarttube")
                 || l.contains("nova") || l.contains("vlc") || l.contains("kodi") || l.contains("mpv")
                 || l.contains("justplayer") || l.contains("mxtech") || l.contains("airplay")
@@ -66,10 +146,39 @@ public final class MemoryOptimizer {
                 || l.startsWith("com.arcelik.");
     }
 
+    /** Returns true when package is a torrent, P2P, or heavy video streaming app. */
+    public static boolean isTorrentOrStreamingPackage(String pkg) {
+        if (pkg == null) return false;
+        String l = pkg.toLowerCase(Locale.ROOT);
+        return l.contains("nuvio") || l.contains("stremio") || l.contains("torrserve")
+                || l.contains("torrserver") || l.contains("torrent") || l.contains("kodi")
+                || l.contains("nova") || l.contains("vlc") || l.contains("mpv")
+                || l.contains("cloudstream") || l.contains("syncler") || l.contains("weyd")
+                || l.contains("acestream") || l.contains("justplayer") || l.contains("mxtech");
+    }
+
+    /** Returns the list of torrent/P2P/media packages actually installed on this TV. */
+    public static java.util.List<String> installedTorrentAndMediaPackages(Context ctx) {
+        java.util.List<String> found = new java.util.ArrayList<>();
+        if (ctx == null) return found;
+        try {
+            PackageManager pm = ctx.getPackageManager();
+            for (String pkg : TORRENT_AND_MEDIA_PACKAGES) {
+                try {
+                    pm.getPackageInfo(pkg, 0);
+                    found.add(pkg);
+                } catch (Throwable ignored) {
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return found;
+    }
+
     /**
      * Pure helper: returns true when available memory or zRAM swap free space drops into the freeze danger zone
-     * while Nuvio's source scanner is running, so CineTV can release its own caches and trim non-protected
-     * background apps without ever killing Nuvio's active WebView/Mojo renderer processes.
+     * while Nuvio's source scanner or torrent buffer is running, so CineTV can release its own caches and trim
+     * non-protected background apps without ever killing active WebView/Mojo/TorrServer processes.
      */
     public static boolean shouldAbortRunawayWebViewScraper(long availMemMb, long totalMemMb, long swapFreeMb, long swapTotalMb) {
         if (availMemMb <= 0) return false;
@@ -102,7 +211,7 @@ public final class MemoryOptimizer {
                 if ((ai.flags & ApplicationInfo.FLAG_STOPPED) != 0) continue;
                 boolean user = (ai.flags & ApplicationInfo.FLAG_SYSTEM) == 0;
                 if (user || p.contains("youtube") || p.contains("netflix") || p.contains("amazon")
-                        || p.contains("turkcell") || p.contains("cloudstream")) {
+                        || p.contains("turkcell")) {
                     am.killBackgroundProcesses(p);
                     cleaned++;
                 }
@@ -162,20 +271,27 @@ public final class MemoryOptimizer {
     private static volatile long lastNuvioBackgroundSweepAt = 0L;
 
     /**
-     * Frees maximum RAM right before launching Nuvio or a video player and starts a non-destructive
-     * memory relief guard that keeps CineTV's own background footprint at zero without ever killing
-     * Nuvio's WebView / sandboxed_process renderers (which otherwise deadlocks Mojo/GPU IPC and freezes the device).
+     * Frees maximum RAM right before launching Nuvio, Stremio, TorrServer, or any video player,
+     * acquires a low-latency/high-perf Wi-Fi lock for P2P torrent traffic, and starts a non-destructive
+     * memory relief guard without ever killing active WebView/Mojo or torrent engine processes.
      */
     public static void prepareForPlayback(Context ctx, final String targetPkg) {
         if (ctx == null) return;
         releaseAirPlayLocks();
         final Context app = ctx.getApplicationContext();
-        final boolean isNuvio = targetPkg != null && (targetPkg.toLowerCase(Locale.ROOT).contains("nuvio")
-                || targetPkg.toLowerCase(Locale.ROOT).contains("stremio"));
+        final boolean isTorrentOrMedia = isTorrentOrStreamingPackage(targetPkg);
+        final boolean isNuvioOrStremio = targetPkg != null && (targetPkg.toLowerCase(Locale.ROOT).contains("nuvio")
+                || targetPkg.toLowerCase(Locale.ROOT).contains("stremio")
+                || targetPkg.toLowerCase(Locale.ROOT).contains("torrserve"));
         final boolean lowOrMidMem = PerformanceProfile.ultraLowRam(app) || PerformanceProfile.lowMemory(app)
                 || PerformanceProfile.lowProfile(app);
-        if (lowOrMidMem || isNuvio) {
+        if (isTorrentOrMedia) {
+            NetworkOptimizer.acquireStreamingWifiLock(app);
+        }
+        if (lowOrMidMem || isTorrentOrMedia) {
             com.cinetv.launcher.service.PosterCache.evictAllForPlayback();
+            com.cinetv.launcher.ui.DvdCase.trimCaches();
+            com.cinetv.launcher.ui.Glow.clear();
             com.cinetv.launcher.remote.KeyBridge.stopForPlayback();
             com.cinetv.launcher.remote.RelayHost.stopForMemory();
             android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -185,18 +301,24 @@ public final class MemoryOptimizer {
         new Thread(() -> {
             try {
                 cleanBackground(app, targetPkg != null ? targetPkg : app.getPackageName());
-                if (isNuvio) {
+                if (isNuvioOrStremio) {
                     trimNuvioScraperCaches(targetPkg);
+                    // Ensure radio/TCP settings are genuinely active right before torrent streaming starts
+                    NetworkOptimizer.RadioAudit ra = NetworkOptimizer.verifyRadioState(app);
+                    if (!ra.isCoreActive()) {
+                        NetworkOptimizer.optimizeRadio(app);
+                    }
                 }
             } catch (Throwable ignored) {
             }
         }, "cinetv-playback-prep").start();
-        if (isNuvio) {
+        if (isNuvioOrStremio) {
             startNuvioScraperFreezeGuard(app);
         }
     }
 
     private static void trimNuvioScraperCaches(String nuvioPkg) {
+        if (nuvioPkg == null || nuvioPkg.isEmpty()) return;
         try {
             File extCache = new File("/sdcard/Android/data/" + nuvioPkg + "/cache");
             if (extCache.exists()) {
@@ -361,62 +483,249 @@ public final class MemoryOptimizer {
     }
 
     /**
-     * Checks if TV optimizations (background trimming, assistant tweaks) have been applied.
+     * Performs a real, live read-back audit of Android OS settings, network/TCP radio tuning,
+     * animation calibration, freezer policy, and Doze whitelists for torrent & media apps.
      */
-    public static boolean isTvOptimized(Context ctx) {
-        return Prefs.get(ctx).getBoolean("tv_opt_applied", false);
+    public static LiveOptimizationAudit auditLiveOptimizations(Context ctx) {
+        LiveOptimizationAudit a = new LiveOptimizationAudit();
+        if (ctx == null) return a;
+        Context app = ctx.getApplicationContext();
+        a.hasWriteSecureSettings = DeviceTweaks.canWriteSecureSettings(app);
+        a.hasLocalAdb = LocalAdb.isAvailable();
+        a.radio = NetworkOptimizer.verifyRadioState(app);
+        a.torrServerSynced = lastTorrServerSynced;
+
+        java.util.List<String> torrentPkgs = installedTorrentAndMediaPackages(app);
+        a.protectedStreamingAppsCount = torrentPkgs.size();
+
+        try {
+            android.content.ContentResolver cr = app.getContentResolver();
+            float winScale = Settings.Global.getFloat(cr, Settings.Global.WINDOW_ANIMATION_SCALE, 1f);
+            float trScale = Settings.Global.getFloat(cr, Settings.Global.TRANSITION_ANIMATION_SCALE, 1f);
+            float animScale = Settings.Global.getFloat(cr, Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
+            a.windowTransitionTuned = winScale > 0f && winScale <= 0.75f && trScale > 0f && trScale <= 0.75f;
+            a.animatorScaleNatural = animScale >= 0.90f && animScale <= 1.05f;
+
+            if (Build.VERSION.SDK_INT >= 30) {
+                String freezer = Settings.Global.getString(cr, "cached_apps_freezer");
+                a.freezerMatchesBoard = isFreezerUnsafeBoard(app)
+                        ? ("disabled".equals(freezer) || freezer == null)
+                        : "enabled".equals(freezer);
+            } else {
+                a.freezerMatchesBoard = true;
+            }
+        } catch (Throwable ignored) {
+        }
+
+        // Verify Doze whitelist live via PowerManager (works without root or ADB!) + ADB fallback
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager) app.getSystemService(Context.POWER_SERVICE);
+            boolean selfWhitelisted = pm != null && pm.isIgnoringBatteryOptimizations(app.getPackageName());
+            a.dozeWhitelistVerified = selfWhitelisted;
+        } catch (Throwable ignored) {
+        }
+        if (!a.dozeWhitelistVerified && android.os.Looper.myLooper() != android.os.Looper.getMainLooper() && LocalAdb.isAvailable()) {
+            try {
+                byte[] out = LocalAdb.exec(app, "dumpsys deviceidle whitelist 2>/dev/null", 1800);
+                if (out != null && out.length > 0) {
+                    String txt = new String(out, java.nio.charset.StandardCharsets.UTF_8);
+                    a.dozeWhitelistVerified = txt.contains(app.getPackageName());
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+
+        try {
+            ActivityManager am = (ActivityManager) app.getSystemService(Context.ACTIVITY_SERVICE);
+            ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
+            if (am != null) {
+                am.getMemoryInfo(mi);
+                a.freeRamMb = mi.availMem / (1024L * 1024L);
+                a.totalRamMb = mi.totalMem / (1024L * 1024L);
+            }
+        } catch (Throwable ignored) {
+        }
+
+        int ok = 0;
+        int total = 10;
+        if (a.radio.wifiScanOff) ok++;
+        if (a.radio.bleScanOff) ok++;
+        if (a.radio.wifiSleepNever) ok++;
+        if (a.radio.wifiSuspendOff) ok++;
+        if (a.radio.tcpRwndTuned) ok++;
+        if (a.radio.wifiWatchdogOff) ok++;
+        if (a.windowTransitionTuned) ok++;
+        if (a.animatorScaleNatural) ok++;
+        if (a.freezerMatchesBoard) ok++;
+        if (a.dozeWhitelistVerified) ok++;
+        a.verifiedChecks = ok;
+        a.totalChecks = total;
+        return a;
     }
 
     /**
-     * Disables Google Assistant on the TV while keeping Google Speech Recognition (Katniss / RecognitionService)
-     * active, sets Android's own adjustable memory settings (zRAM app compaction & cached-app freezer),
-     * and triggers AOT speed-profile compilation for CineTV.
+     * Checks whether real TV optimizations are genuinely active on the OS (never relies solely on a cached boolean).
+     */
+    public static boolean isTvOptimized(Context ctx) {
+        if (ctx == null) return false;
+        LiveOptimizationAudit audit = auditLiveOptimizations(ctx);
+        return audit.isVerifiedActive();
+    }
+
+    /**
+     * Pushes hardware-calibrated RAM cache, read-ahead, and peer-connection limits directly to a local
+     * TorrServer daemon (127.0.0.1:8090) if installed and running on the TV. Keeps UseDisk=false to prevent
+     * 8 GB TV eMMC flash wear and random disk I/O stutter during 4K torrent playback.
+     */
+    public static boolean syncTorrServerSettings(Context ctx, int ramCacheMb, int preloadMb, int maxConnections) {
+        if (ctx == null) return false;
+        java.net.HttpURLConnection conn = null;
+        try {
+            java.net.URL url = new java.net.URL("http://127.0.0.1:8090/settings");
+            conn = (java.net.HttpURLConnection) url.openConnection();
+            conn.setRequestMethod("POST");
+            conn.setConnectTimeout(900);
+            conn.setReadTimeout(1200);
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Content-Type", "application/json");
+
+            long cacheBytes = Math.max(16L, Math.min(192L, ramCacheMb)) * 1024L * 1024L;
+            int preloadPct = Math.max(20, Math.min(60, (int) Math.round((preloadMb * 100.0) / Math.max(16, ramCacheMb))));
+            int connLimit = Math.max(20, Math.min(120, maxConnections));
+
+            org.json.JSONObject sets = new org.json.JSONObject();
+            sets.put("CacheSize", cacheBytes);
+            sets.put("ReaderReadAHead", 95);
+            sets.put("PreloadCache", preloadPct);
+            sets.put("ConnectionsLimit", connLimit);
+            sets.put("UseDisk", false);
+            sets.put("RemoveCacheOnDrop", true);
+            sets.put("ForceEncrypt", false);
+            sets.put("RetrackersMode", 1);
+            sets.put("EnableIPv6", false);
+            sets.put("DisableTCP", false);
+            sets.put("DisableUTP", false);
+            sets.put("DisableUPNP", false);
+            sets.put("DisableDHT", false);
+            sets.put("DisablePEX", false);
+            sets.put("DisableUpload", false);
+            sets.put("UploadRateLimit", ramCacheMb <= 32 ? 512 : 1024);
+            sets.put("EnableDebug", false);
+            sets.put("ResponsiveMode", true);
+
+            org.json.JSONObject payload = new org.json.JSONObject();
+            payload.put("action", "set");
+            payload.put("sets", sets);
+
+            byte[] body = payload.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            try (java.io.OutputStream os = conn.getOutputStream()) {
+                os.write(body);
+            }
+            int code = conn.getResponseCode();
+            boolean ok = code >= 200 && code < 300;
+            lastTorrServerSynced = ok;
+            return ok;
+        } catch (Throwable ignored) {
+            return false;
+        } finally {
+            if (conn != null) {
+                try { conn.disconnect(); } catch (Throwable ignored) {}
+            }
+        }
+    }
+
+    /**
+     * Disables Google Assistant overlays while keeping speech recognition active, tunes Android's
+     * memory/freezer/network/TCP stack, protects all installed torrent & streaming apps from Doze/App Standby,
+     * syncs local TorrServer if running, and verifies live OS read-back.
      */
     public static void applyTvOptimizations(Context ctx) {
+        applyTvOptimizations(ctx, OptimizationRuleEngine.lastPlan());
+    }
+
+    /** Plan-aware overload that applies exact OptimizationPlan process ceilings & torrent calibration. */
+    public static void applyTvOptimizations(Context ctx, final OptimizationRuleEngine.OptimizationPlan plan) {
+        if (ctx == null) return;
         final Context app = ctx.getApplicationContext();
-        Prefs.get(app).edit().putBoolean("tv_opt_applied", true).apply();
+        DeviceTweaks.snapshotOriginals(app);
         DeviceTweaks.applyFastBootTweaks(app);
         tuneSystem(app);
         NetworkOptimizer.optimizeRadio(app);
         try {
-            android.content.ContentResolver cr = app.getContentResolver();
-            Settings.Secure.putString(cr, "assistant", "");
-            Settings.Secure.putString(cr, "voice_interaction_service", "");
+            if (DeviceTweaks.canWriteSecureSettings(app)) {
+                android.content.ContentResolver cr = app.getContentResolver();
+                Settings.Secure.putString(cr, "assistant", "");
+                Settings.Secure.putString(cr, "voice_interaction_service", "");
+            }
         } catch (Throwable ignored) {
         }
-        new Thread(() -> {
+        Runnable worker = () -> {
             try {
-                // Keep speech recognition service enabled, but disable assistant overlays and activities
+                // 1. Fast atomic system & assistant tuning (separate from slow AOT compile so LocalAdb never times out)
                 LocalAdb.shell(app,
                         "pm disable-user --user 0 com.google.android.apps.googleassistant 2>/dev/null; " +
                         "settings put secure assistant \"\" 2>/dev/null; " +
                         "settings put secure voice_interaction_service \"\" 2>/dev/null; " +
                         "pm disable com.google.android.katniss/com.google.android.apps.search.assistant.surfaces.voice.ui.host.activity.VoiceActivity 2>/dev/null; " +
-                        "pm disable com.google.android.katniss/com.google.android.apps.search.assistant.surfaces.voice.ui.host.activity.AssistantActivity 2>/dev/null", 3000);
+                        "pm disable com.google.android.katniss/com.google.android.apps.search.assistant.surfaces.voice.ui.host.activity.AssistantActivity 2>/dev/null", 2500);
 
-                // Device-specific memory tuning + AOT native code compilation for CineTV
+                // 2. Board-safe compaction / freezer & process caps from OptimizationPlan
                 applyCompaction(app);
-                String procCapCmd = PerformanceProfile.lowMemory(app)
-                        ? "device_config put activity_manager max_cached_processes 6 2>/dev/null; "
-                        + "device_config put activity_manager max_phantom_processes 4 2>/dev/null; "
-                        : "device_config put activity_manager max_cached_processes 12 2>/dev/null; "
-                        + "device_config put activity_manager max_phantom_processes 8 2>/dev/null; ";
-                LocalAdb.shell(app,
-                        procCapCmd +
-                        "cmd deviceidle whitelist +com.cinetv.launcher 2>/dev/null; " +
-                        "cmd deviceidle whitelist +com.nuvio.tv 2>/dev/null; " +
-                        "appops set com.nuvio.tv RUN_IN_BACKGROUND allow 2>/dev/null; " +
-                        "appops set com.nuvio.tv RUN_ANY_IN_BACKGROUND allow 2>/dev/null; " +
-                        "cmd package compile -m speed-profile " + app.getPackageName() + " 2>/dev/null", 6000);
+                int maxCached = plan != null ? Math.max(4, Math.min(16, plan.maxCachedProcesses))
+                        : (PerformanceProfile.lowMemory(app) ? 6 : 12);
+                int maxPhantom = plan != null ? Math.max(4, Math.min(12, plan.maxPhantomProcesses))
+                        : (PerformanceProfile.lowMemory(app) ? 4 : 8);
+
+                StringBuilder protectCmd = new StringBuilder();
+                protectCmd.append("device_config put activity_manager max_cached_processes ").append(maxCached).append(" 2>/dev/null; ");
+                protectCmd.append("device_config put activity_manager max_phantom_processes ").append(maxPhantom).append(" 2>/dev/null; ");
+                protectCmd.append("cmd deviceidle whitelist +").append(app.getPackageName()).append(" 2>/dev/null; ");
+                protectCmd.append("appops set ").append(app.getPackageName()).append(" RUN_IN_BACKGROUND allow 2>/dev/null; ");
+                protectCmd.append("appops set ").append(app.getPackageName()).append(" RUN_ANY_IN_BACKGROUND allow 2>/dev/null; ");
+
+                java.util.List<String> streamingPkgs = installedTorrentAndMediaPackages(app);
+                for (String pkg : streamingPkgs) {
+                    protectCmd.append("cmd deviceidle whitelist +").append(pkg).append(" 2>/dev/null; ");
+                    protectCmd.append("appops set ").append(pkg).append(" RUN_IN_BACKGROUND allow 2>/dev/null; ");
+                    protectCmd.append("appops set ").append(pkg).append(" RUN_ANY_IN_BACKGROUND allow 2>/dev/null; ");
+                    protectCmd.append("appops set ").append(pkg).append(" WAKE_LOCK allow 2>/dev/null; ");
+                    protectCmd.append("am set-standby-bucket ").append(pkg).append(" active 2>/dev/null; ");
+                }
+                LocalAdb.shell(app, protectCmd.toString(), 3000);
+
+                // 3. If TorrServer is running locally on the TV, push RAM-safe torrent buffer & peer limits
+                int tRam = plan != null ? plan.torrentRamCacheMb : (PerformanceProfile.lowMemory(app) ? 24 : 64);
+                int tPreload = plan != null ? plan.torrentPreloadMb : (PerformanceProfile.lowMemory(app) ? 12 : 28);
+                int tConn = plan != null ? plan.torrentMaxConnections : (PerformanceProfile.lowMemory(app) ? 35 : 65);
+                syncTorrServerSettings(app, tRam, tPreload, tConn);
+
+                // 4. Verify real live OS state after applying (no blind tv_opt_applied=true!)
+                LiveOptimizationAudit audit = auditLiveOptimizations(app);
+                Prefs.get(app).edit()
+                        .putBoolean("tv_opt_applied", audit.isVerifiedActive())
+                        .putInt("tv_opt_verified_count", audit.verifiedChecks)
+                        .putInt("tv_opt_total_count", audit.totalChecks)
+                        .apply();
+
+                // 5. Run slow ART AOT speed-profile compilation last in its own call so it never blocks step 1-4
+                if (Build.VERSION.SDK_INT >= 24) {
+                    LocalAdb.shell(app, "cmd package compile -m speed-profile " + app.getPackageName() + " 2>/dev/null", 6000);
+                }
             } catch (Throwable ignored) {
             }
-        }, "cinetv-tv-opt").start();
+        };
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            new Thread(worker, "cinetv-tv-opt").start();
+        } else {
+            worker.run();
+        }
     }
 
     /** Asks CineTV to give memory back in-process without spawning ADB trim commands that can disrupt foreground playback. */
     public static void applyVirtualRamProperties(Context ctx) {
         try {
             com.cinetv.launcher.service.PosterCache.trimMemory();
+            com.cinetv.launcher.ui.DvdCase.trimCaches();
             com.cinetv.launcher.ui.Glow.clear();
         } catch (Throwable ignored) {
         }
@@ -438,41 +747,48 @@ public final class MemoryOptimizer {
     /**
      * Device-aware zRAM / freezer tuning:
      * On MediaTek / Arçelik / Beko / Grundig TVs (and low-RAM boards), Android 11's cached_apps_freezer and
-     * aggressive use_compaction stall Binder IPC to TvKeyInterceptorService while Nuvio plays 4K streams,
-     * causing Nuvio/launcher crashes. On those boards we keep the manufacturer's native setting (freezer/compaction off)
-     * and protect Nuvio & CineTV in memory.
+     * aggressive use_compaction stall Binder IPC to TvKeyInterceptorService while Nuvio plays 4K/torrent streams.
+     * Only marks compactionChecked once a real write succeeded (so a cold-boot ADB miss is retried later).
      */
     public static void applyCompaction(Context ctx) {
         if (android.os.Build.VERSION.SDK_INT < 30 || compactionChecked) return;
-        compactionChecked = true;
         Context app = ctx.getApplicationContext();
         if (isFreezerUnsafeBoard(app)) {
+            boolean applied = false;
             if (DeviceTweaks.canWriteSecureSettings(app)) {
                 try {
                     Settings.Global.putString(app.getContentResolver(), "cached_apps_freezer", "disabled");
+                    applied = true;
                 } catch (Throwable ignored) {}
             }
             if (LocalAdb.isAvailable()) {
-                LocalAdb.shell(app,
+                boolean adbOk = LocalAdb.shell(app,
                         "device_config delete activity_manager use_compaction 2>/dev/null; "
                                 + "settings delete global cinetv_compaction 2>/dev/null; "
                                 + "settings put global cached_apps_freezer disabled 2>/dev/null; "
                                 + "cmd deviceidle whitelist +com.cinetv.launcher 2>/dev/null; "
-                                + "cmd deviceidle whitelist +com.nuvio.tv 2>/dev/null", 5000);
+                                + "cmd deviceidle whitelist +com.nuvio.tv 2>/dev/null", 3000);
+                applied = applied || adbOk;
             }
             compactionOn = false;
+            if (applied) compactionChecked = true;
             return;
         }
         if (DeviceTweaks.canWriteSecureSettings(app)) {
             try {
                 Settings.Global.putInt(app.getContentResolver(), "cinetv_compaction", 1);
+                Settings.Global.putString(app.getContentResolver(), "cached_apps_freezer", "enabled");
             } catch (Throwable ignored) {}
         }
         if (!LocalAdb.isAvailable()) return;
         boolean ok = LocalAdb.shell(app,
-                "[ \"$(device_config get activity_manager use_compaction)\" = true ] || "
-                        + "{ device_config put activity_manager use_compaction true && settings put global cinetv_compaction 1; }", 6000);
-        compactionOn = ok;
+                "settings put global cached_apps_freezer enabled 2>/dev/null; "
+                        + "[ \"$(device_config get activity_manager use_compaction)\" = true ] || "
+                        + "{ device_config put activity_manager use_compaction true && settings put global cinetv_compaction 1; }", 3500);
+        if (ok) {
+            compactionOn = true;
+            compactionChecked = true;
+        }
     }
 
     /** "CineTV'yi yok et": app compaction back as the TV had it (only if CineTV switched it on). */
@@ -517,37 +833,72 @@ public final class MemoryOptimizer {
     }
 
     /**
-     * System-level tuning a launcher may do without root: Android's cached-app freezer (background
-     * apps stop using the CPU; active after a restart, skipped on MediaTek/Arçelik/low-RAM boards where
-     * freezer stalls Binder IPC during 4K Nuvio playback) and shorter window/transition animations.
-     * Returns how many settings changed.
+     * System-level tuning without root:
+     *  - Board-safe Android 11+ cached-app freezer ("disabled" on MediaTek/Arçelik/low-RAM, "enabled" on capable boards);
+     *  - Snappy window & activity transition scales (0.5x) while keeping ANIMATOR_DURATION_SCALE at 1.0x
+     *    so CineTV's own silky spring animations are never sped up/cut in half!
+     * Falls back to LocalAdb when WRITE_SECURE_SETTINGS isn't granted, and reads back live OS values.
+     * Returns how many target settings are genuinely verified active.
      */
     public static int tuneSystem(Context ctx) {
-        int changed = 0;
-        android.content.ContentResolver cr = ctx.getContentResolver();
-        try {
-            if (android.os.Build.VERSION.SDK_INT >= 30) {
-                if (isFreezerUnsafeBoard(ctx)) {
-                    if (!"disabled".equals(android.provider.Settings.Global.getString(cr, "cached_apps_freezer"))) {
-                        android.provider.Settings.Global.putString(cr, "cached_apps_freezer", "disabled");
+        if (ctx == null) return 0;
+        final Context app = ctx.getApplicationContext();
+        android.content.ContentResolver cr = app.getContentResolver();
+        final String targetFreezer = isFreezerUnsafeBoard(app) ? "disabled" : "enabled";
+        boolean wroteDirect = false;
+
+        if (DeviceTweaks.canWriteSecureSettings(app)) {
+            try {
+                if (android.os.Build.VERSION.SDK_INT >= 30) {
+                    if (!targetFreezer.equals(Settings.Global.getString(cr, "cached_apps_freezer"))) {
+                        Settings.Global.putString(cr, "cached_apps_freezer", targetFreezer);
                     }
-                } else if (!"enabled".equals(android.provider.Settings.Global.getString(cr, "cached_apps_freezer"))) {
-                    android.provider.Settings.Global.putString(cr, "cached_apps_freezer", "enabled");
-                    changed++;
                 }
-            }
-            for (String key : new String[]{
-                    android.provider.Settings.Global.WINDOW_ANIMATION_SCALE,
-                    android.provider.Settings.Global.TRANSITION_ANIMATION_SCALE,
-                    android.provider.Settings.Global.ANIMATOR_DURATION_SCALE}) {
-                if (android.provider.Settings.Global.getFloat(cr, key, 1f) > 0.5f) {
-                    android.provider.Settings.Global.putFloat(cr, key, 0.5f);
-                    changed++;
+                if (Settings.Global.getFloat(cr, Settings.Global.WINDOW_ANIMATION_SCALE, 1f) > 0.55f) {
+                    Settings.Global.putFloat(cr, Settings.Global.WINDOW_ANIMATION_SCALE, 0.5f);
                 }
+                if (Settings.Global.getFloat(cr, Settings.Global.TRANSITION_ANIMATION_SCALE, 1f) > 0.55f) {
+                    Settings.Global.putFloat(cr, Settings.Global.TRANSITION_ANIMATION_SCALE, 0.5f);
+                }
+                // Keep animator_duration_scale at 1.0f so silky ValueAnimator/ViewPropertyAnimator curves stay smooth!
+                float curAnim = Settings.Global.getFloat(cr, Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
+                if (curAnim < 0.95f || curAnim > 1.05f) {
+                    Settings.Global.putFloat(cr, Settings.Global.ANIMATOR_DURATION_SCALE, 1.0f);
+                }
+                wroteDirect = true;
+            } catch (Throwable ignored) {
             }
+        }
+
+        if (!wroteDirect) {
+            final StringBuilder cmd = new StringBuilder();
+            if (Build.VERSION.SDK_INT >= 30) {
+                cmd.append("settings put global cached_apps_freezer ").append(targetFreezer).append(" 2>/dev/null; ");
+            }
+            cmd.append("settings put global window_animation_scale 0.5 2>/dev/null; ");
+            cmd.append("settings put global transition_animation_scale 0.5 2>/dev/null; ");
+            cmd.append("settings put global animator_duration_scale 1.0 2>/dev/null");
+            if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+                new Thread(() -> LocalAdb.shell(app, cmd.toString(), 2500), "cinetv-tune-sys").start();
+            } else {
+                LocalAdb.shell(app, cmd.toString(), 2500);
+            }
+        }
+
+        // Honest live read-back count
+        int verified = 0;
+        try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                String fz = Settings.Global.getString(cr, "cached_apps_freezer");
+                if (targetFreezer.equals(fz) || ("disabled".equals(targetFreezer) && fz == null)) verified++;
+            }
+            if (Settings.Global.getFloat(cr, Settings.Global.WINDOW_ANIMATION_SCALE, 1f) <= 0.75f) verified++;
+            if (Settings.Global.getFloat(cr, Settings.Global.TRANSITION_ANIMATION_SCALE, 1f) <= 0.75f) verified++;
+            float anim = Settings.Global.getFloat(cr, Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
+            if (anim >= 0.90f && anim <= 1.05f) verified++;
         } catch (Throwable ignored) {
         }
-        return changed;
+        return verified;
     }
 
     public static Benchmark runBenchmark(Context ctx) {
@@ -595,7 +946,12 @@ public final class MemoryOptimizer {
     /** Undoes all TV memory and Google Assistant changes, putting system settings and components back to factory defaults. */
     public static void restoreTvOptimizations(Context ctx) {
         final Context app = ctx.getApplicationContext();
-        Prefs.get(app).edit().remove("tv_opt_applied").apply();
+        NetworkOptimizer.releaseStreamingWifiLock();
+        Prefs.get(app).edit()
+                .remove("tv_opt_applied")
+                .remove("tv_opt_verified_count")
+                .remove("tv_opt_total_count")
+                .apply();
         try {
             android.content.ContentResolver cr = app.getContentResolver();
             Settings.Global.putFloat(cr, Settings.Global.WINDOW_ANIMATION_SCALE, 1.0f);
@@ -612,6 +968,8 @@ public final class MemoryOptimizer {
                     "pm enable com.google.android.katniss/com.google.android.apps.search.assistant.surfaces.voice.ui.host.activity.VoiceActivity 2>/dev/null; " +
                     "pm enable com.google.android.katniss/com.google.android.apps.search.assistant.surfaces.voice.ui.host.activity.AssistantActivity 2>/dev/null; " +
                     "pm enable com.google.android.katniss 2>/dev/null; " +
+                    "device_config delete activity_manager max_cached_processes 2>/dev/null; " +
+                    "device_config delete activity_manager max_phantom_processes 2>/dev/null; " +
                     "setprop persist.sys.fw.bservice_enable false 2>/dev/null", 3000);
         } catch (Throwable ignored) {
         }

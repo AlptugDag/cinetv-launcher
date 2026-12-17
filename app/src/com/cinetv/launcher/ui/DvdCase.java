@@ -71,12 +71,12 @@ public final class DvdCase {
         this.halo = halo;
         this.hasPoster = hasPoster;
         if (buildSoft) {
-            int softDown = compactMemory ? 4 : 3;
-            int bokehDown = compactMemory ? 6 : 5;
-            this.coverSoft = opticalSoften(cover, softDown, 3, compactMemory);
-            this.spineSoft = (spine != null) ? opticalSoften(spine, 2, 2, compactMemory) : null;
-            this.coverBokeh = opticalSoften(cover, bokehDown, 7, compactMemory);
-            this.spineBokeh = (spine != null) ? opticalSoften(spine, 4, 5, compactMemory) : null;
+            int softDown = compactMemory ? 5 : 4;
+            int bokehDown = compactMemory ? 8 : 7;
+            this.coverSoft = opticalSoften(cover, softDown, 6, compactMemory);
+            this.spineSoft = (spine != null) ? opticalSoften(spine, 3, 6, compactMemory) : null;
+            this.coverBokeh = opticalSoften(cover, bokehDown, 13, compactMemory);
+            this.spineBokeh = (spine != null) ? opticalSoften(spine, 5, 11, compactMemory) : null;
         } else {
             this.coverSoft = null;
             this.spineSoft = null;
@@ -104,7 +104,7 @@ public final class DvdCase {
                     glowPad > 0 ? Glow.bloom(w, h, glowPad, w * 0.085f, accent) : null, false, gotPoster, true, compactMemory);
         }
         return new DvdCase(bakeCover(ctx, poster, title, year, accent, w, h),
-                bakeSpine(ctx, title, logo, year, accent, Math.max(6, Math.round(w * DEPTH)), h), accent,
+                bakeSpine(ctx, poster, title, logo, year, accent, Math.max(6, Math.round(w * DEPTH)), h), accent,
                 glowPad > 0 ? bakeHalo(accent) : null, true, gotPoster, true, compactMemory);
     }
 
@@ -577,96 +577,103 @@ public final class DvdCase {
     }
 
     static Bitmap bakeSpine(Context ctx, String title, Bitmap logo, int year, int accent, int w, int h) {
+        return bakeSpine(ctx, null, title, logo, year, accent, w, h);
+    }
+
+    static Bitmap bakeSpine(Context ctx, Bitmap poster, String title, Bitmap logo, int year, int accent, int w, int h) {
         boolean lowMem = ctx != null && com.cinetv.launcher.device.PerformanceProfile.lowMemory(ctx);
         Bitmap out = Bitmap.createBitmap(w, h, lowMem ? Bitmap.Config.RGB_565 : Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(out);
         String currentTheme = themeKey(ctx);
+        boolean lightCloset = "closet".equals(currentTheme);
+
+        // Rich, film-authentic matte-satin spine paper stock derived from the poster's dominant hue
         float[] hsv = new float[3];
         Color.colorToHSV(accent, hsv);
-
-        // Rich jewel-toned editorial art stock gradient tuned per room aesthetic
-        float satCap = "closet".equals(currentTheme) ? 0.42f : ("metal".equals(currentTheme) ? 0.36f : 0.78f);
-        hsv[1] = Math.max(0.18f, Math.min(satCap, hsv[1]));
-        hsv[2] = 0.22f;
+        float sat = lightCloset ? Math.min(0.32f, hsv[1] * 0.65f) : ("metal".equals(currentTheme) ? Math.min(0.28f, hsv[1] * 0.60f) : Math.max(0.14f, Math.min(0.58f, hsv[1] * 0.82f)));
+        hsv[1] = sat;
+        hsv[2] = lightCloset ? 0.24f : 0.16f;
         int topTone = Color.HSVToColor(hsv);
-        hsv[2] = 0.34f;
+        hsv[2] = lightCloset ? 0.30f : 0.23f;
         int midTone = Color.HSVToColor(hsv);
-        hsv[2] = 0.14f;
+        hsv[2] = lightCloset ? 0.17f : 0.10f;
         int deepTone = Color.HSVToColor(hsv);
 
-        // Vibrant film accent stripe for collector divider bands & catalog badge
+        // Refined warm-neutral paper ink and subtle accent hairline
+        int inkColor = lightCloset ? 0xFFF7F5F0 : 0xFFF4F6FA;
+        int dimInkColor = lightCloset ? 0xCCD8D4CC : 0xB8CBD5E1;
+        int plasticCap = lightCloset ? 0xFF2B2D30 : ("metal".equals(currentTheme) ? 0xFF14171D : 0xFF0A0C10);
+
         float[] ahsv = new float[3];
         Color.colorToHSV(accent, ahsv);
-        ahsv[1] = Math.max(0.55f, Math.min(0.95f, ahsv[1] * 1.15f));
-        ahsv[2] = 0.92f;
-        int stripColor = Color.HSVToColor(ahsv);
-
-        int capColor;
-        int foilColor;
-        switch (currentTheme) {
-            case "metal": capColor = 0xFF20252E; foilColor = 0xFFECE2CE; break;
-            case "cinema": capColor = 0xFF240509; foilColor = 0xFFF7D783; break;
-            case "closet": capColor = 0xFFD9D4C9; foilColor = 0xFFFAF8F3; break;
-            case "neon": capColor = 0xFF0C091B; foilColor = 0xFF7DD3FC; break;
-            case "redcarpet": capColor = 0xFF32040B; foilColor = 0xFFFFE598; break;
-            default: capColor = 0xFF0C1C33; foilColor = 0xFFE2F3FE; break;
-        }
+        ahsv[1] = Math.max(0.32f, Math.min(0.82f, ahsv[1]));
+        ahsv[2] = 0.88f;
+        int accentTint = Color.HSVToColor(ahsv);
 
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        // 1. Multi-stop editorial vertical art stock gradient
+        // 1. Base editorial spine stock gradient
         p.setShader(new LinearGradient(0, 0, 0, h,
                 new int[]{topTone, midTone, topTone, deepTone},
-                new float[]{0f, 0.38f, 0.72f, 1f}, Shader.TileMode.CLAMP));
+                new float[]{0f, 0.36f, 0.72f, 1f}, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, w, h, p);
         p.setShader(null);
 
-        // Subtle SteelBook horizontal hairline texture on metal theme
+        float lip = Math.max(2f, h * 0.015f);
+
+        // 2. Continuous physical wraparound bleed from the actual poster's left spine-edge strip
+        if (poster != null && !poster.isRecycled() && poster.getWidth() > 16 && poster.getHeight() > 16) {
+            int stripW = Math.max(8, Math.round(poster.getWidth() * 0.11f));
+            android.graphics.Rect pSrc = new android.graphics.Rect(0, 0, stripW, poster.getHeight());
+            RectF pDst = new RectF(0, lip, w, h - lip);
+            p.setAlpha(118);
+            c.drawBitmap(poster, pSrc, pDst, p);
+            p.setAlpha(255);
+            // Smooth editorial dark scrim over poster bleed so typography stays crisp and legible
+            p.setShader(new LinearGradient(0, lip, 0, h - lip,
+                    new int[]{Color.argb(185, Color.red(deepTone), Color.green(deepTone), Color.blue(deepTone)),
+                            Color.argb(148, Color.red(topTone), Color.green(topTone), Color.blue(topTone)),
+                            Color.argb(162, Color.red(topTone), Color.green(topTone), Color.blue(topTone)),
+                            Color.argb(218, Color.red(deepTone), Color.green(deepTone), Color.blue(deepTone))},
+                    new float[]{0f, 0.24f, 0.74f, 1f}, Shader.TileMode.CLAMP));
+            c.drawRect(0, lip, w, h - lip, p);
+            p.setShader(null);
+        }
+
+        // Subtle brushed titanium sheen on metal theme
         if ("metal".equals(currentTheme)) {
             Paint metalLine = new Paint();
             metalLine.setStrokeWidth(1f);
-            for (float y = 2f; y < h; y += 3f) {
-                metalLine.setColor(((int) y % 6 == 0) ? Color.argb(14, 255, 255, 255) : Color.argb(14, 0, 0, 0));
+            for (float y = lip; y < h - lip; y += 3f) {
+                metalLine.setColor(((int) y % 6 == 0) ? Color.argb(10, 255, 255, 255) : Color.argb(10, 0, 0, 0));
                 c.drawLine(0, y, w, y, metalLine);
             }
         }
 
-        float lip = h * 0.014f;
-        float headerEnd = lip + w * 1.16f;
+        // 3. Modern minimalist top edition mark (sleek Criterion/4K UHD collector header, zero clutter)
+        float headerY = lip + w * 0.62f;
+        TextPaint microTp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        microTp.setTypeface(FontManager.getBold(ctx));
+        microTp.setTextAlign(Paint.Align.CENTER);
+        microTp.setTextSize(Math.max(5.5f, w * 0.21f));
+        microTp.setLetterSpacing(0.16f);
+        microTp.setColor(dimInkColor);
+        c.drawText("4K", w * 0.5f, headerY, microTp);
 
-        // 2. Boutique collector header block + boosted film-accent band & foil rule
-        Paint hdrPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        hdrPaint.setShader(new LinearGradient(0, lip, 0, headerEnd,
-                Color.argb(165, Color.red(capColor), Color.green(capColor), Color.blue(capColor)),
-                Color.argb(105, Color.red(deepTone), Color.green(deepTone), Color.blue(deepTone)),
-                Shader.TileMode.CLAMP));
-        c.drawRect(0, lip, w, headerEnd, hdrPaint);
+        // Razor-clean 1.2px film-accent top rule
+        float topRuleY = headerY + w * 0.26f;
+        p.setColor(Color.argb(185, Color.red(accentTint), Color.green(accentTint), Color.blue(accentTint)));
+        c.drawRect(w * 0.22f, topRuleY, w * 0.78f, topRuleY + Math.max(1.2f, h * 0.0022f), p);
 
-        // Embossed metallic "DVD VIDEO" emblem inside header cap
-        float spineLogoScale = w / 48f;
-        drawDvdVideoLogo(c, w / 2f, lip + w * 0.50f, spineLogoScale * 0.66f, 240, foilColor);
-
-        // Film signature accent band + razor metallic foil trim rule below header
-        float stripeH = Math.max(2.0f, h * 0.0045f);
-        p.setColor(Color.argb(225, Color.red(stripColor), Color.green(stripColor), Color.blue(stripColor)));
-        c.drawRect(0, headerEnd - stripeH, w, headerEnd, p);
-        p.setColor(Color.argb(165, Color.red(foilColor), Color.green(foilColor), Color.blue(foilColor)));
-        c.drawRect(0, headerEnd, w, headerEnd + Math.max(1f, h * 0.0018f), p);
-
-        // Subtle collector spine pin dot centered above title field
-        float pinY = headerEnd + w * 0.24f;
-        p.setColor(Color.argb(175, Color.red(stripColor), Color.green(stripColor), Color.blue(stripColor)));
-        c.drawCircle(w * 0.5f, pinY, Math.max(1.5f, w * 0.048f), p);
-
-        // 3. Title Field (studio logo when supplied, otherwise bold tracked metallic-foil typography)
-        float titleStartY = headerEnd + w * 0.48f;
-        float footerTopY = h * 0.775f;
-        float titleEndY = footerTopY - w * 0.34f;
+        // 4. Hero Title Field (~70% of spine height): crisp official logo or clean modern editorial typography
+        float titleStartY = topRuleY + w * 0.42f;
+        float footerTopY = h * 0.855f;
+        float titleEndY = footerTopY - w * 0.36f;
         float available = Math.max(24f, titleEndY - titleStartY);
 
         if (logo != null && !logo.isRecycled() && logo.getWidth() > 4 && logo.getHeight() > 4) {
             float logoRatio = logo.getWidth() / (float) logo.getHeight();
-            float targetThick = w * 0.62f;
-            float drawW = Math.min(available * 0.92f, targetThick * logoRatio);
+            float targetThick = w * 0.64f;
+            float drawW = Math.min(available * 0.90f, targetThick * logoRatio);
             float drawH = Math.min(targetThick, drawW / Math.max(0.25f, logoRatio));
             c.save();
             c.translate(w * 0.5f, titleStartY + available * 0.5f);
@@ -678,91 +685,87 @@ public final class DvdCase {
             String rawTitle = title == null ? "" : title.trim().toUpperCase(Locale.getDefault());
             TextPaint tp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
             tp.setTypeface(FontManager.getThemeSpineTypeface(currentTheme, ctx));
-            float sizeMul = rawTitle.length() > 26 ? 0.37f : (rawTitle.length() > 17 ? 0.42f : 0.48f);
+            float sizeMul = rawTitle.length() > 26 ? 0.36f : (rawTitle.length() > 17 ? 0.41f : 0.46f);
             tp.setTextSize(w * sizeMul);
-            float spacing = "glass".equals(currentTheme) ? 0.13f : ("cinema".equals(currentTheme) || "closet".equals(currentTheme) ? 0.10f : 0.08f);
-            tp.setLetterSpacing(spacing);
+            tp.setLetterSpacing(0.11f);
             String text = TextUtils.ellipsize(rawTitle, tp, available, TextUtils.TruncateAt.END).toString();
             float measuredW = tp.measureText(text);
-            float centerOffsetY = titleStartY + Math.max(0f, (available - measuredW) * 0.42f);
+            float centerOffsetY = titleStartY + Math.max(0f, (available - measuredW) * 0.46f);
 
             c.save();
-            c.translate(w / 2f, centerOffsetY);
+            c.translate(w * 0.5f, centerOffsetY);
             c.rotate(90);
             Paint.FontMetrics fm = tp.getFontMetrics();
             float baseline = -(fm.ascent + fm.descent) / 2f;
-            // Crisp etched deboss drop shadow
-            tp.setShader(null);
-            tp.setColor(Color.argb(175, 0, 0, 0));
-            c.drawText(text, 0.8f, baseline + 1.0f, tp);
-            // Vertical foil-gradient metallic ink pass
-            int foilMid = Color.rgb(
-                    Math.min(255, Math.round(Color.red(foilColor) * 0.84f + Color.red(stripColor) * 0.16f)),
-                    Math.min(255, Math.round(Color.green(foilColor) * 0.84f + Color.green(stripColor) * 0.16f)),
-                    Math.min(255, Math.round(Color.blue(foilColor) * 0.84f + Color.blue(stripColor) * 0.16f)));
-            tp.setShader(new LinearGradient(0f, baseline - tp.getTextSize() * 0.55f, Math.max(12f, measuredW), baseline + tp.getTextSize() * 0.55f,
-                    new int[]{0xFFFFFFFF, foilColor, foilMid}, new float[]{0f, 0.48f, 1f}, Shader.TileMode.CLAMP));
-            tp.setAlpha(245);
+            // Subtle crisp print drop-shadow for readability over poster bleed
+            tp.setColor(Color.argb(145, 0, 0, 0));
+            c.drawText(text, 0.7f, baseline + 0.9f, tp);
+            // Crisp clean matte-white ink
+            tp.setColor(inkColor);
+            tp.setAlpha(246);
             c.drawText(text, 0, baseline, tp);
-            tp.setShader(null);
             c.restore();
         }
 
-        // Delicate geometric diamond + hairline flourish separating title from collector footer
-        float divY = footerTopY - w * 0.16f;
-        float dR = Math.max(1.8f, w * 0.055f);
-        p.setColor(Color.argb(120, Color.red(foilColor), Color.green(foilColor), Color.blue(foilColor)));
-        c.drawLine(w * 0.16f, divY, w * 0.5f - dR * 1.8f, divY, p);
-        c.drawLine(w * 0.5f + dR * 1.8f, divY, w * 0.84f, divY, p);
-        p.setColor(Color.argb(220, Color.red(stripColor), Color.green(stripColor), Color.blue(stripColor)));
-        c.save();
-        c.rotate(45f, w * 0.5f, divY);
-        c.drawRect(w * 0.5f - dR, divY - dR, w * 0.5f + dR, divY + dR, p);
-        c.restore();
-
-        // 4. Boutique collector footer block (catalog #, release year, HD badge, barcode plate)
+        // 5. Minimalist studio collector footer: clean release year + subtle catalog number
         int catNo = computeSpineCatalogNumber(title, year);
-        drawSpineSpecs(c, w, h, year, catNo, foilColor, stripColor, capColor);
+        float footRuleY = footerTopY;
+        p.setColor(Color.argb(72, Color.red(inkColor), Color.green(inkColor), Color.blue(inkColor)));
+        c.drawRect(w * 0.26f, footRuleY, w * 0.74f, footRuleY + Math.max(1f, h * 0.0016f), p);
 
-        // 5. Paper micro-fiber grain over the printed spine
+        float specY = footRuleY + w * 0.44f;
+        if (year > 1900) {
+            microTp.setTextSize(Math.max(5.5f, w * 0.21f));
+            microTp.setLetterSpacing(0.08f);
+            microTp.setColor(Color.argb(220, Color.red(inkColor), Color.green(inkColor), Color.blue(inkColor)));
+            c.drawText(String.valueOf(year), w * 0.5f, specY, microTp);
+            specY += w * 0.36f;
+        }
+        microTp.setTextSize(Math.max(4.8f, w * 0.165f));
+        microTp.setLetterSpacing(0.12f);
+        microTp.setColor(Color.argb(135, Color.red(inkColor), Color.green(inkColor), Color.blue(inkColor)));
+        c.drawText(String.format(Locale.US, "%03d", catNo), w * 0.5f, Math.min(h - lip - w * 0.20f, specY), microTp);
+
+        // 6. Subtle paper micro-fiber texture under the clear sleeve
         Bitmap grain = paperGrainTile();
         if (grain != null && !grain.isRecycled()) {
             Paint gp = new Paint(Paint.FILTER_BITMAP_FLAG);
+            gp.setAlpha(155);
             gp.setShader(new BitmapShader(grain, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT));
             c.drawRect(0, lip, w, h - lip, gp);
         }
 
-        // 6. Smooth 3D cylindrical SteelBook/keep-case wrap shading & specular spine ridge OVER ink
+        // 7. Physical rounded spine curvature + clear polypropylene sleeve highlight
         p.setShader(new LinearGradient(0, 0, w, 0,
                 new int[]{
-                        Color.argb(148, 0, 0, 0),
-                        Color.argb(46, 0, 0, 0),
-                        Color.argb(22, 255, 255, 255),
-                        Color.argb(72, 255, 255, 255),
-                        Color.argb(18, 255, 255, 255),
-                        Color.argb(48, 0, 0, 0),
-                        Color.argb(156, 0, 0, 0)
+                        Color.argb(122, 0, 0, 0),
+                        Color.argb(34, 0, 0, 0),
+                        Color.argb(10, 255, 255, 255),
+                        Color.argb(58, 255, 255, 255),
+                        Color.argb(14, 255, 255, 255),
+                        Color.argb(32, 0, 0, 0),
+                        Color.argb(126, 0, 0, 0)
                 },
-                new float[]{0f, 0.14f, 0.28f, 0.40f, 0.56f, 0.84f, 1f}, Shader.TileMode.CLAMP));
+                new float[]{0f, 0.13f, 0.26f, 0.36f, 0.50f, 0.86f, 1f}, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, w, h, p);
         p.setShader(null);
 
-        // Delicate 1.5px physical hinged seam creases (sleek bevel instead of chunky edge blocks)
-        float seamW = Math.max(1.2f, w * 0.028f);
-        p.setColor(Color.argb(95, Color.red(foilColor), Color.green(foilColor), Color.blue(foilColor)));
-        c.drawRect(0, 0, seamW, h, p);
-        c.drawRect(w - seamW, 0, w, h, p);
-        p.setColor(Color.argb(105, 0, 0, 0));
-        c.drawRect(seamW, 0, seamW * 1.9f, h, p);
-        c.drawRect(w - seamW * 1.9f, 0, w - seamW, h, p);
+        // 8. Subtle injection-moulded outer polypropylene hinge grooves (realistic, never chunky)
+        float creaseX = Math.max(1.2f, w * 0.045f);
+        p.setColor(Color.argb(82, 0, 0, 0));
+        c.drawRect(0, 0, creaseX, h, p);
+        c.drawRect(w - creaseX, 0, w, h, p);
+        p.setColor(Color.argb(40, 255, 255, 255));
+        c.drawRect(creaseX, lip, creaseX + Math.max(0.8f, w * 0.022f), h - lip, p);
+        c.drawRect(w - creaseX - Math.max(0.8f, w * 0.022f), lip, w - creaseX, h - lip, p);
 
-        // Molded top & bottom polypropylene spine end-caps with subtle light bevel
-        p.setColor(capColor);
+        // 9. Molded matte polypropylene top & bottom keep-case end-caps with fine bevel catchlight
+        p.setColor(plasticCap);
         c.drawRect(0, 0, w, lip, p);
         c.drawRect(0, h - lip, w, h, p);
-        p.setColor(Color.argb(78, 255, 255, 255));
-        c.drawRect(0, lip, w, lip + Math.max(1f, h * 0.002f), p);
-        c.drawRect(0, h - lip - Math.max(1f, h * 0.002f), w, h - lip, p);
+        p.setColor(Color.argb(64, 255, 255, 255));
+        c.drawRect(0, lip, w, lip + Math.max(1f, h * 0.0018f), p);
+        c.drawRect(0, h - lip - Math.max(1f, h * 0.0018f), w, h - lip, p);
         return out;
     }
 

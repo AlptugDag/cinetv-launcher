@@ -105,14 +105,15 @@ public final class NuvioSetup {
                     String existing = new String(readFileBytes(prefFile), java.nio.charset.StandardCharsets.UTF_8);
                     if (!existing.contains("scraper_cache")
                             || !existing.contains("low_ram_scraper_v2")
-                            || !existing.contains("scraper_freeze_guard_v3")) {
+                            || !existing.contains("scraper_freeze_guard_v3")
+                            || !existing.contains("torrent_guard_v1")) {
                         needsPrefUpdate = true;
                     }
                 } catch (Throwable ignored) {
                 }
             }
             if (needsPrefUpdate) {
-                writeCalibratedNuvioPrefs(app, prefFile, AvOptimizer.detect(app), null, null);
+                writeCalibratedNuvioPrefs(app, prefFile, AvOptimizer.detect(app), null, null, OptimizationRuleEngine.lastPlan());
             }
             if (prefFile.exists()) {
                 try {
@@ -148,25 +149,48 @@ public final class NuvioSetup {
     public static JSONObject buildCalibratedNuvioPrefs(AvOptimizer.Report av, NetworkProbe.Result net,
                                                        com.cinetv.launcher.service.StreamProfile profile,
                                                        PerformanceProfile.Tier tier) {
+        return buildCalibratedNuvioPrefs(av, net, profile, tier, null);
+    }
+
+    public static JSONObject buildCalibratedNuvioPrefs(AvOptimizer.Report av, NetworkProbe.Result net,
+                                                       com.cinetv.launcher.service.StreamProfile profile,
+                                                       PerformanceProfile.Tier tier,
+                                                       OptimizationRuleEngine.OptimizationPlan plan) {
         if (av == null) av = new AvOptimizer.Report();
-        if (tier == null) tier = PerformanceProfile.Tier.MID;
+        if (tier == null) tier = plan != null ? plan.recommendedTier : PerformanceProfile.Tier.MID;
         boolean lowTier = tier == PerformanceProfile.Tier.LOW;
-        int bufferMb = tier == PerformanceProfile.Tier.HIGH ? 128 : (tier == PerformanceProfile.Tier.MID ? 64 : 16);
-        if (net != null && net.ok && net.downloadMbps >= 80 && !lowTier) {
+        int bufferMb = plan != null ? plan.nuvioBufferMb
+                : (tier == PerformanceProfile.Tier.HIGH ? 128 : (tier == PerformanceProfile.Tier.MID ? 64 : 16));
+        if (plan == null && net != null && net.ok && net.downloadMbps >= 80 && !lowTier) {
             bufferMb = Math.max(bufferMb, 96);
         }
-        String maxRes = (profile != null && profile.torrentioConfig != null)
-                ? (profile.torrentioConfig.contains(",4k,1080p") ? "720p" : (profile.torrentioConfig.contains(",4k") ? "1080p" : "2160p"))
-                : (av.is4kPanel() ? "2160p" : "1080p");
-        long maxBitrateMbps = (net != null && net.ok && net.downloadMbps > 0)
-                ? Math.max(8L, Math.round(net.downloadMbps * 0.78))
-                : (av.is4kPanel() ? 45L : 22L);
+        String maxRes = plan != null && plan.nuvioMaxRes != null ? plan.nuvioMaxRes
+                : ((profile != null && profile.torrentioConfig != null)
+                        ? (profile.torrentioConfig.contains(",4k,1080p") ? "720p" : (profile.torrentioConfig.contains(",4k") ? "1080p" : "2160p"))
+                        : (av.is4kPanel() ? "2160p" : "1080p"));
+        long maxBitrateMbps = plan != null && plan.nuvioMaxBitrateMbps > 0 ? plan.nuvioMaxBitrateMbps
+                : ((net != null && net.ok && net.downloadMbps > 0)
+                        ? Math.max(8L, Math.round(net.downloadMbps * 0.78))
+                        : (av.is4kPanel() ? 45L : 22L));
+        int readTimeoutMs = plan != null ? plan.nuvioReadTimeoutMs
+                : ((net != null && net.jitterMs > 40) ? 22000 : 18000);
+        int parallelChunks = plan != null ? plan.nuvioParallelChunks
+                : (lowTier ? 4 : ((net != null && net.downloadMbps >= 50) ? 8 : 6));
+        int scraperConc = plan != null ? plan.nuvioScraperConcurrency
+                : (lowTier ? 3 : (tier == PerformanceProfile.Tier.MID ? 4 : 6));
+        boolean webviewScraper = plan != null ? plan.nuvioWebviewScraperEnabled : !lowTier;
+
+        int torrentRamMb = plan != null ? plan.torrentRamCacheMb : (lowTier ? 24 : (tier == PerformanceProfile.Tier.HIGH ? 112 : 64));
+        int torrentPreloadMb = plan != null ? plan.torrentPreloadMb : (lowTier ? 12 : (tier == PerformanceProfile.Tier.HIGH ? 44 : 28));
+        int torrentMaxPeers = plan != null ? plan.torrentMaxConnections : (lowTier ? 32 : (tier == PerformanceProfile.Tier.HIGH ? 85 : 55));
+        int torrentUploadKbps = plan != null ? plan.torrentUploadLimitKbps : (lowTier ? 512 : 1024);
 
         JSONObject prefs = new JSONObject();
         try {
             prefs.put("calibrated_by", "CineTV TV Denetçisi");
             prefs.put("low_ram_scraper_v2", true);
             prefs.put("scraper_freeze_guard_v3", true);
+            prefs.put("torrent_guard_v1", true);
             prefs.put("updated_at", System.currentTimeMillis());
             prefs.put("preferred_audio_language", "tr");
             prefs.put("preferred_subtitle_language", "tr");
@@ -191,11 +215,28 @@ public final class NuvioSetup {
             prefs.put("hdmi_earc", av.earc);
             prefs.put("supported_audio_encodings", av.encodings != null ? new JSONArray(av.encodings) : new JSONArray());
             prefs.put("stream_buffer_size_mb", bufferMb);
-            prefs.put("network_read_timeout_ms", (net != null && net.jitterMs > 40) ? 22000 : 18000);
-            prefs.put("parallel_chunk_connections", lowTier ? 4 : ((net != null && net.downloadMbps >= 50) ? 8 : 6));
+            prefs.put("network_read_timeout_ms", readTimeoutMs);
+            prefs.put("parallel_chunk_connections", parallelChunks);
             if (profile != null && profile.torrentioConfig != null) {
                 prefs.put("stream_profile_id", profile.torrentioConfig);
             }
+
+            // Hardware-calibrated Torrent / P2P streaming engine profile (eMMC-safe RAM buffering)
+            JSONObject torrent = new JSONObject();
+            torrent.put("enabled", true);
+            torrent.put("ram_cache_mb", torrentRamMb);
+            torrent.put("preload_buffer_mb", torrentPreloadMb);
+            torrent.put("max_peer_connections", torrentMaxPeers);
+            torrent.put("upload_limit_kbps", torrentUploadKbps);
+            torrent.put("sequential_download", true);
+            torrent.put("prioritize_first_last_pieces", true);
+            torrent.put("use_disk_cache", false);
+            torrent.put("remove_cache_on_drop", true);
+            torrent.put("enable_dht", true);
+            torrent.put("enable_pex", true);
+            torrent.put("retrackers_enabled", true);
+            torrent.put("tcp_rwnd_tuned", true);
+            prefs.put("torrent_streaming", torrent);
 
             // Dedicated Nuvio source repository & stream metadata caching layer
             JSONObject cache = new JSONObject();
@@ -248,8 +289,8 @@ public final class NuvioSetup {
 
             // Cap concurrent addon scrapers and serialize headless WebView scrapers (1 at a time)
             // so Nuvio never spawns multiple parallel Chromium/JS scraper instances that freeze TV/PC CPUs
-            prefs.put("scraper_concurrency", lowTier ? 3 : (tier == PerformanceProfile.Tier.MID ? 4 : 6));
-            prefs.put("webview_scraper_enabled", !lowTier);
+            prefs.put("scraper_concurrency", scraperConc);
+            prefs.put("webview_scraper_enabled", webviewScraper);
             prefs.put("webview_scraper_concurrency", 1);
             prefs.put("webview_scraper_timeout_ms", 4200);
             prefs.put("max_total_scan_ms", lowTier ? 8500 : 10000);
@@ -264,10 +305,11 @@ public final class NuvioSetup {
     }
 
     private static JSONObject writeCalibratedNuvioPrefs(Context app, File prefFile, AvOptimizer.Report av,
-                                                        NetworkProbe.Result net, com.cinetv.launcher.service.StreamProfile profile) throws Exception {
+                                                        NetworkProbe.Result net, com.cinetv.launcher.service.StreamProfile profile,
+                                                        OptimizationRuleEngine.OptimizationPlan plan) throws Exception {
         if (av == null) av = AvOptimizer.detect(app);
         PerformanceProfile.Tier tier = PerformanceProfile.tier(app);
-        JSONObject prefs = buildCalibratedNuvioPrefs(av, net, profile, tier);
+        JSONObject prefs = buildCalibratedNuvioPrefs(av, net, profile, tier, plan);
         try (java.io.FileOutputStream fos = new java.io.FileOutputStream(prefFile)) {
             fos.write(prefs.toString(2).getBytes(java.nio.charset.StandardCharsets.UTF_8));
         }
@@ -276,18 +318,25 @@ public final class NuvioSetup {
 
     /**
      * Genuinely writes calibrated picture (HDR10/HDR10+/Dolby Vision/AFR), audio (HDMI passthrough/eARC/encodings),
-     * network buffer/bitrate settings, and crash-prevention flags into Nuvio's configuration files and SharedPreferences.
+     * network buffer/bitrate, and torrent P2P settings into Nuvio's configuration files.
      */
     public static boolean applyHardwareAndNetworkSettings(Context ctx, AvOptimizer.Report av,
                                                           NetworkProbe.Result net,
                                                           com.cinetv.launcher.service.StreamProfile profile) {
+        return applyHardwareAndNetworkSettings(ctx, av, net, profile, OptimizationRuleEngine.lastPlan());
+    }
+
+    public static boolean applyHardwareAndNetworkSettings(Context ctx, AvOptimizer.Report av,
+                                                          NetworkProbe.Result net,
+                                                          com.cinetv.launcher.service.StreamProfile profile,
+                                                          OptimizationRuleEngine.OptimizationPlan plan) {
         final Context app = ctx.getApplicationContext();
         try {
             deployConfigs(app);
             File dl = new File("/sdcard/Download");
             if (!dl.exists()) dl.mkdirs();
             File prefFile = new File(dl, "nuvio-preferences.json");
-            JSONObject prefs = writeCalibratedNuvioPrefs(app, prefFile, av, net, profile);
+            JSONObject prefs = writeCalibratedNuvioPrefs(app, prefFile, av, net, profile, plan);
 
             java.util.List<String> pkgs = AppLauncher.installedNuvioPackages(app);
             if (pkgs.isEmpty()) pkgs = java.util.Arrays.asList("com.nuvio.tv", "com.nuvio.app");

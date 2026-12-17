@@ -2026,11 +2026,11 @@ public class HomeScreen {
         }
         lastParallaxNx = nx;
         lastParallaxNy = ny;
-        int ms = PerformanceProfile.animationMs(ctx, 240);
+        int ms = PerformanceProfile.animationMs(ctx, 420);
         boolean lowProf = PerformanceProfile.lowProfile(ctx);
-        float cam = ctx.getResources().getDisplayMetrics().density * (spatialOn ? 3200f : 5600f);
+        float cam = ctx.getResources().getDisplayMetrics().density * (spatialOn ? 3200f : 5200f);
 
-        float baseDepth = UiKit.pxf(spatialOn ? 16f : (lowProf ? 6.5f : 10.5f));
+        float baseDepth = UiKit.pxf(spatialOn ? 18f : (lowProf ? 8.0f : 12.5f));
         SpatialOptics.parallaxOffset(nx, ny, baseDepth, parallaxTmp);
         float tX = parallaxTmp[0];
         float tY = parallaxTmp[1];
@@ -2038,56 +2038,68 @@ public class HomeScreen {
         float basePitch = spatialOn ? (11f - ny * 3.5f) : (-ny * (lowProf ? 1.4f : 2.3f));
         float leftBaseYaw = spatialOn ? 24f : 0f;
         float rightBaseYaw = spatialOn ? -24f : 0f;
-        float yawAmp = spatialOn ? 4.4f : (lowProf ? 1.6f : 2.6f);
+        float yawAmp = spatialOn ? 4.4f : (lowProf ? 1.8f : 2.8f);
 
         leftGroup.setCameraDistance(cam);
         searchBox.setCameraDistance(cam);
         rightGroup.setCameraDistance(cam);
 
+        leftGroup.animate().cancel();
         leftGroup.animate()
                 .rotationY(leftBaseYaw - nx * yawAmp)
                 .rotationX(basePitch)
                 .translationX(tX * 0.78f)
                 .translationY(tY * 0.75f)
-                .setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
+                .setDuration(ms).setInterpolator(MotionChoreographer.EASE_SILK).start();
 
+        searchBox.animate().cancel();
         searchBox.animate()
                 .rotationY(-nx * (yawAmp * 1.15f))
                 .rotationX(basePitch)
                 .translationX(tX * 1.12f)
                 .translationY(tY * 0.95f)
-                .setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
+                .setDuration(ms).setInterpolator(MotionChoreographer.EASE_SILK).start();
 
+        rightGroup.animate().cancel();
         rightGroup.animate()
                 .rotationY(rightBaseYaw - nx * yawAmp)
                 .rotationX(basePitch)
                 .translationX(tX * 0.78f)
                 .translationY(tY * 0.75f)
-                .setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
+                .setDuration(ms).setInterpolator(MotionChoreographer.EASE_SILK).start();
 
         if (rail != null) {
+            rail.animate().cancel();
             rail.animate()
-                    .translationX(tX * 0.45f)
-                    .translationY(tY * 0.35f)
-                    .setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
+                    .translationX(tX * 0.58f)
+                    .translationY(tY * 0.42f)
+                    .setDuration(ms).setInterpolator(MotionChoreographer.EASE_SILK).start();
         }
         if (apps != null && apps.dockView() != null) {
-            apps.dockView().animate()
-                    .translationX(tX * 0.42f)
-                    .setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
+            View dock = apps.dockView();
+            dock.setCameraDistance(cam);
+            dock.animate().cancel();
+            dock.animate()
+                    .translationX(tX * 1.55f)
+                    .translationY(tY * 0.82f)
+                    .rotationY(-nx * (yawAmp * 1.35f))
+                    .rotationX(-ny * (lowProf ? 1.25f : 2.25f))
+                    .setDuration(ms).setInterpolator(MotionChoreographer.EASE_SILK).start();
         }
         if (continueCard != null && continueCard.getVisibility() == View.VISIBLE) {
+            continueCard.animate().cancel();
             continueCard.animate()
-                    .translationX(tX * 0.60f)
-                    .setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
+                    .translationX(tX * 0.72f)
+                    .setDuration(ms).setInterpolator(MotionChoreographer.EASE_SILK).start();
         }
         if (buttonHint != null && buttonHint.getVisibility() == View.VISIBLE) {
             float hintCenterX = buttonHint.getTranslationX() + buttonHint.getWidth() / 2f;
             float hnx = SpatialOptics.normalizeCoord(hintCenterX, Math.max(1, root.getWidth()));
+            buttonHint.animate().cancel();
             buttonHint.animate()
                     .rotationY((spatialOn ? -hnx * 16f : 0f) - nx * 2.0f)
                     .rotationX((spatialOn ? 5.5f : 0f) - ny * 1.4f)
-                    .setDuration(ms).start();
+                    .setDuration(ms).setInterpolator(MotionChoreographer.EASE_SILK).start();
         }
     }
 

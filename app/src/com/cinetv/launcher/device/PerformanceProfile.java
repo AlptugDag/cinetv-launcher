@@ -495,9 +495,9 @@ public final class PerformanceProfile {
     }
 
     public static int animationMs(Context ctx, int base) {
-        if (com.cinetv.launcher.service.Prefs.reduceMotion(ctx)) return Math.max(60, base / 4);
-        int ms = tier(ctx) == Tier.LOW ? base * 2 / 3 : base;
-        return limited(ctx, LIMIT_GPU) ? ms * 4 / 5 : ms;
+        if (com.cinetv.launcher.service.Prefs.reduceMotion(ctx)) return Math.max(90, base / 3);
+        int ms = tier(ctx) == Tier.LOW ? (base * 88 / 100) : base;
+        return limited(ctx, LIMIT_GPU) ? (ms * 92 / 100) : ms;
     }
 
     /** Pure helper for shelf size by tier. */

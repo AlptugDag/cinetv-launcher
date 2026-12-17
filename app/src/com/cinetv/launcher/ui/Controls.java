@@ -58,7 +58,7 @@ public final class Controls {
             g.setStyle(has ? Glass.Style.FOCUSED : Glass.Style.CONTROL);
             b.setTextColor(has ? UiKit.INK_FOCUSED : UiKit.INK);
             b.setShadowLayer(has ? UiKit.pxf(8) : UiKit.pxf(4), 0f, UiKit.pxf(1.5f), Color.argb(has ? 210 : 145, 0, 0, 0));
-            UiKit.lift(v, has, 1.065f, PerformanceProfile.animationMs(ctx, 165));
+            UiKit.lift(v, has, 1.065f, PerformanceProfile.animationMs(ctx, 350));
         });
         b.setOnClickListener(v -> {
             com.cinetv.launcher.device.SystemAudio.click(ctx);
@@ -245,7 +245,7 @@ public final class Controls {
             g.setStyle(has ? Glass.Style.FOCUSED : Glass.Style.CONTROL);
             t.setTextColor(has ? UiKit.INK_FOCUSED : UiKit.INK);
             s.setTextColor(has ? UiKit.INK_FOCUSED_DIM : UiKit.INK_DIM);
-            UiKit.lift(v, has, 1.036f, PerformanceProfile.animationMs(ctx, 175));
+            UiKit.lift(v, has, 1.036f, PerformanceProfile.animationMs(ctx, 350));
         });
         box.setOnClickListener(v -> {
             com.cinetv.launcher.device.SystemAudio.toggle(ctx);
@@ -314,7 +314,7 @@ public final class Controls {
             g.setStyle(has ? Glass.Style.FOCUSED : Glass.Style.CONTROL);
             t.setTextColor(has ? UiKit.INK_FOCUSED : UiKit.INK);
             s.setTextColor(has ? UiKit.INK_FOCUSED_DIM : UiKit.INK_DIM);
-            UiKit.lift(v, has, 1.036f, PerformanceProfile.animationMs(ctx, 175));
+            UiKit.lift(v, has, 1.036f, PerformanceProfile.animationMs(ctx, 350));
         });
         box.setOnClickListener(v -> {
             com.cinetv.launcher.device.SystemAudio.click(ctx);
@@ -402,11 +402,13 @@ public final class Controls {
             bevel.setFocusedState(has);
             g.setStyle(has ? Glass.Style.FOCUSED : Glass.Style.CONTROL);
             d.setTint(has ? UiKit.INK_FOCUSED : REST_ICON_TINT);
-            int ms = Math.max(MotionChoreographer.reduced(ctx) ? 80 : 250, PerformanceProfile.animationMs(ctx, 300));
+            int ms = Math.max(MotionChoreographer.reduced(ctx) ? 90 : 330, PerformanceProfile.animationMs(ctx, 370));
+            iv.animate().cancel();
             iv.animate().scaleX(has ? 1.12f : 1f).scaleY(has ? 1.12f : 1f).translationY(has ? -UiKit.pxf(1.2f) : 0f)
-                    .setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
+                    .setDuration(ms).setInterpolator(MotionChoreographer.EASE_SILK).start();
             UiKit.lift(v, has, 1.13f, ms);
-            glowView.animate().alpha(has ? 0.42f : 0f).setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
+            glowView.animate().cancel();
+            glowView.animate().alpha(has ? 0.42f : 0f).setDuration(ms).setInterpolator(MotionChoreographer.EASE_SILK).start();
             if (has) com.cinetv.launcher.device.SystemAudio.tick(ctx);
         });
 

@@ -53,6 +53,10 @@ public final class DeviceVerifier {
             obj.put("color_gamut", av.wideGamut ? "BT.2020 WCG" : "sRGB / Rec.709");
             obj.put("ram_mb", PerformanceProfile.totalRamMb(ctx));
             obj.put("tier", PerformanceProfile.tier(ctx).name());
+            MemoryOptimizer.LiveOptimizationAudit optAudit = MemoryOptimizer.auditLiveOptimizations(ctx);
+            obj.put("live_optimizations_verified", optAudit.verifiedChecks + "/" + optAudit.totalChecks);
+            obj.put("live_optimizations_active", optAudit.isVerifiedActive());
+            obj.put("torrserver_synced", optAudit.torrServerSynced);
             obj.put("status", "Verified & Optimal (60 FPS)");
             obj.put("app_version", com.cinetv.launcher.service.AppUpdater.currentVersion(ctx));
         } catch (Throwable t) {
@@ -77,6 +81,14 @@ public final class DeviceVerifier {
         try {
             if (!com.cinetv.launcher.HomeGuard.isDefault(ctx)) {
                 sb.append("Varsayılan Başlatıcı Değil; ");
+            }
+        } catch (Throwable ignored) {}
+
+        try {
+            MemoryOptimizer.LiveOptimizationAudit optAudit = MemoryOptimizer.auditLiveOptimizations(ctx);
+            if (!optAudit.hasWriteSecureSettings && !optAudit.hasLocalAdb) {
+                sb.append("Sistem Optimizasyon İzni Eksik (").append(optAudit.verifiedChecks)
+                        .append("/").append(optAudit.totalChecks).append("); ");
             }
         } catch (Throwable ignored) {}
 

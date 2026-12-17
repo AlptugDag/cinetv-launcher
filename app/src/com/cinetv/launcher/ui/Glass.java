@@ -106,8 +106,16 @@ public final class Glass extends Drawable {
         this.radius = radiusPx;
         this.style = style;
         this.opticsObserver = () -> {
-            if (this.host.isAttachedToWindow() && this.host.getVisibility() == View.VISIBLE) {
+            if (!this.host.isAttachedToWindow() || this.host.getVisibility() != View.VISIBLE) return;
+            // Only repaint actively focused surfaces (or visible panels when specular bucket actually shifts),
+            // avoiding mass full-screen invalidation storms across dozens of unfocused buttons on every D-pad move.
+            if (this.style == Style.FOCUSED) {
                 invalidateSelf();
+            } else if (this.style == Style.PANEL && !this.lowTier) {
+                int bucket = SpatialOptics.lightBucket(SpatialOptics.focusNx(), SpatialOptics.focusNy());
+                if (bucket != cachedLightBucket) {
+                    invalidateSelf();
+                }
             }
         };
         this.frosted = PerformanceProfile.frostedGlass(host.getContext());
@@ -170,11 +178,11 @@ public final class Glass extends Drawable {
 
     private void triggerSpecularSweep() {
         cancelSweep();
-        if (MotionChoreographer.reduced(host.getContext())) {
+        if (lowTier || MotionChoreographer.reduced(host.getContext())) {
             sweepProgress = 1f;
             return;
         }
-        int dur = PerformanceProfile.animationMs(host.getContext(), 420);
+        int dur = PerformanceProfile.animationMs(host.getContext(), 480);
         if (dur <= 60) {
             sweepProgress = 1f;
             return;
@@ -182,7 +190,7 @@ public final class Glass extends Drawable {
         sweepProgress = 0f;
         sweepAnimator = ValueAnimator.ofFloat(0f, 1f);
         sweepAnimator.setDuration(dur);
-        sweepAnimator.setInterpolator(SWEEP_INTERP);
+        sweepAnimator.setInterpolator(MotionChoreographer.EASE_SILK);
         sweepAnimator.addUpdateListener(a -> {
             sweepProgress = (Float) a.getAnimatedValue();
             invalidateSelf();

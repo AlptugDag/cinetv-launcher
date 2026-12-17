@@ -775,6 +775,61 @@ public class LogicTest {
     }
 
     @Test
+    public void torrentStreamingOptimizationAndProtectionWork() {
+        // Low-RAM Xiaomi Stick / 2.4 GHz Wi-Fi: must cap RAM cache & peers safely, keep eMMC RAM-only, and keep animatorScale at 1.0f
+        com.cinetv.launcher.device.OptimizationRuleEngine.HardwareSnapshot stick =
+                new com.cinetv.launcher.device.OptimizationRuleEngine.HardwareSnapshot();
+        stick.totalRamMb = 1024;
+        stick.availRamMb = 280;
+        stick.lowRamFlag = true;
+        stick.manufacturer = "Xiaomi";
+        stick.model = "MiTV-AESP0";
+        stick.wifi = true;
+        stick.ethernet = false;
+        stick.wifiFreqMhz = 2437;
+        stick.wifiRssiDbm = -76;
+
+        com.cinetv.launcher.device.OptimizationRuleEngine.OptimizationPlan stickPlan =
+                com.cinetv.launcher.device.OptimizationRuleEngine.evaluate(stick);
+        assertEquals(1.0f, stickPlan.animatorScale, 0.001f);
+        assertTrue(stickPlan.torrentRamCacheMb >= 16 && stickPlan.torrentRamCacheMb <= 32);
+        assertTrue(stickPlan.torrentMaxConnections >= 20 && stickPlan.torrentMaxConnections <= 32);
+        assertFalse(stickPlan.torrentUseDiskCache);
+        assertTrue(stickPlan.torrentSequentialFirstLast);
+
+        // High-RAM Ethernet flagship: larger RAM cache & peer cap
+        com.cinetv.launcher.device.OptimizationRuleEngine.HardwareSnapshot shield =
+                new com.cinetv.launcher.device.OptimizationRuleEngine.HardwareSnapshot();
+        shield.totalRamMb = 4096;
+        shield.availRamMb = 2048;
+        shield.ethernet = true;
+        shield.wifi = false;
+        com.cinetv.launcher.device.OptimizationRuleEngine.OptimizationPlan shieldPlan =
+                com.cinetv.launcher.device.OptimizationRuleEngine.evaluate(shield);
+        assertTrue(shieldPlan.torrentRamCacheMb > stickPlan.torrentRamCacheMb);
+        assertTrue(shieldPlan.torrentMaxConnections > stickPlan.torrentMaxConnections);
+        assertEquals(1.0f, shieldPlan.animatorScale, 0.001f);
+
+        // Torrent/P2P engines must always be protected from background killer
+        assertTrue(com.cinetv.launcher.device.MemoryOptimizer.isProtected("ru.yourok.torrserve"));
+        assertTrue(com.cinetv.launcher.device.MemoryOptimizer.isProtected("com.stremio.one"));
+        assertTrue(com.cinetv.launcher.device.MemoryOptimizer.isProtected("com.nuvio.tv"));
+        assertTrue(com.cinetv.launcher.device.MemoryOptimizer.isProtected("org.xbmc.kodi"));
+        assertTrue(com.cinetv.launcher.device.MemoryOptimizer.isTorrentOrStreamingPackage("ru.yourok.torrserve"));
+
+        // Calibrated Nuvio prefs must include torrent_streaming block matching plan
+        org.json.JSONObject nuvioPrefs = com.cinetv.launcher.device.NuvioSetup.buildCalibratedNuvioPrefs(
+                new com.cinetv.launcher.device.AvOptimizer.Report(), null, null,
+                com.cinetv.launcher.device.PerformanceProfile.Tier.LOW, stickPlan);
+        assertTrue(nuvioPrefs.optBoolean("torrent_guard_v1", false));
+        org.json.JSONObject ts = nuvioPrefs.optJSONObject("torrent_streaming");
+        org.junit.Assert.assertNotNull(ts);
+        assertEquals(stickPlan.torrentRamCacheMb, ts.optInt("ram_cache_mb"));
+        assertEquals(stickPlan.torrentMaxConnections, ts.optInt("max_peer_connections"));
+        assertFalse(ts.optBoolean("use_disk_cache", true));
+    }
+
+    @Test
     public void screensaverAntiRepeatDeckPreventsRapidRepeats() {
         com.cinetv.launcher.service.CinemaMoments.Moment a =
                 new com.cinetv.launcher.service.CinemaMoments.Moment("Interstellar", 2014, "tt0816692", "Tag", "Quote");

@@ -1,9 +1,9 @@
-// CineTV Service Worker v1.0.0.69
+// CineTV Service Worker v1.0.0.70
 // Implements resilient caching for movie posters (Cache-First + Stale-While-Revalidate + Mirror Fallback)
 // and movie metadata/catalog endpoints (Network-First with fast timeout + Stale-While-Revalidate + Catalog Synthesis)
 // so the CineTV launcher and companion remote remain functional and responsive on unstable connections.
 
-const SW_VERSION = "1.0.0.69";
+const SW_VERSION = "1.0.0.70";
 const SHELL_CACHE = `cinetv-shell-v${SW_VERSION}`;
 const METADATA_CACHE = `cinetv-metadata-v${SW_VERSION}`;
 const POSTER_CACHE = `cinetv-posters-v${SW_VERSION}`;
@@ -19,11 +19,13 @@ const CATALOG_SNAPSHOT_URL = "https://cinetv.local/__catalog_snapshot__";
 const SHELL_PRECACHE_URLS = [
   "./",
   "./index.html",
-  "./manifest.webmanifest",
+  "./manifest.webmanifest?v=21",
   "./remote-core.mjs",
-  "./icon-192.png?v=20",
-  "./icon.png?v=20",
-  "./apple-touch-icon.png?v=20"
+  "./icon-192.png?v=21",
+  "./icon.png?v=21",
+  "./apple-touch-icon.png?v=21",
+  "./icon-maskable-192.png?v=21",
+  "./icon-maskable-512.png?v=21"
 ];
 
 const LIVE_BYPASS_PATHS = [
@@ -102,13 +104,6 @@ function classifyRequest(request) {
   }
 
   if (
-    request.destination === "image" ||
-    /\.(jpe?g|webp|avif)(\?.*)?$/i.test(pathname)
-  ) {
-    return "poster";
-  }
-
-  if (
     host === "cdn.jsdelivr.net" ||
     host === "esm.sh" ||
     request.mode === "navigate" ||
@@ -121,6 +116,13 @@ function classifyRequest(request) {
     /\.(png|svg|ico|css|woff2?)(\?.*)?$/i.test(pathname)
   ) {
     return "shell";
+  }
+
+  if (
+    request.destination === "image" ||
+    /\.(jpe?g|webp|avif)(\?.*)?$/i.test(pathname)
+  ) {
+    return "poster";
   }
 
   return "bypass";

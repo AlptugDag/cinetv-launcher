@@ -285,20 +285,24 @@ public final class TvWebRemoteServer {
             }
             if (path.equals("/manifest.webmanifest") || path.endsWith("/manifest.webmanifest")
                     || path.equals("/manifest.json") || path.endsWith("/manifest.json")) {
-                asset(out, "remote/manifest.webmanifest", "application/manifest+json");
+                assetCacheable(out, "remote/manifest.webmanifest", "application/manifest+json; charset=utf-8");
                 return;
             }
             if (path.equals("/icon-192.png") || path.endsWith("/icon-192.png")) {
-                asset(out, "remote/icon-192.png", "image/png");
+                assetCacheable(out, "remote/icon-192.png", "image/png");
                 return;
             }
             if (path.equals("/favicon.ico") || path.equals("/icon.png") || path.endsWith("/icon.png")) {
-                asset(out, "remote/icon.png", "image/png");
+                assetCacheable(out, "remote/icon.png", "image/png");
                 return;
             }
-            // iPhone and Android home-screen icons (full-bleed and maskable), as the manifest names them.
-            if (path.matches(".*/(apple-touch-icon(-precomposed)?|icon-maskable-(192|512))\\.png")) {
-                asset(out, "remote/" + path.substring(path.lastIndexOf('/') + 1), "image/png");
+            // iPhone and Android home-screen icons (including iOS automatic size probes like apple-touch-icon-180x180.png)
+            if (path.matches(".*/apple-touch-icon[^/]*\\.png")) {
+                assetCacheable(out, "remote/apple-touch-icon.png", "image/png");
+                return;
+            }
+            if (path.matches(".*/icon-maskable-(192|512)\\.png")) {
+                assetCacheable(out, "remote/" + path.substring(path.lastIndexOf('/') + 1), "image/png");
                 return;
             }
             if (path.equals("/sw.js") || path.equals("/static/sw.js")) {
@@ -1730,6 +1734,24 @@ public final class TvWebRemoteServer {
     private static void asset(OutputStream out, String path, String mime) throws Exception {
         try (InputStream in = app.getAssets().open(path)) {
             send(out, 200, mime, Http.readAll(in));
+        } catch (java.io.FileNotFoundException e) {
+            send(out, 404, "text/plain", new byte[0]);
+        }
+    }
+
+    private static void assetCacheable(OutputStream out, String path, String mime) throws Exception {
+        try (InputStream in = app.getAssets().open(path)) {
+            byte[] body = Http.readAll(in);
+            String head = "HTTP/1.1 200 OK\r\n"
+                    + "Content-Type: " + mime + "\r\n"
+                    + "Content-Length: " + body.length + "\r\n"
+                    + "Cache-Control: public, max-age=86400\r\n"
+                    + "Access-Control-Allow-Origin: *\r\n"
+                    + "X-Content-Type-Options: nosniff\r\n"
+                    + "Connection: close\r\n\r\n";
+            out.write(head.getBytes(StandardCharsets.UTF_8));
+            out.write(body);
+            out.flush();
         } catch (java.io.FileNotFoundException e) {
             send(out, 404, "text/plain", new byte[0]);
         }

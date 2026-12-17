@@ -602,6 +602,7 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
     protected void onResume() {
         foreground = true;
         memoryReleasedForPlayback = false;
+        com.cinetv.launcher.device.NetworkOptimizer.releaseStreamingWifiLock();
         super.onResume();
         overridePendingTransition(0, 0);
         TvWebRemoteServer.setController(this);

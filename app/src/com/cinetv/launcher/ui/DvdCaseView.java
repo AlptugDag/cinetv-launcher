@@ -52,10 +52,42 @@ public class DvdCaseView extends View {
     private final float[] pt = new float[2];
     private final float[] src = new float[8];
     private final float[] dst = new float[8];
+    private final float[] cocDst = new float[8];
     private final int[] idx = new int[4];
     private final android.graphics.Rect sliceSrc = new android.graphics.Rect();
 
     private final boolean ultraLowRam;
+    private int appliedBlurBucket = 0;
+
+    private static final int DOF_BUCKETS = 16;
+    private static final Object[] DOF_EFFECTS = new Object[DOF_BUCKETS];
+    private static float dofEffectScale = -1f;
+
+    @android.annotation.SuppressLint("NewApi")
+    private void applyOpticalBlurEffect(float b) {
+        if (android.os.Build.VERSION.SDK_INT < 31 || ultraLowRam) return;
+        int bucket = (b <= 0.04f) ? 0 : Math.min(DOF_BUCKETS - 1, Math.max(1, Math.round(b * (DOF_BUCKETS - 1))));
+        if (bucket == appliedBlurBucket) return;
+        appliedBlurBucket = bucket;
+        if (bucket == 0) {
+            setRenderEffect(null);
+            return;
+        }
+        float unit = Math.max(0.5f, UiKit.pxf(1f));
+        if (Math.abs(dofEffectScale - unit) > 0.01f) {
+            java.util.Arrays.fill(DOF_EFFECTS, null);
+            dofEffectScale = unit;
+        }
+        Object eff = DOF_EFFECTS[bucket];
+        if (eff == null) {
+            // Smooth f/1.8 optical defocus radius: subtle ~1.6px at bucket 1 up to creamy ~18.5px at outer edges
+            float frac = bucket / (float) (DOF_BUCKETS - 1);
+            float rad = UiKit.pxf(1.4f + 17.2f * (float) Math.pow(frac, 1.15f));
+            eff = android.graphics.RenderEffect.createBlurEffect(rad, rad, Shader.TileMode.DECAL);
+            DOF_EFFECTS[bucket] = eff;
+        }
+        setRenderEffect((android.graphics.RenderEffect) eff);
+    }
 
     public DvdCaseView(Context ctx, int caseW, int glowPad) {
         super(ctx);
@@ -180,8 +212,10 @@ public class DvdCaseView extends View {
 
     /** 0 = sharp, 1 = fully out of focus (cases far down the shelf). */
     public void setDepthBlur(float blur) {
-        if (Math.abs(this.blur - blur) < 0.01f) return;
-        this.blur = blur;
+        float clamped = Math.max(0f, Math.min(1f, blur));
+        applyOpticalBlurEffect(clamped);
+        if (Math.abs(this.blur - clamped) < 0.008f) return;
+        this.blur = clamped;
         invalidate();
     }
 
@@ -570,8 +604,33 @@ public class DvdCaseView extends View {
         bmpPaint.setColorFilter(filter != null ? filter : themeFilter);
 
         // 3-tier photorealistic optical Depth-of-Field (sharp L0 -> near-field soft L1 -> deep bokeh L2)
+        // Plus optical Circle-of-Confusion outer silhouette spread on API 23-30 / ultra-low-RAM TVs
+        // (API 31+ also applies hardware GPU RenderEffect.DECAL blur across the whole 3D case).
         boolean hasSoft = soft != null && !soft.isRecycled();
         boolean hasBokeh = bokeh != null && !bokeh.isRecycled();
+        boolean softwareCoc = (android.os.Build.VERSION.SDK_INT < 31 || ultraLowRam) && blur > 0.16f && (hasBokeh || hasSoft);
+        if (softwareCoc) {
+            Bitmap haloTex = hasBokeh ? bokeh : soft;
+            float cxFace = (dst[0] + dst[2] + dst[4] + dst[6]) * 0.25f;
+            float cyFace = (dst[1] + dst[3] + dst[5] + dst[7]) * 0.25f;
+            float spread = UiKit.pxf(2.4f + 5.8f * blur);
+            for (int k = 0; k < 4; k++) {
+                float dx = dst[k * 2] - cxFace;
+                float dy = dst[k * 2 + 1] - cyFace;
+                float len = (float) Math.hypot(dx, dy);
+                float inv = len > 1f ? (1f / len) : 0f;
+                cocDst[k * 2] = dst[k * 2] + dx * inv * spread;
+                cocDst[k * 2 + 1] = dst[k * 2 + 1] + dy * inv * spread;
+            }
+            src[0] = 0; src[1] = 0;
+            src[2] = haloTex.getWidth(); src[3] = 0;
+            src[4] = haloTex.getWidth(); src[5] = haloTex.getHeight();
+            src[6] = 0; src[7] = haloTex.getHeight();
+            matrix.setPolyToPoly(src, 0, cocDst, 0, 4);
+            bmpPaint.setAlpha(Math.min(135, Math.round(115f * blur)));
+            canvas.drawBitmap(haloTex, matrix, bmpPaint);
+        }
+        int baseAlpha = softwareCoc ? Math.max(205, Math.round(255f * (1f - 0.16f * blur))) : 255;
         if (!hasSoft || blur <= 0.015f) {
             mapTo(tex, 0, tex.getWidth());
             bmpPaint.setAlpha(255);
@@ -581,34 +640,34 @@ public class DvdCaseView extends View {
             float wSharp = dofWeights[0], wSoft = dofWeights[1], wBokeh = dofWeights[2];
             if (wSharp > 0.02f) {
                 mapTo(tex, 0, tex.getWidth());
-                bmpPaint.setAlpha(255);
+                bmpPaint.setAlpha(baseAlpha);
                 canvas.drawBitmap(tex, matrix, bmpPaint);
                 if (wSoft > 0.02f) {
                     mapTo(soft, 0, soft.getWidth());
-                    bmpPaint.setAlpha(Math.min(255, Math.round(255f * wSoft)));
+                    bmpPaint.setAlpha(Math.min(255, Math.round(baseAlpha * wSoft)));
                     canvas.drawBitmap(soft, matrix, bmpPaint);
                 }
             } else if (!hasBokeh || wBokeh <= 0.02f) {
                 mapTo(soft, 0, soft.getWidth());
-                bmpPaint.setAlpha(255);
+                bmpPaint.setAlpha(baseAlpha);
                 canvas.drawBitmap(soft, matrix, bmpPaint);
             } else if (wBokeh >= 0.98f) {
                 mapTo(bokeh, 0, bokeh.getWidth());
-                bmpPaint.setAlpha(255);
+                bmpPaint.setAlpha(baseAlpha);
                 canvas.drawBitmap(bokeh, matrix, bmpPaint);
             } else {
                 mapTo(soft, 0, soft.getWidth());
-                bmpPaint.setAlpha(255);
+                bmpPaint.setAlpha(baseAlpha);
                 canvas.drawBitmap(soft, matrix, bmpPaint);
                 mapTo(bokeh, 0, bokeh.getWidth());
-                bmpPaint.setAlpha(Math.min(255, Math.round(255f * wBokeh)));
+                bmpPaint.setAlpha(Math.min(255, Math.round(baseAlpha * wBokeh)));
                 canvas.drawBitmap(bokeh, matrix, bmpPaint);
             }
             bmpPaint.setAlpha(255);
         }
 
-        if (wrapped && sleeve && blur < 0.72f) {
-            float specFade = blur <= 0.12f ? 1f : Math.max(0f, 1f - (blur - 0.12f) / 0.60f);
+        if (wrapped && sleeve && blur < 0.58f) {
+            float specFade = blur <= 0.08f ? 1f : Math.max(0f, 1f - (blur - 0.08f) / 0.50f);
             // Soft collectors' satin cellophane sheen coupled directly to 3D yaw, pitch (tilt), and roll:
             Bitmap wrap = DvdCase.wrap();
             float facing = Math.max(0f, -z2);

@@ -677,12 +677,12 @@ public class PosterShelf extends FrameLayout {
      * fall into soft near-field defocus and outer edge cases become deeply blurred (1.0f bokeh).
      */
     public static float computeShelfDepthBlur(float absDist, float hover, float focusBlend) {
-        if (absDist <= 0.10f) return 0f;
+        if (absDist <= 0.08f) return 0f;
         float fb = Math.max(0f, Math.min(1f, focusBlend));
-        float reach = 3.55f - 0.55f * fb;
-        float raw = Math.max(0f, Math.min(1f, (absDist - 0.10f) / reach));
-        float curved = (float) Math.pow(raw, 0.90f);
-        float restScale = absDist >= 3.4f ? 1f : (0.86f + 0.14f * fb);
+        float reach = 3.05f - 0.35f * fb;
+        float raw = Math.max(0f, Math.min(1f, (absDist - 0.08f) / reach));
+        float curved = (float) Math.pow(raw, 0.82f);
+        float restScale = absDist >= 3.15f ? 1f : (0.90f + 0.10f * fb);
         return Math.max(0f, Math.min(1f, curved * restScale * (1f - Math.max(0f, Math.min(1f, hover)))));
     }
 
@@ -696,15 +696,15 @@ public class PosterShelf extends FrameLayout {
         }
         float target = gained ? 1f : 0f;
         if (focusBlendAnim != null) focusBlendAnim.cancel();
-        long dur = Math.max(MotionChoreographer.reduced(getContext()) ? 80L : 300L,
-                PerformanceProfile.animationMs(getContext(), gained ? 440 : 380));
+        long dur = Math.max(MotionChoreographer.reduced(getContext()) ? 90L : 340L,
+                PerformanceProfile.animationMs(getContext(), gained ? 460 : 400));
         if (dur <= 20) {
             focusBlend = target;
             layoutCases();
         } else {
             focusBlendAnim = ValueAnimator.ofFloat(focusBlend, target);
             focusBlendAnim.setDuration(dur);
-            focusBlendAnim.setInterpolator(MotionChoreographer.EASE_OUT_EXPO);
+            focusBlendAnim.setInterpolator(MotionChoreographer.EASE_SILK);
             focusBlendAnim.addUpdateListener(a -> {
                 focusBlend = Math.max(0f, Math.min(1f, (float) a.getAnimatedValue()));
                 layoutCases();
@@ -1054,10 +1054,10 @@ public class PosterShelf extends FrameLayout {
                 }
                 riffleEnv += (1f - riffleEnv) * (1f - (float) Math.exp(-dt * 9.5f));
             } else {
-                // Over-critically damped smooth cinema spring settle for silky, fluid D-pad glides
-                float animMs = Math.max(360f, (float) PerformanceProfile.animationMs(getContext(), 760));
-                float omega = 8.4f * (760f / animMs);
-                float accel = (omega * omega) * dist - (2.14f * omega) * focusVel;
+                // Over-critically damped calm cinema spring settle for silky, unhurried D-pad glides
+                float animMs = Math.max(580f, (float) PerformanceProfile.animationMs(getContext(), 820));
+                float omega = 6.6f * (820f / animMs);
+                float accel = (omega * omega) * dist - (2.22f * omega) * focusVel;
                 focusVel += accel * dt;
                 focusPos += focusVel * dt;
                 riffleEnv += (0f - riffleEnv) * (1f - (float) Math.exp(-dt * 7.5f));
@@ -1297,12 +1297,13 @@ public class PosterShelf extends FrameLayout {
         float anchor = w * 0.5f;
         boolean light = PerformanceProfile.gpuLimited(getContext());
         float range = circular ? Math.min(VISIBLE_RANGE, n / 2f) : VISIBLE_RANGE;
-        // Smoothly interpolate immediate neighbor spacing between resting and focused states
-        float restStep1 = Math.max(0.75f, layoutStep1Factor - 0.45f);
-        float step1FactorBlend = restStep1 + (layoutStep1Factor - restStep1) * fbClamped;
-        float step1 = caseW * (step1FactorBlend - 0.08f * riffleEnv);
+        // Keep the resting (unfocused) center DVD seated naturally beside its neighbors without a wide gap;
+        // smoothly part the neighboring cases open as focus arrives on the shelf.
         int perSide = circular ? Math.max(1, (n - 1) / 2) : VISIBLE_RANGE;
-        float stepN = Math.max(caseW * 0.30f, Math.min(caseW * layoutStepNMaxFactor, (w * layoutSpanRatio - step1) / Math.max(1, perSide - 1)));
+        float focusedStep1 = caseW * (layoutStep1Factor - 0.08f * riffleEnv);
+        float stepN = Math.max(caseW * 0.30f, Math.min(caseW * layoutStepNMaxFactor, (w * layoutSpanRatio - focusedStep1) / Math.max(1, perSide - 1)));
+        float restStep1 = Math.max(stepN * 1.16f, Math.min(caseW * 0.49f, stepN * 1.28f));
+        float step1 = restStep1 + (focusedStep1 - restStep1) * fbClamped;
 
         compute3dSway(swayState);
 
@@ -1362,7 +1363,7 @@ public class PosterShelf extends FrameLayout {
             dim = Math.min(1f, dim + (1f - dim) * (0.90f * hv));
             float blur = computeShelfDepthBlur(ad, hv, fbClamped);
             float spatialWrap = spatial ? -Math.signum(d) * Math.min(7.5f, far * 1.8f) : 0f;
-            float restCenterYaw = -44f + (PROFILE_ANGLE - (-44f)) * hv;
+            float restCenterYaw = -54f + (PROFILE_ANGLE - (-54f)) * hv;
             float centerYaw = restCenterYaw + (PROFILE_ANGLE - restCenterYaw) * fbClamped;
             // Slightly open the side angle of immediate neighbors during rapid riffling so covers fan open
             float sideYaw = SIDE_ANGLE * (1f - 0.34f * hv - 0.12f * riffleEnv * (1f - Math.min(1f, far * 0.5f)));
