@@ -25,7 +25,6 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import com.cinetv.launcher.ui.Glass;
-import com.cinetv.launcher.ui.UiKit;
 
 import com.cinetv.launcher.ai.LlmClient;
 import com.cinetv.launcher.ai.MovieAssistant;

@@ -3,7 +3,7 @@ title = "CineTV secret scan"
 [extend]
 useDefault = true
 
-[allowlist]
+[[allowlists]]
 description = "Public Android debug key and test fixtures"
 paths = [
   '''(^|/)debug\.keystore$''',
@@ -13,3 +13,11 @@ paths = [
   '''release-signing/cert-sha256\.txt''',
   '''examples/.*/debloat\.txt''',
 ]
+
+[[allowlists]]
+description = "Public Xperience Stremio addon manifest URL (read-only community catalog)"
+regexTarget = "secret"
+regexes = [
+  '''eyJhbGciOiJIUzI1NiJ9\.eyJwaWQiOiIzZDdjMDc0Mi0zMGJjLTQyODUtOGEwNS0yYjkzMjdjYWQ2YjAiLCJraWQiOiI1OTg2ZGMxYS00MzNhLTQ0MTQtYmU3Zi1iMzQ0M2NhZWY0NjQiLCJzY29wZSI6Im1hbmlmZXN0Iiwic3ViIjoiZjI3NmYwYjEtM2EzZC00ZGU1LTgwZDctZTljOWE3ZWE4YTFhIiwiaWF0IjowfQ\.3KVz5c33icFDay9jjTLOtqJEl5m8huYoz9xYHPAwBhE''',
+]
+

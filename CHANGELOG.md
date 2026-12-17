@@ -1,5 +1,16 @@
 # Sürüm notları · Release notes
 
+## 1.0.0.70
+
+- **Gerçek OS Düzeyinde TV & Torrent / P2P Akış Optimizasyonu (`NetworkOptimizer`, `MemoryOptimizer`, `DeviceTweaks`, `OptimizationRuleEngine`, `NuvioSetup`, `DeviceVerifier`, `Panels`, `MainActivity`):**
+  - Android TV'de Torrent/P2P oynatma (Nuvio, TorrServe, Stremio, Kodi) için gerçek TCP/ağ tamponu, Wi-Fi yüksek performans kilidi, Doze/App Standby koruması ve eMMC dostu RAM önbelleği kalibrasyonu eklendi; tüm ayarların canlı sistem doğrulaması (`LiveOptimizationAudit`) kurulum ve denetçi ekranlarında gösterilir.
+  - Arka plan bellek temizleyicisinin Torrent ve akış motorlarını kapatması engellendi; `animator_duration_scale` akıcı arayüz eğrilerini bozmamak için `1.0` değerinde korunur.
+- **TV Optik Alan Derinliği, Kaydırma Akıcılığı & Mobil PWA İyileştirmeleri (`PosterShelf`, `DvdCaseView`, `DvdCase`, `ShelfSet`, `AppGrid`, `Controls`, `HomeScreen`, `remote/index.html`):**
+  - TV vitrininde merkezdeki DVD kutusu net kalırken yanlara doğru artan gerçekçi f/1.8 alan derinliği bulanıklığı, daha sıkı merkez kutu aralığı, yenilenen gerçekçi DVD sırt tasarımları ve daha belirgin uygulama tepsisi paralaksı eklendi; mobil kumandadaki istenmeyen blur kaldırıldı ve PWA ana ekran simgesi düzeltildi.
+  - QR kodunu fotoğraftan tarama akışı galeri seçicisini doğru biçimde açacak şekilde onarıldı; ekran koruyucunun altındaki ince çizgi giderildi.
+- **CI Gizli Anahtar Taraması & Yapılandırma Düzeltmesi (`.gitleaks.toml`, `NuvioSetup`, `Panels`, `MainActivity`):**
+  - Gitleaks v8.28 taramasında herkese açık Xperience Stremio katalog eklenti manifest URL'sinin yanlış pozitif üretmesi giderildi ve tekrarlanan manifest/import tanımları temizlendi.
+
 ## 1.0.0.69
 
 - **Android TV Uyarlanabilir Kare Hızı (AFR) & Nuvio 24p Onarımı (`TvSystemBrain`, `AvOptimizer`, `OptimizationRuleEngine`, `NuvioSetup`, `Panels`, `TvWebRemoteServer`):**
