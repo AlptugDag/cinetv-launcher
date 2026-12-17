@@ -1,49 +1,18 @@
 # Sürüm notları · Release notes
 
-## 1.0.0.70
+## 1.0.0.67
 
 - **Gerçek OS Düzeyinde TV & Torrent / P2P Akış Optimizasyonu (`NetworkOptimizer`, `MemoryOptimizer`, `DeviceTweaks`, `OptimizationRuleEngine`, `NuvioSetup`, `DeviceVerifier`, `Panels`, `MainActivity`):**
   - Android TV'de Torrent/P2P oynatma (Nuvio, TorrServe, Stremio, Kodi) için gerçek TCP/ağ tamponu, Wi-Fi yüksek performans kilidi, Doze/App Standby koruması ve eMMC dostu RAM önbelleği kalibrasyonu eklendi; tüm ayarların canlı sistem doğrulaması (`LiveOptimizationAudit`) kurulum ve denetçi ekranlarında gösterilir.
   - Arka plan bellek temizleyicisinin Torrent ve akış motorlarını kapatması engellendi; `animator_duration_scale` akıcı arayüz eğrilerini bozmamak için `1.0` değerinde korunur.
-- **TV Optik Alan Derinliği, Kaydırma Akıcılığı & Mobil PWA İyileştirmeleri (`PosterShelf`, `DvdCaseView`, `DvdCase`, `ShelfSet`, `AppGrid`, `Controls`, `HomeScreen`, `remote/index.html`):**
-  - TV vitrininde merkezdeki DVD kutusu net kalırken yanlara doğru artan gerçekçi f/1.8 alan derinliği bulanıklığı, daha sıkı merkez kutu aralığı, yenilenen gerçekçi DVD sırt tasarımları ve daha belirgin uygulama tepsisi paralaksı eklendi; mobil kumandadaki istenmeyen blur kaldırıldı ve PWA ana ekran simgesi düzeltildi.
-  - QR kodunu fotoğraftan tarama akışı galeri seçicisini doğru biçimde açacak şekilde onarıldı; ekran koruyucunun altındaki ince çizgi giderildi.
-- **CI Gizli Anahtar Taraması & Yapılandırma Düzeltmesi (`.gitleaks.toml`, `NuvioSetup`, `Panels`, `MainActivity`):**
-  - Gitleaks v8.28 taramasında herkese açık Xperience Stremio katalog eklenti manifest URL'sinin yanlış pozitif üretmesi giderildi ve tekrarlanan manifest/import tanımları temizlendi.
-
-## 1.0.0.69
-
-- **Android TV Uyarlanabilir Kare Hızı (AFR) & Nuvio 24p Onarımı (`TvSystemBrain`, `AvOptimizer`, `OptimizationRuleEngine`, `NuvioSetup`, `Panels`, `TvWebRemoteServer`):**
-  - Android 12+ cihazlarda `match_content_frame_rate` ayarının yalnızca `Settings.Global` yerine gerçek `DisplayManager` + `Settings.Secure` + `cmd display set-match-content-frame-rate-pref` yoluyla okunup uygulanması sağlandı.
-  - Nuvio ve ExoPlayer'ın 23.976/24/25/50 Hz kare hızı geçişini algılamasını engelleyen sabit yenileme hızı kilitleri (`min_refresh_rate`, `peak_refresh_rate`, `user_refresh_rate`, `disable_refresh_rate_switching`) ve QMS-only (`1`) kısıtı otomatik olarak temizlenip **Her Zaman Eşle (AFR_ALWAYS = 2)** moduna geçirildi; TV Ayarları menüsüne tek dokunuşlu **AFR & Nuvio Kare Hızı Sorununu Onar** aracı eklendi.
-- **Aynı Ağdaki Diğer TV'leri Keşfetme & Geçiş Onarımı (`PeerDiscovery`, `MainActivity`, `RemotePairing`, `TvWebRemoteServer`, `remote/index.html`, `remote-core.mjs`):**
-  - Nuvio veya YouTube oynatılırken arka planda `PeerDiscovery`'nin kapatılması kaldırıldı; pasif `WifiManager.MulticastLock`, tüm aktif ağ arayüzlerine UDP yayını, `/proc/net/arp` öncelikli tarama, tüm CineTV portları (`8080/8081/8765`), çoklu arayüz `Host` doğrulaması ve `relayPeerId` paylaşımı eklendi.
-  - Mobil arayüzde Relay (`#p=...`) TV geçişlerinde sayfa yenilenmemesi hatası, `selfName`/`self` yanıt uyumsuzluğu ve manuel IP ile bağlanma yedeği giderildi.
-- **Eşleşmeyi Sıfırlama Onarımı (`remote/index.html`, `TvWebRemoteServer`, `remote-core.mjs`):**
-  - Eşleşmeyi Sıfırla düğmesi artık `localStorage`, `sessionStorage`, çerezler (`max-age=0`), aktif WebRTC Relay bağlantısı ve URL'deki `?k=` / `#p=&k=` kalıntılarını tamamen temizleyip TV'de anında yeni onay istemi (`/api/pair/request?fresh=1`) başlatır.
-- **Windows PC Sürümü Kaldırıldı:**
-  - Bağımsız Windows PC uygulaması (`/windows/`) ve geliştirme sunucusu / servis işçisi yönlendirmeleri projeden temizlendi; Android TV kurulum yardımcısı korundu.
-
-## 1.0.0.68
-
-- **Mavi Hollywood Anamorphic Lens Flare & Sinema Işıklandırması (`SpatialEnvironment`, `DvdOpeningView`, `remote/index.html`):**
-  - Arka plan parıltısı tüm TV ve mobil arayüzde sinematik safir/buz mavisi anamorphic mercek parlamasına (`#0EA5E9` / `#38BDF8` / `#E0F2FE`) dönüştürüldü; çok katmanlı yatay mercek çizgisi, optik çekirdek ve karşı eksen mercek yansımaları (lens ghosts) sıfır kare başı bellek ayırımıyla eklendi.
-- **Lineer-Işık f/1.8 Optik Alan Derinliği & `.poster-glass` Odak Geçişleri (`Blur`, `PosterShelf`, `DvdCase`, `DvdCaseView`, `DvdOpeningView`, `remote/index.html`):**
-  - Tüm donanım katmanlarında düşük performanslı cihazları yormadan çalışan lineer-ışık (`Blur.opticalBokeh`) f/1.8 optik bulanıklık eklendi; merkezdeki DVD tamamen net kalırken yanlara doğru doğal diyafram bulanıklığı artar ve DVD açıldığında arkadaki sahne f/1.8 bokeh ile görünürlüğünü korur.
-  - Web arayüzündeki `.poster-glass` kartları odaklandığında öne doğru keskinleşip dış kenarları ve komşu kartları CSS `backdrop-filter`, `filter` ve 3D `transform` geçişleriyle f/1.8 alan derinliğine iter.
-- **Yeni 2 Aşamalı Modern Hollywood Açılış Animasyonu (`intro.html`, `HomeScreen`):**
-  - Hem 3D Three.js sahnesi hem de düşük RAM'li cihazlar için yerel katman yeniden tasarlandı: önce mavi anamorphic ışık çizgisiyle **ALPTUĞ DAĞ** belirir, ardından sığ alan derinliğiyle çözülerek titanyum/safir 3D amblem eşliğinde **CineTV** açılışını sunar.
-
-## 1.0.0.67
-
-- **Vitrin Başlığı Görünürlüğü & Dengeli DVD Kutu Aralığı (`HomeScreen`, `ShelfTitleView`, `PosterShelf`):**
-  - Üst başlık katman sıralaması (Z-order) ve negatif üst boşluklar düzeltilerek vitrin tür başlığının (`ShelfTitleView`) diğer katmanların altında kalması tamamen giderildi; 3D kabartma ve harf aralığı için ölçüm boşluğu artırıldı.
-  - Vitrindeki merkez DVD kutusu odakta değilken komşu kutularla arasındaki yatay mesafe sıkılaştırıldı ve odak geçişine bağlı olarak raf zeminiyle birlikte pürüzsüz biçimde daraltıldı.
-- **Gerçekçi 3D Mimari Oda Mekanları, Kısılmış Dış Işımalar & Bütünleşik Vitrin Kompoziti (`ThemeArt`, `Closet`, `SpatialEnvironment`, `Glow`, `ShelfSet`, `DvdCaseView`, `AppGrid`, `AllApps`):**
-  - Tüm 6 oda arka planı (Liquid Glass, Brushed Titanium, Cinema Hall, Film Closet, Neon Night, Red Carpet) vitrin rafının ufuk çizgisiyle (`H * 0.67`) hizalı tek nokta perspektifli tavan/korniş, sütun/pervaz ve perspektif zemin derzleriyle gerçek fiziksel mekanlara dönüştürüldü; arka plan çizimini boğan ağır perde ve geniş dış ışımalar daraltıldı.
-  - DVD kutuları ve raf mobilyaları artık her odanın ortam ışığı yansımasını ve oda tonuna uyumlu zemin gölgelerini paylaşır; açık oda (`closet`) raf kenarındaki kirli gri gölgeleme giderildi.
-- **Koleksiyon Kalitesinde Yeni DVD Sırt Tasarımı (`DvdCase`, `SpatialAndGuardTest`):**
-  - Çok duraklı parlak sırt stoku, stüdyo üst başlık bloğu, film rengine uyumlu metalik folyo ayraç çizgileri, film logosu veya aralıklı folyo tipografi, 7 duraklı silindirik sarım gölgelemesi, `#001..#999` katalog numarası (`computeSpineCatalogNumber`), yapım yılı, `UHD · DTS` damgası ve metalik barkod plakası eklendi.
+- **TV Optik Alan Derinliği, Kaydırma Akıcılığı, 3D Odalar & DVD Sırt Tasarımı (`PosterShelf`, `DvdCaseView`, `DvdCase`, `ShelfSet`, `SpatialEnvironment`, `AppGrid`, `Controls`, `HomeScreen`, `CinemaScreensaverView`):**
+  - TV vitrininde merkezdeki DVD kutusu net kalırken yanlara doğru artan gerçekçi f/1.8 alan derinliği bulanıklığı, daha sıkı merkez kutu aralığı, yenilenen koleksiyon kalitesinde DVD sırt tasarımları (`#001..#999` katalog numarası, `UHD · DTS` damgası, metalik folyo) ve daha belirgin uygulama tepsisi paralaksı eklendi.
+  - Tüm 6 oda arka planı vitrin rafının ufuk çizgisiyle hizalı gerçekçi 3D mimari mekanlara dönüştürüldü; ekran koruyucunun altındaki ince çizgi giderildi ve yeni 2 aşamalı mavi anamorphic Hollywood açılış animasyonu eklendi.
+- **Android TV Uyarlanabilir Kare Hızı (AFR), Çoklu TV Keşfi & Mobil PWA Onarımları (`TvSystemBrain`, `PeerDiscovery`, `TvWebRemoteServer`, `remote/index.html`, `remote-core.mjs`):**
+  - Android 12+ AFR (`match_content_frame_rate`) ve Nuvio 24p geçişi onarıldı; aynı ağdaki diğer TV'leri keşfetme, Relay TV geçişi ve Eşleşmeyi Sıfırla akışı iyileştirildi.
+  - Mobil kumandadaki istenmeyen blur kaldırıldı, PWA ana ekran simgesi düzeltildi, QR kodunu fotoğraftan tarama akışı galeri seçicisini açacak şekilde onarıldı ve bağımsız Windows PC sürümü kaldırıldı.
+- **CI & Sürüm Derleme Düzeltmeleri (`.gitleaks.toml`, `.github/workflows/release.yml`, `Glass`, `NuvioSetup`, `Panels`, `MainActivity`):**
+  - `Glass` yapıcısında `lowTier` alanının lambda öncesinde atanmaması hatası, Gitleaks v8.28 yanlış pozitif uyarısı ve release iş akışının tetiklenme kuralı giderildi.
 
 ## 1.0.0.66
 
