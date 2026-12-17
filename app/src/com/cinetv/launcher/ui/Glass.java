@@ -105,6 +105,9 @@ public final class Glass extends Drawable {
         this.host = host;
         this.radius = radiusPx;
         this.style = style;
+        this.frosted = PerformanceProfile.frostedGlass(host.getContext());
+        this.lowTier = PerformanceProfile.tier(host.getContext()) == PerformanceProfile.Tier.LOW;
+        this.agslLens = (!lowTier && frosted && LiquidGlassEngine.supportsAgsl()) ? new LiquidGlassEngine.Lens() : null;
         this.opticsObserver = () -> {
             if (!this.host.isAttachedToWindow() || this.host.getVisibility() != View.VISIBLE) return;
             // Only repaint actively focused surfaces (or visible panels when specular bucket actually shifts),
@@ -118,9 +121,6 @@ public final class Glass extends Drawable {
                 }
             }
         };
-        this.frosted = PerformanceProfile.frostedGlass(host.getContext());
-        this.lowTier = PerformanceProfile.tier(host.getContext()) == PerformanceProfile.Tier.LOW;
-        this.agslLens = (!lowTier && frosted && LiquidGlassEngine.supportsAgsl()) ? new LiquidGlassEngine.Lens() : null;
 
         blurPaint.setColorFilter(LiquidGlassEngine.vibrancyFilter());
         rim.setStyle(Paint.Style.STROKE);
