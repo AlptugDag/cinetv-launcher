@@ -4175,7 +4175,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
         <div class="tv-qr-actions">
           <button type="button" class="btn" id="tvQrStartBtn">QR Kod Tara</button>
           <label class="btn ghost" for="tvQrFileInput" style="margin:0">Fotoğraftan Tara</label>
-          <input id="tvQrFileInput" type="file" accept="image/*" capture="environment" style="display:none">
+          <input id="tvQrFileInput" type="file" accept="image/*" style="display:none">
         </div>
         ${needHttpsForCam ? `<button type="button" class="btn ghost" id="tvQrHttpsBtn" style="margin-top:8px;min-height:44px;padding:10px 14px;font-size:13px;border-radius:14px;border-color:rgba(125,211,252,.38);color:#7dd3fc">Canlı Kamera için HTTPS Moduna Geç</button>` : ""}
         <div class="tv-qr-status" id="tvQrStatus">Kamera veya fotoğraf ile QR kod okutabilirsiniz.</div>
@@ -4219,7 +4219,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
         setQrStatus(
           needHttpsForCam
             ? "Canlı kamera için HTTPS gerekir. Yukarıdan HTTPS moduna geçin veya Fotoğraftan Tara'yı kullanın."
-            : "Bu tarayıcıda canlı kamera kullanılamıyor. Fotoğraftan Tara ile kameradan fotoğraf çekip okutabilirsiniz.",
+            : "Bu tarayıcıda canlı kamera kullanılamıyor. Fotoğraftan Tara ile galeriden fotoğraf seçip okutabilirsiniz.",
           "err"
         );
         return;
@@ -4303,13 +4303,17 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       stopQrScanner();
       setQrStatus("QR kod okunuyor…");
       try {
-        let bmp = null;
         let raw = "";
         if (typeof createImageBitmap === "function") {
-          bmp = await createImageBitmap(file);
-          raw = await decodeQrFromSource(bmp, bmp.width, bmp.height);
-          try { bmp.close(); } catch (_) {}
-        } else {
+          try {
+            const bmp = await createImageBitmap(file);
+            raw = await decodeQrFromSource(bmp, bmp.width, bmp.height);
+            try { bmp.close(); } catch (_) {}
+          } catch (_) {
+            raw = "";
+          }
+        }
+        if (!raw) {
           const objUrl = URL.createObjectURL(file);
           try {
             const img = await new Promise((res, rej) => {
