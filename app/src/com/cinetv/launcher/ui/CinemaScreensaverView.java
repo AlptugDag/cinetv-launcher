@@ -126,8 +126,8 @@ public class CinemaScreensaverView extends View {
         long since;
     }
 
-    private final Paint scene = new Paint(Paint.FILTER_BITMAP_FLAG);
-    private final Paint veil = new Paint();
+    private final Paint scene = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
+    private final Paint veil = new Paint(Paint.DITHER_FLAG);
     private final Paint star = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint aura = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint mark = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -531,12 +531,6 @@ public class CinemaScreensaverView extends View {
         }
         veil.setShader(veilShader);
         c.drawRect(0, 0, w, h, veil);
-
-        // Theme-matched architectural top & bottom framing accent hairline
-        float inset = h * 0.022f;
-        trimLinePaint.setAlpha((int) (alpha * 155));
-        c.drawLine(w * 0.10f, inset, w * 0.90f, inset, trimLinePaint);
-        c.drawLine(w * 0.16f, h - inset, w * 0.84f, h - inset, trimLinePaint);
 
         int a = (int) (alpha * 245);
         int qw = (int) (w * 0.78f);

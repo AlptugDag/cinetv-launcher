@@ -71,12 +71,12 @@ public final class DvdCase {
         this.halo = halo;
         this.hasPoster = hasPoster;
         if (buildSoft) {
-            int softDown = compactMemory ? 5 : 4;
-            int bokehDown = compactMemory ? 8 : 7;
-            this.coverSoft = opticalSoften(cover, softDown, 6, compactMemory);
-            this.spineSoft = (spine != null) ? opticalSoften(spine, 3, 6, compactMemory) : null;
-            this.coverBokeh = opticalSoften(cover, bokehDown, 13, compactMemory);
-            this.spineBokeh = (spine != null) ? opticalSoften(spine, 5, 11, compactMemory) : null;
+            int softDown = compactMemory ? 3 : 2;
+            int bokehDown = compactMemory ? 4 : 3;
+            this.coverSoft = opticalSoften(cover, softDown, 1, compactMemory);
+            this.spineSoft = (spine != null) ? opticalSoften(spine, 2, 1, compactMemory) : null;
+            this.coverBokeh = opticalSoften(cover, bokehDown, 2, compactMemory);
+            this.spineBokeh = (spine != null) ? opticalSoften(spine, 3, 2, compactMemory) : null;
         } else {
             this.coverSoft = null;
             this.spineSoft = null;

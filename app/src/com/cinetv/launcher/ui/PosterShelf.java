@@ -681,7 +681,7 @@ public class PosterShelf extends FrameLayout {
         float fb = Math.max(0f, Math.min(1f, focusBlend));
         float reach = 3.05f - 0.35f * fb;
         float raw = Math.max(0f, Math.min(1f, (absDist - 0.08f) / reach));
-        float curved = (float) Math.pow(raw, 0.82f);
+        float curved = (float) Math.pow(raw, 1.32f);
         float restScale = absDist >= 3.15f ? 1f : (0.90f + 0.10f * fb);
         return Math.max(0f, Math.min(1f, curved * restScale * (1f - Math.max(0f, Math.min(1f, hover)))));
     }
@@ -774,10 +774,9 @@ public class PosterShelf extends FrameLayout {
 
         float anchor = w * 0.5f;
         float fbClamped = Math.max(0f, Math.min(1f, focusBlend));
-        float restStep1 = Math.max(0.75f, layoutStep1Factor - 0.45f);
-        float step1 = caseW * (restStep1 + (layoutStep1Factor - restStep1) * fbClamped);
-        int perSide = circular ? Math.max(1, (n - 1) / 2) : VISIBLE_RANGE;
-        float stepN = Math.max(caseW * 0.30f, Math.min(caseW * layoutStepNMaxFactor, (w * layoutSpanRatio - step1) / Math.max(1, perSide - 1)));
+        computeShelfSteps(w, n, fbClamped, riffleEnv, tmpSteps);
+        float step1 = tmpSteps[0];
+        float stepN = tmpSteps[1];
         float caseH = caseW / DvdCase.ASPECT;
         int bestIdx = -1;
         float bestDist = Float.MAX_VALUE;
@@ -1297,13 +1296,10 @@ public class PosterShelf extends FrameLayout {
         float anchor = w * 0.5f;
         boolean light = PerformanceProfile.gpuLimited(getContext());
         float range = circular ? Math.min(VISIBLE_RANGE, n / 2f) : VISIBLE_RANGE;
-        // Keep the resting (unfocused) center DVD seated naturally beside its neighbors without a wide gap;
-        // smoothly part the neighboring cases open as focus arrives on the shelf.
         int perSide = circular ? Math.max(1, (n - 1) / 2) : VISIBLE_RANGE;
-        float focusedStep1 = caseW * (layoutStep1Factor - 0.08f * riffleEnv);
-        float stepN = Math.max(caseW * 0.30f, Math.min(caseW * layoutStepNMaxFactor, (w * layoutSpanRatio - focusedStep1) / Math.max(1, perSide - 1)));
-        float restStep1 = Math.max(stepN * 1.16f, Math.min(caseW * 0.49f, stepN * 1.28f));
-        float step1 = restStep1 + (focusedStep1 - restStep1) * fbClamped;
+        computeShelfSteps(w, n, fbClamped, riffleEnv, tmpSteps);
+        float step1 = tmpSteps[0];
+        float stepN = tmpSteps[1];
 
         compute3dSway(swayState);
 
@@ -1433,7 +1429,29 @@ public class PosterShelf extends FrameLayout {
             int bounceAccent = (fc != null && fc.dvdCase() != null) ? fc.dvdCase().accent : 0;
             ((ShelfSet.Layer) setBack).setFocusBounce(bounceAccent, focused ? 1f : 0.35f);
         }
-        updateShelfFurniture(w, h, step1);
+        updateShelfFurniture(w, h, step1, stepN);
+    }
+
+    private final float[] tmpSteps = new float[2];
+
+    /**
+     * Computes center neighbor spacing ({@code out[0] = step1}) and outer row pitch ({@code out[1] = stepN}).
+     * When unfocused, the center case sits close beside its neighbors while the resting row stretches
+     * smoothly across the full viewport width so outer cases fill both start and end with zero empty gap.
+     */
+    private void computeShelfSteps(int w, int n, float fbClamped, float riffle, float[] out) {
+        int perSide = circular ? Math.max(1, (n - 1) / 2) : VISIBLE_RANGE;
+        float focusedStep1 = caseW * (layoutStep1Factor - 0.08f * riffle);
+        float focusedStepN = Math.max(caseW * 0.30f, Math.min(caseW * layoutStepNMaxFactor,
+                (w * layoutSpanRatio - focusedStep1) / Math.max(1, perSide - 1)));
+        // Natural resting clearance around the -54° center case (~0.72*caseW) so it never crowds its ±62° neighbors,
+        // while outer cases expand smoothly to fill both left and right screen edges with zero empty gap.
+        float restStep1 = Math.max(caseW * 0.72f, Math.min(focusedStep1 * 0.68f, caseW * 0.78f));
+        float restSpanRatio = Math.min(0.52f, layoutSpanRatio + 0.04f);
+        float restStepN = Math.max(caseW * 0.34f, Math.min(caseW * Math.max(layoutStepNMaxFactor, 0.50f),
+                (w * restSpanRatio - restStep1) / Math.max(1, perSide - 1)));
+        out[0] = restStep1 + (focusedStep1 - restStep1) * fbClamped;
+        out[1] = restStepN + (focusedStepN - restStepN) * fbClamped;
     }
 
     private final float[] tmpPt = new float[2];
@@ -1487,11 +1505,11 @@ public class PosterShelf extends FrameLayout {
     }
 
     private int lastFurnW = -1, lastFurnH = -1, lastFurnPerSide = -1;
-    private float lastFurnStep1 = -1f;
+    private float lastFurnStep1 = -1f, lastFurnStepN = -1f;
     private boolean lastFurnSpatial, lastFurnAsCases;
     private View lastFurnView;
 
-    private void updateShelfFurniture(int w, int h, float step1) {
+    private void updateShelfFurniture(int w, int h, float step1, float stepN) {
         if (!(setBack instanceof ShelfSet.Layer)) return;
         ShelfSet.Layer shelf = (ShelfSet.Layer) setBack;
         int n = cases.size();
@@ -1500,18 +1518,18 @@ public class PosterShelf extends FrameLayout {
         float anchor = w * 0.5f;
         int perSide = circular ? Math.max(1, (n - 1) / 2) : VISIBLE_RANGE;
         if (w == lastFurnW && h == lastFurnH && perSide == lastFurnPerSide
-                && Math.abs(step1 - lastFurnStep1) <= 0.5f && spatial == lastFurnSpatial
-                && asCases == lastFurnAsCases && setBack == lastFurnView) {
+                && Math.abs(step1 - lastFurnStep1) <= 0.5f && Math.abs(stepN - lastFurnStepN) <= 0.5f
+                && spatial == lastFurnSpatial && asCases == lastFurnAsCases && setBack == lastFurnView) {
             return;
         }
         lastFurnW = w;
         lastFurnH = h;
         lastFurnPerSide = perSide;
         lastFurnStep1 = step1;
+        lastFurnStepN = stepN;
         lastFurnSpatial = spatial;
         lastFurnAsCases = asCases;
         lastFurnView = setBack;
-        float stepN = Math.max(caseW * 0.30f, Math.min(caseW * layoutStepNMaxFactor, (w * layoutSpanRatio - step1) / Math.max(1, perSide - 1)));
 
         int maxSlots = Math.min(7, perSide + 1);
         int count = 0;

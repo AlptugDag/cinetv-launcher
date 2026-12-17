@@ -120,6 +120,87 @@ public final class VoiceCompanion {
         return head + ". " + pool[pickNonRepeating("greet_en", pool.length, seed)];
     }
 
+    /** Converts an ALL-CAPS display showcase title into natural sentence-cased text so TTS reads it smoothly. */
+    public static String formatTitleForSpeech(String rawTitle, boolean turkish) {
+        if (rawTitle == null) return "";
+        String t = rawTitle
+                .replace("·", ", ")
+                .replace("•", ", ")
+                .replace("…", "")
+                .replaceAll("\\s+", " ")
+                .trim();
+        if (t.isEmpty()) return "";
+        // Strip transient loading titles so TTS never reads "hazırlanıyor" as a real showcase name
+        String lowerCheck = t.toLowerCase(turkish ? new Locale("tr") : Locale.ROOT);
+        if (lowerCheck.contains("hazırlanıyor") || lowerCheck.contains("derleniyor")
+                || lowerCheck.contains("is coming") || lowerCheck.contains("collecting")
+                || lowerCheck.contains("curating")) {
+            return "";
+        }
+        Locale loc = turkish ? new Locale("tr") : Locale.ROOT;
+        boolean mostlyUpper = t.equals(t.toUpperCase(loc)) && t.length() > 3;
+        if (mostlyUpper) {
+            String lower = t.toLowerCase(loc);
+            t = lower.substring(0, 1).toUpperCase(loc) + lower.substring(1);
+        }
+        return t;
+    }
+
+    /** Startup greeting that also introduces the active curated showcase title aloud. */
+    public static String greetingWithShelf(int hour, String userName, String shelfTitle, boolean turkish) {
+        String cleanShelf = formatTitleForSpeech(shelfTitle, turkish);
+        if (cleanShelf.isEmpty()) {
+            return greeting(hour, userName, turkish);
+        }
+        String name = userName == null ? "" : userName.trim();
+        long seed = System.nanoTime() ^ (hour * 131L) ^ cleanShelf.hashCode();
+        if (turkish) {
+            String salute = (hour >= 5 && hour < 12) ? "Günaydın"
+                    : (hour >= 12 && hour < 18) ? "İyi günler"
+                    : (hour >= 18 && hour < 23) ? "İyi akşamlar" : "İyi geceler";
+            if (!name.isEmpty()) salute = salute + " " + name;
+            String[] tails = {
+                    cleanShelf + " vitrinde seni bekliyor.",
+                    "Senin için hazırladığım vitrin: " + cleanShelf + ".",
+                    "Bugünün vitrini hazır: " + cleanShelf + ".",
+                    "Vitrin hazır: " + cleanShelf + ". Keyifli seyirler."
+            };
+            return salute + ". " + tails[pickNonRepeating("greet_shelf_tr", tails.length, seed)];
+        }
+        String salute = (hour >= 5 && hour < 12) ? "Good morning"
+                : (hour >= 12 && hour < 18) ? "Good afternoon"
+                : (hour >= 18 && hour < 23) ? "Good evening" : "Late night cinema";
+        String head = name.isEmpty() ? salute : salute + " " + name;
+        String[] tails = {
+                "Your showcase is ready: " + cleanShelf + ".",
+                "On the shelf now: " + cleanShelf + ".",
+                "Freshly curated for you: " + cleanShelf + "."
+        };
+        return head + ". " + tails[pickNonRepeating("greet_shelf_en", tails.length, seed)];
+    }
+
+    /** Short, natural spoken announcement when a new curated, refreshed, or genre showcase loads. */
+    public static String shelfAnnouncement(String shelfTitle, boolean turkish) {
+        String cleanShelf = formatTitleForSpeech(shelfTitle, turkish);
+        if (cleanShelf.isEmpty()) return "";
+        long seed = System.nanoTime() ^ cleanShelf.hashCode();
+        if (turkish) {
+            String[] pool = {
+                    cleanShelf + " vitrinde hazır.",
+                    "Yeni vitrin: " + cleanShelf + ".",
+                    "Şimdi vitrinde: " + cleanShelf + ".",
+                    cleanShelf + " seni bekliyor."
+            };
+            return pool[pickNonRepeating("shelf_tr", pool.length, seed)];
+        }
+        String[] pool = {
+                "Now on the shelf: " + cleanShelf + ".",
+                "New showcase ready: " + cleanShelf + ".",
+                cleanShelf + " is lined up on the shelf."
+        };
+        return pool[pickNonRepeating("shelf_en", pool.length, seed)];
+    }
+
     public static String dvdOpened(String title, String year, double rating, boolean turkish) {
         String cleanTitle = title == null ? "" : title.trim();
         int yr = 0;

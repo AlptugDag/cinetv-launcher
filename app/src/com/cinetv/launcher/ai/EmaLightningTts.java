@@ -280,7 +280,7 @@ public final class EmaLightningTts {
                     }
                     File wav = null;
                     try {
-                        wav = futures.get(i).get(14, TimeUnit.SECONDS);
+                        wav = futures.get(i).get(7, TimeUnit.SECONDS);
                     } catch (Throwable ignored) {
                         futures.get(i).cancel(true);
                     }
@@ -863,8 +863,8 @@ public final class EmaLightningTts {
             URL url = new URL(callUrl);
             postConn = (HttpURLConnection) url.openConnection();
             postConn.setRequestMethod("POST");
-            postConn.setConnectTimeout(4000);
-            postConn.setReadTimeout(6500);
+            postConn.setConnectTimeout(2500);
+            postConn.setReadTimeout(4500);
             postConn.setDoOutput(true);
             postConn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
             postConn.setRequestProperty("Accept", "application/json");
@@ -885,8 +885,8 @@ public final class EmaLightningTts {
             URL streamUrl = new URL(callUrl + "/" + eventId);
             sseConn = (HttpURLConnection) streamUrl.openConnection();
             sseConn.setRequestMethod("GET");
-            sseConn.setConnectTimeout(4000);
-            sseConn.setReadTimeout(8500);
+            sseConn.setConnectTimeout(2500);
+            sseConn.setReadTimeout(5500);
             sseConn.setRequestProperty("Accept", "text/event-stream");
             sseConn.setRequestProperty("User-Agent", "CineTV-EMA-Lightning/1.0 (" + MODEL_ID + ")");
 

@@ -166,6 +166,7 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         super.onCreate(savedInstanceState);
         // (the TV's tuner apps are no longer force-stopped at every start: the TV restarts them at once, the heaviest
         // start there is on a MediaTek TV; they are stopped only when one has actually taken the screen, below)
+        getWindow().setFormat(android.graphics.PixelFormat.RGBA_8888);
         getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.BLACK));
         overridePendingTransition(0, 0);
         UiKit.init(this);
@@ -849,7 +850,10 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         boolean tr = "tr".equals(Locale.getDefault().getLanguage());
         String name = com.cinetv.launcher.ai.GamzeMemory.name(this);
 
-        String greeting = com.cinetv.launcher.ai.VoiceCompanion.greeting(hour, name, tr);
+        String activeShelfTitle = (home != null && home.shelfLabel != null)
+                ? home.shelfLabel.getText().toString()
+                : Prefs.get(this).getString(SHELF_TITLE, "");
+        String greeting = com.cinetv.launcher.ai.VoiceCompanion.greetingWithShelf(hour, name, activeShelfTitle, tr);
 
         com.cinetv.launcher.ai.EmaLightningTts.speakMoment(this,
                 com.cinetv.launcher.ai.EmaLightningTts.ProactiveMoment.GREETING, greeting);
@@ -1699,8 +1703,8 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         freshPending = true;
         needFresh = true;
         boolean lowProf = PerformanceProfile.lowProfile(this);
-        long deadlineMs = lowProf ? 4_200L : 7_500L;
-        long hardLimitMs = lowProf ? 7_500L : 12_000L;
+        long deadlineMs = lowProf ? 8_000L : 11_000L;
+        long hardLimitMs = lowProf ? 12_000L : 15_000L;
         handler.removeCallbacks(freshDeadline);
         handler.removeCallbacks(freshHardLimit);
         handler.postDelayed(freshDeadline, deadlineMs);
@@ -1932,8 +1936,8 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
                         : (s.movies != null && s.movies.size() >= minDirect ? s.movies : fillShelf(appCtx, s.movies, want));
                 ui(() -> {
                     try {
-                        // the fresh start already fell back to a category shelf while this was thinking: no swap
-                        if (freshTimedOutAt > startedAt) return;
+                        // Only drop a late AI shelf if the viewer explicitly switched to a category or search meanwhile
+                        if (freshTimedOutAt > startedAt && (selectedCategory != null || searchShelfQuery != null)) return;
                         if (films != null && !films.isEmpty()) {
                             String resolvedTitle = (s.title == null || s.title.isEmpty() || s.title.toUpperCase(new Locale("tr")).contains("GAMZE"))
                                     ? MovieAssistant.buildMomentShelfTitle(MainActivity.this, "")
@@ -2135,10 +2139,18 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
             com.cinetv.launcher.service.ShowcaseHistory.record(app, movies);
         }
 
-        // Fresh showcase shelf has landed: greet user now that the real fresh shelf is visible
+        // Fresh showcase shelf has landed: greet user on first launch or announce the new showcase title aloud
         if (!wasGreetedRecently()) {
             handler.removeCallbacks(greetingRetryRunnable);
             handler.postDelayed(this::performStartupGreeting, 450L);
+        } else if (!searchResults && !duplicateContent && inFront && !isFinishing() && partyStage == null) {
+            boolean tr = "tr".equals(Locale.getDefault().getLanguage());
+            String announcement = com.cinetv.launcher.ai.VoiceCompanion.shelfAnnouncement(cleanTitle, tr);
+            if (!announcement.isEmpty()
+                    && com.cinetv.launcher.ai.VoiceCompanion.canSpeak("shelf_switch", android.os.SystemClock.elapsedRealtime(), 3_500L)) {
+                com.cinetv.launcher.ai.EmaLightningTts.speakMoment(this,
+                        com.cinetv.launcher.ai.EmaLightningTts.ProactiveMoment.SHELF_SWITCH, announcement);
+            }
         }
     }
 

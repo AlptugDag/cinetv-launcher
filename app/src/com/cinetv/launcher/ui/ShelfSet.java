@@ -519,48 +519,43 @@ final class ShelfSet {
             dropShadowGradShader = new LinearGradient(0, minFloor + nosingH, 0, maxFloor + nosingH + UiKit.pxf(24),
                     lightShelf ? Color.argb(115, 28, 30, 34) : Color.argb(190, 0, 0, 0), Color.TRANSPARENT, Shader.TileMode.CLAMP);
 
+            underSpotShader = null;
             if (spotColor != 0) {
                 float cx = w * 0.5f;
-                underSpotShader = new android.graphics.RadialGradient(cx, flCenter + nosingH + UiKit.pxf(4), UiKit.pxf(210),
-                        spotColor, Color.TRANSPARENT, Shader.TileMode.CLAMP);
+                int softSpot = Color.argb(Math.round(Color.alpha(spotColor) * 0.45f),
+                        Color.red(spotColor), Color.green(spotColor), Color.blue(spotColor));
                 centerSpotShader = new android.graphics.RadialGradient(cx, flCenter - UiKit.pxf(12), UiKit.pxf(235),
-                        spotColor, Color.TRANSPARENT, Shader.TileMode.CLAMP);
+                        softSpot, Color.TRANSPARENT, Shader.TileMode.CLAMP);
             } else {
-                underSpotShader = centerSpotShader = null;
+                centerSpotShader = null;
             }
 
-            // Rear architectural alcove wash rising behind the shelf deck so the shelf feels recessed into the room wall
-            float alcoveTop = Math.max(0f, minFloor - deckDepth - caseH * 0.92f);
-            int alcoveBottomCol = lightShelf ? Color.argb(46, 38, 36, 34)
-                    : ("cinema".equals(scene) || "redcarpet".equals(scene) ? Color.argb(122, 16, 3, 5)
-                    : ("neon".equals(scene) ? Color.argb(128, 8, 6, 22) : Color.argb(112, 4, 8, 16)));
-            int alcoveMidCol = lightShelf ? Color.argb(16, 48, 46, 42) : Color.argb(42, 0, 0, 0);
-            rearAlcoveShader = new LinearGradient(0, alcoveTop, 0, minFloor - deckDepth,
-                    new int[]{Color.TRANSPARENT, alcoveMidCol, alcoveBottomCol},
-                    new float[]{0f, 0.62f, 1f}, Shader.TileMode.CLAMP);
+            // Do not draw a clipped top-bounded alcove box inside PosterShelf; the room backdrop + wallShadowPath ground the shelf naturally.
+            rearAlcoveShader = null;
 
             // Architectural shelf support brackets / corbels seated beneath the nosing
-            float corbelBot = maxFloor + nosingH + UiKit.pxf(68);
+            float corbelBot = Math.min(cachedH - UiKit.pxf(2), maxFloor + nosingH + UiKit.pxf(56));
             int cTop, cBot, cRim;
             if (lightShelf) {
-                cTop = Color.rgb(194, 189, 179); cBot = Color.argb(0, 176, 171, 161); cRim = Color.argb(150, 255, 254, 250);
+                cTop = Color.rgb(194, 189, 179); cBot = Color.argb(0, 176, 171, 161); cRim = Color.argb(140, 255, 254, 250);
             } else if ("cinema".equals(scene)) {
-                cTop = Color.rgb(42, 14, 10); cBot = Color.argb(0, 14, 4, 3); cRim = Color.argb(165, 228, 178, 72);
+                cTop = Color.rgb(42, 14, 10); cBot = Color.argb(0, 14, 4, 3); cRim = Color.argb(145, 228, 178, 72);
             } else if ("redcarpet".equals(scene)) {
-                cTop = Color.rgb(52, 6, 14); cBot = Color.argb(0, 16, 2, 5); cRim = Color.argb(175, 248, 214, 118);
+                cTop = Color.rgb(52, 6, 14); cBot = Color.argb(0, 16, 2, 5); cRim = Color.argb(150, 248, 214, 118);
             } else if ("metal".equals(scene)) {
-                cTop = Color.rgb(36, 41, 50); cBot = Color.argb(0, 12, 14, 18); cRim = Color.argb(165, 218, 202, 176);
+                cTop = Color.rgb(36, 41, 50); cBot = Color.argb(0, 12, 14, 18); cRim = Color.argb(145, 218, 202, 176);
             } else if ("neon".equals(scene)) {
-                cTop = Color.rgb(16, 14, 32); cBot = Color.argb(0, 5, 5, 14); cRim = Color.argb(175, 56, 222, 248);
+                cTop = Color.rgb(16, 14, 32); cBot = Color.argb(0, 5, 5, 14); cRim = Color.argb(145, 56, 222, 248);
             } else {
-                cTop = Color.rgb(14, 30, 56); cBot = Color.argb(0, 4, 10, 22); cRim = Color.argb(170, 125, 211, 252);
+                cTop = Color.rgb(14, 30, 56); cBot = Color.argb(0, 4, 10, 22); cRim = Color.argb(140, 125, 211, 252);
             }
-            corbelBodyShader = new LinearGradient(0, minFloor + nosingH, 0, corbelBot, cTop, cBot, Shader.TileMode.CLAMP);
-            corbelRimShader = new LinearGradient(0, minFloor + nosingH, 0, corbelBot, cRim, Color.TRANSPARENT, Shader.TileMode.CLAMP);
+            corbelBodyShader = new LinearGradient(0, minFloor + nosingH, 0, Math.max(minFloor + nosingH + 1f, corbelBot), cTop, cBot, Shader.TileMode.CLAMP);
+            corbelRimShader = new LinearGradient(0, minFloor + nosingH, 0, Math.max(minFloor + nosingH + 1f, corbelBot), cRim, Color.TRANSPARENT, Shader.TileMode.CLAMP);
 
-            // Deep ambient floor-cast shadow anchoring the shelf down into the room's depth plane
-            floorCastShader = new LinearGradient(0, minFloor + nosingH, 0, maxFloor + nosingH + UiKit.pxf(84),
-                    lightShelf ? Color.argb(58, 28, 30, 34) : Color.argb(122, 0, 0, 0),
+            // Soft floor-cast shadow guaranteed to reach alpha=0 well inside view bounds (never clipped at bottom edge)
+            float floorEndY = Math.min(cachedH - UiKit.pxf(2), maxFloor + nosingH + UiKit.pxf(40));
+            floorCastShader = new LinearGradient(0, minFloor + nosingH, 0, Math.max(minFloor + nosingH + 1f, floorEndY),
+                    lightShelf ? Color.argb(46, 28, 30, 34) : Color.argb(96, 0, 0, 0),
                     Color.TRANSPARENT, Shader.TileMode.CLAMP);
             shadersDirty = false;
         }
@@ -704,48 +699,38 @@ final class ShelfSet {
                 c.drawPath(neonTubePath, p);
             }
 
-            // 8. Deep room floor-cast shadow + cantilevered architectural shelf supports / corbels
+            // 8. Soft floor-cast shadow + cantilevered architectural shelf supports / corbels (clamped inside view bounds)
             if (floorCastShader != null) {
                 p.setStyle(Paint.Style.FILL);
                 p.setShader(floorCastShader);
-                c.drawRect(-lb, cachedMinFloor + nosingH, w + rb, cachedMaxFloor + nosingH + UiKit.pxf(84), p);
+                float floorEndY = Math.min(h - UiKit.pxf(2), cachedMaxFloor + nosingH + UiKit.pxf(40));
+                c.drawRect(-lb, cachedMinFloor + nosingH, w + rb, floorEndY, p);
             }
             if (corbelBodyShader != null) {
                 float cW = UiKit.pxf(18f);
-                float cH = UiKit.pxf(62f);
                 float baseY = cachedCenterFloor + nosingH - UiKit.pxf(1f);
-                float leftX = w * 0.17f;
-                float rightX = w * 0.83f;
-                p.setStyle(Paint.Style.FILL);
-                p.setShader(corbelBodyShader);
-                c.drawRect(leftX - cW * 0.5f, baseY, leftX + cW * 0.5f, baseY + cH, p);
-                c.drawRect(rightX - cW * 0.5f, baseY, rightX + cW * 0.5f, baseY + cH, p);
-                if (corbelRimShader != null) {
-                    p.setStyle(Paint.Style.STROKE);
-                    p.setStrokeWidth(Math.max(1.2f, UiKit.pxf(1.5f)));
-                    p.setShader(corbelRimShader);
-                    c.drawLine(leftX - cW * 0.5f, baseY, leftX - cW * 0.5f, baseY + cH, p);
-                    c.drawLine(leftX + cW * 0.5f, baseY, leftX + cW * 0.5f, baseY + cH, p);
-                    c.drawLine(rightX - cW * 0.5f, baseY, rightX - cW * 0.5f, baseY + cH, p);
-                    c.drawLine(rightX + cW * 0.5f, baseY, rightX + cW * 0.5f, baseY + cH, p);
+                float cH = Math.max(0f, Math.min(UiKit.pxf(56f), (h - UiKit.pxf(2)) - baseY));
+                if (cH > 2f) {
+                    float leftX = w * 0.17f;
+                    float rightX = w * 0.83f;
+                    p.setStyle(Paint.Style.FILL);
+                    p.setShader(corbelBodyShader);
+                    c.drawRect(leftX - cW * 0.5f, baseY, leftX + cW * 0.5f, baseY + cH, p);
+                    c.drawRect(rightX - cW * 0.5f, baseY, rightX + cW * 0.5f, baseY + cH, p);
+                    if (corbelRimShader != null) {
+                        p.setStyle(Paint.Style.STROKE);
+                        p.setStrokeWidth(Math.max(1.2f, UiKit.pxf(1.5f)));
+                        p.setShader(corbelRimShader);
+                        c.drawLine(leftX - cW * 0.5f, baseY, leftX - cW * 0.5f, baseY + cH, p);
+                        c.drawLine(leftX + cW * 0.5f, baseY, leftX + cW * 0.5f, baseY + cH, p);
+                        c.drawLine(rightX - cW * 0.5f, baseY, rightX - cW * 0.5f, baseY + cH, p);
+                        c.drawLine(rightX + cW * 0.5f, baseY, rightX + cW * 0.5f, baseY + cH, p);
+                    }
                 }
             }
             p.setStyle(Paint.Style.FILL);
             p.setShader(dropShadowGradShader);
             c.drawPath(dropShadowPath, p);
-
-            // 8b. Atmospheric stage footlight / underglow wash
-            if (underSpotShader != null) {
-                float cx = w * 0.5f;
-                float flCenter = cachedCenterFloor;
-                float underR = UiKit.pxf(210);
-                p.setStyle(Paint.Style.FILL);
-                p.setShader(underSpotShader);
-                c.save();
-                c.clipPath(dropShadowPath);
-                c.drawRect(cx - underR, flCenter + nosingH, cx + underR, flCenter + nosingH + UiKit.pxf(40), p);
-                c.restore();
-            }
 
             // 9. Center stage ambient pool + live bounced reflection color from focused DVD cover
             if (centerSpotShader != null) {
@@ -968,25 +953,7 @@ final class ShelfSet {
 
         @Override
         protected void onDraw(Canvas c) {
-            int w = getWidth(), h = getHeight();
-            if (w <= 0 || h <= 0) return;
-            ensureShaders(w, h);
-            float flankW = w * 0.095f;
-            p.setStyle(Paint.Style.FILL);
-            p.setShader(leftFlank);
-            c.drawRect(0f, 0f, flankW, h, p);
-            p.setShader(rightFlank);
-            c.drawRect(w - flankW, 0f, w, h, p);
-
-            // Delicate architectural vertical edge catchlight right along the inner frame edge
-            float edgeInset = w * 0.016f;
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(Math.max(1.2f, UiKit.pxf(1.5f)));
-            p.setShader(leftRim);
-            c.drawLine(edgeInset, h * 0.14f, edgeInset, h * 0.88f, p);
-            p.setShader(rightRim);
-            c.drawLine(w - edgeInset, h * 0.14f, w - edgeInset, h * 0.88f, p);
-            p.setShader(null);
+            // Intentionally unobstructed: avoid bounded rectangular side glow/shadow curtains clipped at shelf top/bottom.
         }
     }
 }

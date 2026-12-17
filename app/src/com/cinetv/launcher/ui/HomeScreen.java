@@ -1,6 +1,7 @@
 package com.cinetv.launcher.ui;
 
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
@@ -494,7 +495,8 @@ public class HomeScreen {
         shelfHeaderRow.setClipChildren(false);
         shelfHeaderRow.setClipToPadding(false);
         shelfHeaderRow.setTranslationZ(220f);
-        shelfHeaderRow.addView(shelfLabel, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+        shelfHeaderRow.setMinimumHeight(UiKit.px(44));
+        shelfHeaderRow.addView(shelfLabel, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         FrameLayout.LayoutParams nblp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END | Gravity.CENTER_VERTICAL);
@@ -502,7 +504,7 @@ public class HomeScreen {
         shelfHeaderRow.addView(nuvioSearchBtn, nblp);
 
         shelfHeaderLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        shelfHeaderLp.setMargins(0, UiKit.px(4), 0, UiKit.px(6));
+        shelfHeaderLp.setMargins(0, UiKit.px(4), 0, UiKit.px(10));
         // The shelf's name and the shelf, in one stage: the film card and the continue card float over the
         // free space above the side cases, left and right of the focused one.
         stage = new FrameLayout(ctx);
@@ -1247,6 +1249,48 @@ public class HomeScreen {
         });
     }
 
+    private static final class SignatureRevealView extends View {
+        private final Bitmap bmp;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        private final RectF dst = new RectF();
+        private float reveal = 0f;
+
+        SignatureRevealView(Context ctx) {
+            super(ctx);
+            this.bmp = Brand.tinted(ctx, Color.parseColor("#E6EAF0"), UiKit.px(240));
+            setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        }
+
+        void setReveal(float p) {
+            float clamped = Math.max(0f, Math.min(1f, p));
+            if (Math.abs(clamped - reveal) < 0.002f) return;
+            reveal = clamped;
+            invalidate();
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            if (bmp == null || bmp.isRecycled() || reveal <= 0.005f) return;
+            int w = getWidth(), h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            float aspect = bmp.getWidth() / (float) Math.max(1, bmp.getHeight());
+            float dh = h;
+            float dw = dh * aspect;
+            if (dw > w) {
+                dw = w;
+                dh = dw / Math.max(0.01f, aspect);
+            }
+            float left = (w - dw) * 0.5f;
+            float top = (h - dh) * 0.5f;
+            dst.set(left, top, left + dw, top + dh);
+            canvas.save();
+            canvas.clipRect(left, 0f, left + dw * reveal, h);
+            paint.setAlpha(Math.min(230, Math.round(230f * Math.min(1f, reveal * 1.4f))));
+            canvas.drawBitmap(bmp, null, dst, paint);
+            canvas.restore();
+        }
+    }
+
     private static final class SplashLogoLayout extends LinearLayout {
         private float sheenProgress = -1f;
         private final Paint sheenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -1266,20 +1310,20 @@ public class HomeScreen {
             super.dispatchDraw(canvas);
             if (sheenProgress >= -0.25f && sheenProgress <= 1.25f) {
                 int w = getWidth(), h = getHeight();
-                float bandW = UiKit.pxf(140);
-                float totalSpan = w + bandW * 2f + h * 0.45f;
-                float startX = totalSpan * sheenProgress - bandW - h * 0.45f;
+                float bandW = UiKit.pxf(110);
+                float totalSpan = w + bandW * 2f + h * 0.40f;
+                float startX = totalSpan * sheenProgress - bandW - h * 0.40f;
                 sheenPaint.setShader(new LinearGradient(
                         startX, 0,
                         startX + bandW, h,
                         new int[]{
                                 Color.TRANSPARENT,
-                                Color.argb(40, 255, 255, 255),
-                                Color.argb(220, 255, 255, 255),
-                                Color.argb(40, 255, 255, 255),
+                                Color.argb(26, 255, 255, 255),
+                                Color.argb(150, 255, 255, 255),
+                                Color.argb(26, 255, 255, 255),
                                 Color.TRANSPARENT
                         },
-                        new float[]{0f, 0.32f, 0.50f, 0.68f, 1f},
+                        new float[]{0f, 0.34f, 0.50f, 0.66f, 1f},
                         Shader.TileMode.CLAMP
                 ));
                 sheenPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP));
@@ -1290,133 +1334,97 @@ public class HomeScreen {
         }
     }
 
-    /** The opening: modern 2-act Hollywood premiere reveal ("Alptuğ Dağ" -> "CineTV") over blue anamorphic flares. */
+    /** Clean, 100% native 60fps cinema opening: subtle theater glow, signature stroke, crisp CineTV mark & quiet credit. */
     private static FrameLayout buildSplash(Context ctx) {
         FrameLayout f = new FrameLayout(ctx);
-        f.setBackgroundColor(Color.parseColor("#02040A"));
+        f.setBackgroundColor(Color.parseColor("#050608"));
         f.setVisibility(View.GONE);
         f.setClickable(true);
 
-        // Child 0: Hollywood sapphire-blue anamorphic lens flare aura
+        // Child 0: Whisper-soft, dithered cinema-obsidian radial ambient bloom (zero harsh flare bars)
         View aura = new View(ctx) {
-            private final Paint auraPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            private final Paint flarePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            private final RectF flareRect = new RectF();
+            private final Paint auraPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
             private int lastW = -1, lastH = -1;
             @Override
             protected void onDraw(Canvas c) {
                 int w = getWidth(), h = getHeight();
-                float cx = w / 2f, cy = h / 2f;
-                float r = Math.min(w, h) * 0.56f;
+                if (w <= 0 || h <= 0) return;
+                float cx = w * 0.5f, cy = h * 0.5f;
+                float r = Math.max(w, h) * 0.48f;
                 if (w != lastW || h != lastH) {
                     lastW = w;
                     lastH = h;
                     auraPaint.setShader(new RadialGradient(cx, cy, Math.max(1f, r),
                             new int[]{
-                                    Color.argb(145, 14, 165, 233),
-                                    Color.argb(72, 56, 189, 248),
-                                    Color.argb(24, 12, 34, 82),
+                                    Color.argb(34, 220, 32, 54),
+                                    Color.argb(18, 42, 46, 62),
+                                    Color.argb(8, 16, 18, 26),
                                     Color.TRANSPARENT
                             },
-                            new float[]{0f, 0.34f, 0.68f, 1f}, Shader.TileMode.CLAMP));
-                    flarePaint.setShader(new LinearGradient(w * 0.04f, cy, w * 0.96f, cy,
-                            new int[]{
-                                    Color.TRANSPARENT,
-                                    Color.argb(68, 14, 165, 233),
-                                    Color.argb(190, 56, 189, 248),
-                                    Color.argb(240, 224, 242, 254),
-                                    Color.argb(190, 56, 189, 248),
-                                    Color.argb(68, 14, 165, 233),
-                                    Color.TRANSPARENT
-                            },
-                            new float[]{0f, 0.18f, 0.42f, 0.50f, 0.58f, 0.82f, 1f}, Shader.TileMode.CLAMP));
+                            new float[]{0f, 0.38f, 0.72f, 1f}, Shader.TileMode.CLAMP));
                 }
                 c.drawCircle(cx, cy, r, auraPaint);
-                float streakH = Math.max(4f, h * 0.012f);
-                flareRect.set(w * 0.04f, cy - streakH, w * 0.96f, cy + streakH);
-                c.drawOval(flareRect, flarePaint);
             }
         };
         f.addView(aura, match());
 
-        // Child 1: Act 1 — "ALPTUĞ DAĞ" director/studio title card
-        LinearLayout act1 = new LinearLayout(ctx);
-        act1.setOrientation(LinearLayout.VERTICAL);
-        act1.setGravity(Gravity.CENTER);
+        // Child 1: Unified cinematic centerpiece lockup
+        LinearLayout stage = new LinearLayout(ctx);
+        stage.setOrientation(LinearLayout.VERTICAL);
+        stage.setGravity(Gravity.CENTER);
 
-        TextView kicker = UiKit.label(ctx, 16, Color.parseColor("#7DD3FC"));
-        kicker.setGravity(Gravity.CENTER);
-        kicker.setText("A CINEMATIC EXPERIENCE");
-        kicker.setLetterSpacing(0.42f);
-        LinearLayout.LayoutParams kickerLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        kickerLp.gravity = Gravity.CENTER_HORIZONTAL;
-        kickerLp.bottomMargin = UiKit.px(10);
-        act1.addView(kicker, kickerLp);
+        SignatureRevealView sig = new SignatureRevealView(ctx);
+        LinearLayout.LayoutParams sigLp = new LinearLayout.LayoutParams(UiKit.px(164), UiKit.px(64));
+        sigLp.gravity = Gravity.CENTER_HORIZONTAL;
+        sigLp.bottomMargin = UiKit.px(12);
+        stage.addView(sig, sigLp);
 
-        TextView authorWord = UiKit.text(ctx, 56, Color.parseColor("#F8FAFC"), FontManager.getBlack(ctx));
-        authorWord.setGravity(Gravity.CENTER);
-        authorWord.setText(Brand.AUTHOR.toUpperCase(new Locale("tr")));
-        authorWord.setLetterSpacing(0.24f);
-        authorWord.setShadowLayer(UiKit.pxf(24), 0, 0, Color.argb(150, 56, 189, 248));
-        LinearLayout.LayoutParams authorLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        authorLp.gravity = Gravity.CENTER_HORIZONTAL;
-        act1.addView(authorWord, authorLp);
+        SplashLogoLayout wordBox = new SplashLogoLayout(ctx);
+        wordBox.setOrientation(LinearLayout.VERTICAL);
+        wordBox.setGravity(Gravity.CENTER);
+
+        TextView word = UiKit.text(ctx, 88, Color.parseColor("#F5F7FA"), FontManager.getBlack(ctx));
+        word.setGravity(Gravity.CENTER);
+        word.setText(Brand.wordmark());
+        word.setLetterSpacing(0.02f);
+        word.setShadowLayer(UiKit.pxf(18), 0, UiKit.pxf(4), Color.argb(120, 0, 0, 0));
+        LinearLayout.LayoutParams wordLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        wordLp.gravity = Gravity.CENTER_HORIZONTAL;
+        wordBox.addView(word, wordLp);
+
+        LinearLayout.LayoutParams wordBoxLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        wordBoxLp.gravity = Gravity.CENTER_HORIZONTAL;
+        stage.addView(wordBox, wordBoxLp);
 
         View rule = new View(ctx);
         android.graphics.drawable.GradientDrawable ruleGrad = new android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{Color.TRANSPARENT, Color.parseColor("#38BDF8"), Color.parseColor("#E0F2FE"), Color.parseColor("#38BDF8"), Color.TRANSPARENT});
+                new int[]{Color.TRANSPARENT, Color.argb(185, 229, 25, 55), Color.TRANSPARENT});
         rule.setBackground(ruleGrad);
-        LinearLayout.LayoutParams ruleLp = new LinearLayout.LayoutParams(UiKit.px(300), UiKit.px(2));
+        LinearLayout.LayoutParams ruleLp = new LinearLayout.LayoutParams(UiKit.px(76), Math.max(2, UiKit.px(2)));
         ruleLp.gravity = Gravity.CENTER_HORIZONTAL;
-        ruleLp.topMargin = UiKit.px(14);
-        act1.addView(rule, ruleLp);
+        ruleLp.topMargin = UiKit.px(18);
+        ruleLp.bottomMargin = UiKit.px(14);
+        stage.addView(rule, ruleLp);
 
-        f.addView(act1, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
-
-        // Child 2: Act 2 — Hero "CineTV" lockup (appears smoothly after Act 1 dissolves)
-        SplashLogoLayout col = new SplashLogoLayout(ctx);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setGravity(Gravity.CENTER);
-        col.setAlpha(0f);
-
-        ImageView mark = new ImageView(ctx);
-        mark.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        mark.setImageBitmap(Brand.tinted(ctx, Color.WHITE, UiKit.px(340)));
-        LinearLayout.LayoutParams markLp = new LinearLayout.LayoutParams(UiKit.px(320), UiKit.px(130));
-        markLp.gravity = Gravity.CENTER_HORIZONTAL;
-        markLp.bottomMargin = UiKit.px(8);
-        col.addView(mark, markLp);
-
-        TextView word = UiKit.text(ctx, 116, UiKit.INK, FontManager.getBlack(ctx));
-        word.setGravity(Gravity.CENTER);
-        word.setText(Brand.wordmark());
-        word.setLetterSpacing(0.04f);
-        word.setShadowLayer(UiKit.pxf(28), 0, 0, Color.argb(140, 56, 189, 248));
-        LinearLayout.LayoutParams wordLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        wordLp.gravity = Gravity.CENTER_HORIZONTAL;
-        col.addView(word, wordLp);
-
-        TextView sub = UiKit.label(ctx, 20, Color.parseColor("#BAE6FD"));
-        sub.setGravity(Gravity.CENTER);
-        sub.setText("CINEMA LAUNCHER");
-        sub.setLetterSpacing(0.30f);
-        sub.setShadowLayer(UiKit.pxf(12), 0, UiKit.pxf(2), Color.argb(120, 14, 165, 233));
-        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        subLp.gravity = Gravity.CENTER_HORIZONTAL;
-        subLp.topMargin = UiKit.px(12);
-        col.addView(sub, subLp);
+        TextView credit = UiKit.label(ctx, 16, Color.parseColor("#9CA3AF"));
+        credit.setGravity(Gravity.CENTER);
+        credit.setText("by " + Brand.AUTHOR);
+        credit.setLetterSpacing(0.16f);
+        LinearLayout.LayoutParams creditLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        creditLp.gravity = Gravity.CENTER_HORIZONTAL;
+        stage.addView(credit, creditLp);
 
         if (!com.cinetv.launcher.service.Integrity.isGenuine(ctx)) {
-            TextView note = UiKit.label(ctx, 22, Brand.TV_RED);
+            TextView note = UiKit.label(ctx, 20, Brand.TV_RED);
             note.setText(R.string.unofficial);
             note.setGravity(Gravity.CENTER);
-            note.setPadding(0, UiKit.px(30), 0, 0);
-            note.setMaxWidth(UiKit.px(1100));
-            col.addView(note);
+            note.setPadding(0, UiKit.px(26), 0, 0);
+            note.setMaxWidth(UiKit.px(1000));
+            stage.addView(note);
         }
 
-        f.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        f.addView(stage, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         return f;
     }
 
@@ -1709,31 +1717,25 @@ public class HomeScreen {
     /** While true the opening stays up (a fresh shelf is being made); {@link #releaseSplash} lets it go. */
     private boolean splashHeld;
     private long splashStartedAt;
-    private android.webkit.WebView splashWebView;
-    private android.animation.ObjectAnimator splashBeatAnim;
+    private android.animation.ValueAnimator splashSigAnim;
     private android.animation.ValueAnimator splashSheenAnim;
-    private Runnable splashAct1ExitRunnable;
-    private Runnable splashAct2Runnable;
     private final Runnable autoReleaseSplash = () -> {
         splashHeld = false;
         dismissSplashAnimated(false);
     };
 
-    /**
-     * Launches the Three.js 3D CineTV logo splash opening (with instant native Remotion spring layer underneath
-     * so frame 1 is never black, even offline or on low-RAM TVs).
-     */
+    /** Launches the silky 100% native 60fps CineTV cinema opening (zero WebView jank, zero RAM spike). */
     public void showSplashHeld() {
         splashHeld = true;
-        startThreeSplash(true);
+        startNativeSplash(true);
     }
 
     public void showSplash() {
         splashHeld = false;
-        startThreeSplash(false);
+        startNativeSplash(false);
     }
 
-    private void startThreeSplash(boolean held) {
+    private void startNativeSplash(boolean held) {
         if (splash == null || MotionChoreographer.reduced(ctx)) {
             splashHeld = false;
             if (splash != null) splash.setVisibility(View.GONE);
@@ -1742,12 +1744,7 @@ public class HomeScreen {
         splashStartedAt = android.os.SystemClock.uptimeMillis();
         splash.removeCallbacks(autoReleaseSplash);
         splash.removeCallbacks(splashSheenAgain);
-        if (splashAct1ExitRunnable != null) splash.removeCallbacks(splashAct1ExitRunnable);
-        if (splashAct2Runnable != null) splash.removeCallbacks(splashAct2Runnable);
-        if (splashSheenAnim != null) {
-            splashSheenAnim.cancel();
-            splashSheenAnim = null;
-        }
+        cancelSplashAnimators();
         splash.animate().cancel();
         splash.setAlpha(1f);
         splash.setScaleX(1f);
@@ -1755,131 +1752,114 @@ public class HomeScreen {
         splash.setTranslationY(0f);
         splash.setVisibility(View.VISIBLE);
 
-        // Animate native backdrop layer in 2 modern acts: Alptuğ Dağ (0..1.1s) -> CineTV (1.2s+)
-        if (splash.getChildCount() >= 3) {
+        if (splash.getChildCount() >= 2) {
             View aura = splash.getChildAt(0);
-            View act1Col = splash.getChildAt(1);
-            View act2Col = splash.getChildAt(2);
-            if (splashBeatAnim != null) splashBeatAnim.cancel();
-            splashBeatAnim = heartbeat(aura);
-            splashBeatAnim.setRepeatCount(2);
-            splashBeatAnim.start();
+            aura.animate().cancel();
+            aura.setAlpha(0f);
+            aura.setScaleX(0.92f);
+            aura.setScaleY(0.92f);
+            aura.animate()
+                    .alpha(1f)
+                    .scaleX(1.02f)
+                    .scaleY(1.02f)
+                    .setDuration(920)
+                    .setInterpolator(MotionChoreographer.EASE_OUT_EXPO)
+                    .start();
 
-            act1Col.animate().cancel();
-            act1Col.setAlpha(1f);
-            act1Col.setScaleX(1f);
-            act1Col.setScaleY(1f);
-            act1Col.setTranslationY(0f);
-            if (act1Col instanceof ViewGroup) {
-                MotionChoreographer.staggerChildren((ViewGroup) act1Col, 70, 35, 3);
-            }
+            View stageView = splash.getChildAt(1);
+            if (stageView instanceof ViewGroup) {
+                ViewGroup stage = (ViewGroup) stageView;
+                if (stage.getChildCount() >= 4) {
+                    View sigView = stage.getChildAt(0);
+                    View wordBox = stage.getChildAt(1);
+                    View rule = stage.getChildAt(2);
+                    View credit = stage.getChildAt(3);
 
-            act2Col.animate().cancel();
-            act2Col.setAlpha(0f);
-            act2Col.setScaleX(0.90f);
-            act2Col.setScaleY(0.90f);
-            act2Col.setTranslationY(UiKit.pxf(24));
-            if (act2Col instanceof SplashLogoLayout) {
-                ((SplashLogoLayout) act2Col).setSheenProgress(-1f);
-            }
+                    if (sigView instanceof SignatureRevealView) {
+                        SignatureRevealView sig = (SignatureRevealView) sigView;
+                        sig.setReveal(0f);
+                        splashSigAnim = android.animation.ValueAnimator.ofFloat(0f, 1f);
+                        splashSigAnim.setStartDelay(60);
+                        splashSigAnim.setDuration(620);
+                        splashSigAnim.setInterpolator(MotionChoreographer.EASE_OUT_EXPO);
+                        splashSigAnim.addUpdateListener(a -> sig.setReveal((float) a.getAnimatedValue()));
+                        splashSigAnim.start();
+                    }
 
-            splashAct1ExitRunnable = () -> {
-                if (splash == null || splash.getVisibility() != View.VISIBLE) return;
-                act1Col.animate()
-                        .alpha(0f)
-                        .scaleX(1.07f)
-                        .scaleY(1.07f)
-                        .setDuration(300)
-                        .setInterpolator(MotionChoreographer.EASE_OUT_EXPO)
-                        .start();
-            };
-            splashAct2Runnable = () -> {
-                if (splash == null || splash.getVisibility() != View.VISIBLE) return;
-                act2Col.animate()
-                        .alpha(1f)
-                        .scaleX(1f)
-                        .scaleY(1f)
-                        .translationY(0f)
-                        .setDuration(560)
-                        .setInterpolator(MotionChoreographer.EASE_OUT_EXPO)
-                        .start();
-                if (act2Col instanceof SplashLogoLayout) {
-                    SplashLogoLayout logoBox = (SplashLogoLayout) act2Col;
-                    splashSheenAnim = android.animation.ValueAnimator.ofFloat(-0.25f, 1.25f);
-                    splashSheenAnim.setStartDelay(220);
-                    splashSheenAnim.setDuration(820);
-                    splashSheenAnim.setInterpolator(MotionChoreographer.EASE_OUT_EXPO);
-                    splashSheenAnim.addUpdateListener(a -> logoBox.setSheenProgress((float) a.getAnimatedValue()));
-                    splashSheenAnim.start();
+                    wordBox.animate().cancel();
+                    wordBox.setAlpha(0f);
+                    wordBox.setScaleX(0.94f);
+                    wordBox.setScaleY(0.94f);
+                    wordBox.setTranslationY(UiKit.pxf(14));
+                    wordBox.animate()
+                            .alpha(1f)
+                            .scaleX(1f)
+                            .scaleY(1f)
+                            .translationY(0f)
+                            .setStartDelay(170)
+                            .setDuration(620)
+                            .setInterpolator(MotionChoreographer.EASE_OUT_EXPO)
+                            .start();
+
+                    if (wordBox instanceof SplashLogoLayout) {
+                        SplashLogoLayout logoBox = (SplashLogoLayout) wordBox;
+                        logoBox.setSheenProgress(-1f);
+                        splashSheenAnim = android.animation.ValueAnimator.ofFloat(-0.25f, 1.25f);
+                        splashSheenAnim.setStartDelay(560);
+                        splashSheenAnim.setDuration(700);
+                        splashSheenAnim.setInterpolator(MotionChoreographer.EASE_OUT_EXPO);
+                        splashSheenAnim.addUpdateListener(a -> logoBox.setSheenProgress((float) a.getAnimatedValue()));
+                        splashSheenAnim.start();
+                    }
+
+                    rule.animate().cancel();
+                    rule.setAlpha(0f);
+                    rule.setScaleX(0f);
+                    rule.animate()
+                            .alpha(0.85f)
+                            .scaleX(1f)
+                            .setStartDelay(410)
+                            .setDuration(480)
+                            .setInterpolator(MotionChoreographer.EASE_OUT_EXPO)
+                            .start();
+
+                    credit.animate().cancel();
+                    credit.setAlpha(0f);
+                    credit.setTranslationY(UiKit.pxf(8));
+                    credit.animate()
+                            .alpha(0.86f)
+                            .translationY(0f)
+                            .setStartDelay(500)
+                            .setDuration(500)
+                            .setInterpolator(MotionChoreographer.EASE_OUT_EXPO)
+                            .start();
                 }
-            };
-            splash.postDelayed(splashAct1ExitRunnable, 1020L);
-            splash.postDelayed(splashAct2Runnable, 1200L);
+            }
         }
 
-        // Mount hardware-accelerated Three.js 3D logo stage on MID/HIGH TVs (auto-destroyed on dismiss -> 0 MB RAM)
-        if (!PerformanceProfile.lowProfile(ctx)) {
-            mountSplashThreeWebView();
+        if (held) {
+            splash.postDelayed(splashSheenAgain, 2100L);
         }
-
-        long maxHold = held ? 3750L : 3150L;
+        long maxHold = held ? 3200L : 1950L;
         splash.postDelayed(autoReleaseSplash, maxHold);
     }
 
-    @android.annotation.SuppressLint("SetJavaScriptEnabled")
-    private void mountSplashThreeWebView() {
-        destroySplashWebView();
-        try {
-            android.webkit.WebView wv = new android.webkit.WebView(ctx);
-            wv.setBackgroundColor(Color.TRANSPARENT);
-            wv.setFocusable(false);
-            wv.setClickable(false);
-            wv.setLayerType(View.LAYER_TYPE_HARDWARE, null);
-            android.webkit.WebSettings ws = wv.getSettings();
-            ws.setJavaScriptEnabled(true);
-            ws.setDomStorageEnabled(false);
-            ws.setCacheMode(android.webkit.WebSettings.LOAD_CACHE_ELSE_NETWORK);
-            ws.setAllowFileAccess(true);
-            ws.setAllowFileAccessFromFileURLs(true);
-            ws.setAllowUniversalAccessFromFileURLs(true);
-            wv.setAlpha(0f);
-            wv.setWebViewClient(new android.webkit.WebViewClient() {
-                @Override
-                public void onPageFinished(android.webkit.WebView view, String url) {
-                    if (view == splashWebView && splash != null && splash.getVisibility() == View.VISIBLE) {
-                        view.animate().alpha(1f).setDuration(240)
-                                .setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
-                    }
-                }
-            });
-            splashWebView = wv;
-            splash.addView(wv, match());
-            wv.loadUrl("file:///android_asset/splash/intro.html");
-        } catch (Throwable ignored) {
-            destroySplashWebView();
+    private void cancelSplashAnimators() {
+        if (splashSigAnim != null) {
+            splashSigAnim.cancel();
+            splashSigAnim = null;
         }
-    }
-
-    private void destroySplashWebView() {
-        android.webkit.WebView wv = splashWebView;
-        splashWebView = null;
-        if (wv == null) return;
-        try {
-            wv.evaluateJavascript("window.__cinetvStopSplash && window.__cinetvStopSplash();", null);
-        } catch (Throwable ignored) {}
-        try {
-            if (wv.getParent() instanceof ViewGroup) ((ViewGroup) wv.getParent()).removeView(wv);
-            wv.stopLoading();
-            wv.loadUrl("about:blank");
-            wv.destroy();
-        } catch (Throwable ignored) {}
+        if (splashSheenAnim != null) {
+            splashSheenAnim.cancel();
+            splashSheenAnim = null;
+        }
     }
 
     public void releaseSplash() {
         splashHeld = false;
         if (splash == null || splash.getVisibility() != View.VISIBLE) return;
         long elapsed = android.os.SystemClock.uptimeMillis() - splashStartedAt;
-        long minCinemaBeat = PerformanceProfile.lowProfile(ctx) ? 2150L : 2650L;
+        long minCinemaBeat = 1450L;
         if (elapsed < minCinemaBeat) {
             splash.removeCallbacks(autoReleaseSplash);
             splash.postDelayed(autoReleaseSplash, minCinemaBeat - elapsed);
@@ -1889,31 +1869,14 @@ public class HomeScreen {
     }
 
     private void dismissSplashAnimated(boolean fast) {
-        if (splash == null || splash.getVisibility() != View.VISIBLE) {
-            destroySplashWebView();
-            return;
-        }
+        if (splash == null || splash.getVisibility() != View.VISIBLE) return;
         splash.removeCallbacks(autoReleaseSplash);
         splash.removeCallbacks(splashSheenAgain);
-        if (splashAct1ExitRunnable != null) splash.removeCallbacks(splashAct1ExitRunnable);
-        if (splashAct2Runnable != null) splash.removeCallbacks(splashAct2Runnable);
-        if (splashBeatAnim != null) {
-            splashBeatAnim.cancel();
-            splashBeatAnim = null;
-        }
-        if (splashSheenAnim != null) {
-            splashSheenAnim.cancel();
-            splashSheenAnim = null;
-        }
-        int dur = fast ? 180 : 380;
-        // Remotion cinematic dissolve out (zoom slightly forward + fade) while Home settles in
-        MotionChoreographer.exitFadeScale(splash, dur, 1.045f, -12f, () -> {
-            splash.setVisibility(View.GONE);
-            destroySplashWebView();
-        });
-        // Subtle Remotion stagger reveal on Home header & stage as splash parts
+        cancelSplashAnimators();
+        int dur = fast ? 160 : 400;
+        MotionChoreographer.exitFadeScale(splash, dur, 1.028f, -6f, () -> splash.setVisibility(View.GONE));
         if (!fast && content != null) {
-            MotionChoreographer.enterRiseScale(content, 40, 420, 18f, 0.985f, MotionChoreographer.EASE_OUT_EXPO);
+            MotionChoreographer.enterRiseScale(content, 30, 380, 10f, 0.99f, MotionChoreographer.EASE_OUT_EXPO);
         }
     }
 
@@ -1926,35 +1889,25 @@ public class HomeScreen {
         return splash != null && splash.getVisibility() == View.VISIBLE && splash.getAlpha() > 0.05f;
     }
 
-    /** While held, the light runs across the logo again every couple of seconds. */
+    /** While held during a cold shelf build, softly sweep the platinum sheen once more. */
     private final Runnable splashSheenAgain = new Runnable() {
         @Override
         public void run() {
+            if (!splashHeld || splash == null || splash.getVisibility() != View.VISIBLE || splash.getChildCount() < 2) return;
+            View stageView = splash.getChildAt(1);
+            if (!(stageView instanceof ViewGroup) || ((ViewGroup) stageView).getChildCount() < 2) return;
+            View wordBox = ((ViewGroup) stageView).getChildAt(1);
+            if (wordBox instanceof SplashLogoLayout) {
+                SplashLogoLayout logoBox = (SplashLogoLayout) wordBox;
+                if (splashSheenAnim != null) splashSheenAnim.cancel();
+                splashSheenAnim = android.animation.ValueAnimator.ofFloat(-0.25f, 1.25f);
+                splashSheenAnim.setDuration(720);
+                splashSheenAnim.setInterpolator(MotionChoreographer.EASE_OUT_EXPO);
+                splashSheenAnim.addUpdateListener(a -> logoBox.setSheenProgress((float) a.getAnimatedValue()));
+                splashSheenAnim.start();
+            }
         }
     };
-
-    /** Double cinema pulse of the blue anamorphic flare aura across Act 1 and Act 2. */
-    private static android.animation.ObjectAnimator heartbeat(View aura) {
-        android.animation.Keyframe k0 = android.animation.Keyframe.ofFloat(0f, 0.85f);
-        android.animation.Keyframe k1 = android.animation.Keyframe.ofFloat(0.14f, 1.15f);
-        android.animation.Keyframe k2 = android.animation.Keyframe.ofFloat(0.24f, 1.02f);
-        android.animation.Keyframe k3 = android.animation.Keyframe.ofFloat(0.38f, 1.26f);
-        android.animation.Keyframe k4 = android.animation.Keyframe.ofFloat(0.65f, 0.95f);
-        android.animation.Keyframe k5 = android.animation.Keyframe.ofFloat(1.0f, 0.85f);
-        android.animation.Keyframe a0 = android.animation.Keyframe.ofFloat(0f, 0.50f);
-        android.animation.Keyframe a1 = android.animation.Keyframe.ofFloat(0.14f, 0.92f);
-        android.animation.Keyframe a2 = android.animation.Keyframe.ofFloat(0.24f, 0.72f);
-        android.animation.Keyframe a3 = android.animation.Keyframe.ofFloat(0.38f, 1.0f);
-        android.animation.Keyframe a4 = android.animation.Keyframe.ofFloat(0.65f, 0.65f);
-        android.animation.Keyframe a5 = android.animation.Keyframe.ofFloat(1.0f, 0.50f);
-        android.animation.ObjectAnimator beat = android.animation.ObjectAnimator.ofPropertyValuesHolder(aura,
-                android.animation.PropertyValuesHolder.ofKeyframe(View.SCALE_X, k0, k1, k2, k3, k4, k5),
-                android.animation.PropertyValuesHolder.ofKeyframe(View.SCALE_Y, k0, k1, k2, k3, k4, k5),
-                android.animation.PropertyValuesHolder.ofKeyframe(View.ALPHA, a0, a1, a2, a3, a4, a5));
-        beat.setDuration(1150);
-        beat.setInterpolator(MotionChoreographer.EASE_IN_OUT_QUART);
-        return beat;
-    }
 
     public boolean isSearchOrInputFocused() {
         return (search != null && search.hasFocus()) || (keyboard != null && keyboard.isShowing());
@@ -2233,7 +2186,7 @@ public class HomeScreen {
         // Keep the 3D showcase title proudly clear below the header and above the DVD shelf in every room.
         if (shelfHeaderLp != null && shelfHeaderRow != null) {
             shelfHeaderLp.gravity = Gravity.CENTER_HORIZONTAL;
-            shelfHeaderLp.setMargins(0, UiKit.px(4), 0, UiKit.px(6));
+            shelfHeaderLp.setMargins(0, UiKit.px(4), 0, UiKit.px(10));
             shelfHeaderRow.setLayoutParams(shelfHeaderLp);
         }
 

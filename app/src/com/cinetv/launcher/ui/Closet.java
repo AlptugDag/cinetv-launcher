@@ -27,7 +27,7 @@ import java.util.Random;
  */
 final class Closet {
     private static final int W = 1920, H = 1080;
-    private static final int VERSION = 10;
+    private static final int VERSION = 11;
 
     private static final String[] TITLES = {
             "Seven Samurai", "8½", "The Seventh Seal", "Persona", "Rashomon", "Tokyo Story", "Wild Strawberries",
@@ -58,7 +58,7 @@ final class Closet {
     private Closet() {}
 
     static Bitmap render(Context ctx) {
-        File cached = new File(ctx.getCacheDir(), "closet-v" + VERSION + ".jpg");
+        File cached = new File(ctx.getCacheDir(), "closet-v" + VERSION + ".png");
         if (cached.isFile()) {
             BitmapFactory.Options o = new BitmapFactory.Options();
             o.inPreferredConfig = Bitmap.Config.ARGB_8888;
@@ -68,8 +68,9 @@ final class Closet {
         try {
             Bitmap out = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
             draw(ctx, out);
+            ThemeArt.applyTriangularDither(out);
             try (FileOutputStream f = new FileOutputStream(cached)) {
-                out.compress(Bitmap.CompressFormat.JPEG, 96, f);
+                out.compress(Bitmap.CompressFormat.PNG, 100, f);
             } catch (Throwable ignored) {
             }
             return out;
@@ -79,7 +80,7 @@ final class Closet {
     }
 
     private static Paint p() {
-        return new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        return new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
     }
 
     private static final float BL = W * 0.24f, BR = W * 0.76f, BT = H * 0.06f, BB = H * 0.92f;

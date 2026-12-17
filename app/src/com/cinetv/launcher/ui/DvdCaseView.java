@@ -80,9 +80,9 @@ public class DvdCaseView extends View {
         }
         Object eff = DOF_EFFECTS[bucket];
         if (eff == null) {
-            // Smooth f/1.8 optical defocus radius: subtle ~1.6px at bucket 1 up to creamy ~18.5px at outer edges
+            // Subtle photographic optical defocus: ~1.25px on immediate neighbors (titles stay readable) up to ~5.2px at far outer edges
             float frac = bucket / (float) (DOF_BUCKETS - 1);
-            float rad = UiKit.pxf(1.4f + 17.2f * (float) Math.pow(frac, 1.15f));
+            float rad = UiKit.pxf(0.65f + 4.55f * (float) Math.pow(frac, 1.25f));
             eff = android.graphics.RenderEffect.createBlurEffect(rad, rad, Shader.TileMode.DECAL);
             DOF_EFFECTS[bucket] = eff;
         }
@@ -291,22 +291,28 @@ public class DvdCaseView extends View {
         persp = caseH * DvdCase.PERSPECTIVE_FACTOR;
         frameThemeId = com.cinetv.launcher.service.ThemeManager.current(getContext()).id;
         if (lift > 0.01f && dvd.bloom != null && !dvd.bloom.isRecycled()) {
-            // Restrained 3D backlight parallax + real-time TTS voice-reactive pulse
+            // Restrained 3D backlight strictly inside view bounds so radial falloff fades to zero with never a clipped edge
             float voice = SpatialOptics.speechEnergy();
-            float voiceScale = 1f + voice * 0.12f;
-            float haloShiftX = -sa * caseW * scale * 0.06f;
-            float haloShiftY = -sb * caseH * scale * 0.06f;
+            float voiceScale = 1f + voice * 0.08f;
+            float maxW = getWidth() * 0.96f;
+            float maxH = getHeight() * 0.96f;
+            float haloShiftX = -sa * caseW * scale * 0.03f;
+            float haloShiftY = -sb * caseH * scale * 0.03f;
             if (dvd.halo) {
                 fxPaint.setColorFilter(null);
-                fxPaint.setAlpha(Math.min(255, (int) ((54 + voice * 44f) * lift)));
-                float bw = caseW * scale * 1.34f * voiceScale, bh = caseH * scale * 1.16f * voiceScale;
-                float bx = cx + haloShiftX, by = cy + caseH * scale * 0.03f + haloShiftY;
+                fxPaint.setAlpha(Math.min(255, (int) ((32 + voice * 28f) * lift)));
+                float bw = Math.min(maxW, caseW * scale * 1.18f * voiceScale);
+                float bh = Math.min(maxH, caseH * scale * 1.04f * voiceScale);
+                float bx = Math.max(bw * 0.5f, Math.min(getWidth() - bw * 0.5f, cx + haloShiftX));
+                float by = Math.max(bh * 0.5f, Math.min(getHeight() - bh * 0.5f, cy + haloShiftY));
                 rect.set(bx - bw / 2f, by - bh / 2f, bx + bw / 2f, by + bh / 2f);
             } else {
                 fxPaint.setColorFilter(null);
-                fxPaint.setAlpha(Math.min(255, (int) ((60 + voice * 42f) * lift)));
-                float bw = dvd.bloom.getWidth() * scale * voiceScale, bh = dvd.bloom.getHeight() * scale * voiceScale;
-                float bx = cx + haloShiftX, by = cy + haloShiftY;
+                fxPaint.setAlpha(Math.min(255, (int) ((36 + voice * 28f) * lift)));
+                float bw = Math.min(maxW, dvd.bloom.getWidth() * scale * voiceScale);
+                float bh = Math.min(maxH, dvd.bloom.getHeight() * scale * voiceScale);
+                float bx = Math.max(bw * 0.5f, Math.min(getWidth() - bw * 0.5f, cx + haloShiftX));
+                float by = Math.max(bh * 0.5f, Math.min(getHeight() - bh * 0.5f, cy + haloShiftY));
                 rect.set(bx - bw / 2f, by - bh / 2f, bx + bw / 2f, by + bh / 2f);
             }
             canvas.drawBitmap(dvd.bloom, null, rect, fxPaint);
@@ -603,64 +609,65 @@ public class DvdCaseView extends View {
         // Apply unified 3D Lambert shading + physical room ambient light across front, spine, and edges.
         bmpPaint.setColorFilter(filter != null ? filter : themeFilter);
 
-        // 3-tier photorealistic optical Depth-of-Field (sharp L0 -> near-field soft L1 -> deep bokeh L2)
-        // Plus optical Circle-of-Confusion outer silhouette spread on API 23-30 / ultra-low-RAM TVs
-        // (API 31+ also applies hardware GPU RenderEffect.DECAL blur across the whole 3D case).
+        // Single-pass photorealistic optical Depth-of-Field:
+        // On API 31+ (non-ultraLowRam) when RenderEffect is active, draw razor-sharp L0 so GPU RenderEffect
+        // handles the entire optical defocus cleanly without double-blurring. On API 23-30 / ultra-low-RAM TVs,
+        // crossfade smoothly across the calibrated 3-tier optical mip chain (sharp L0 -> gentle L1 -> bokeh L2).
+        boolean hwOpticalBlur = android.os.Build.VERSION.SDK_INT >= 31 && !ultraLowRam && appliedBlurBucket > 0;
         boolean hasSoft = soft != null && !soft.isRecycled();
         boolean hasBokeh = bokeh != null && !bokeh.isRecycled();
-        boolean softwareCoc = (android.os.Build.VERSION.SDK_INT < 31 || ultraLowRam) && blur > 0.16f && (hasBokeh || hasSoft);
-        if (softwareCoc) {
-            Bitmap haloTex = hasBokeh ? bokeh : soft;
-            float cxFace = (dst[0] + dst[2] + dst[4] + dst[6]) * 0.25f;
-            float cyFace = (dst[1] + dst[3] + dst[5] + dst[7]) * 0.25f;
-            float spread = UiKit.pxf(2.4f + 5.8f * blur);
-            for (int k = 0; k < 4; k++) {
-                float dx = dst[k * 2] - cxFace;
-                float dy = dst[k * 2 + 1] - cyFace;
-                float len = (float) Math.hypot(dx, dy);
-                float inv = len > 1f ? (1f / len) : 0f;
-                cocDst[k * 2] = dst[k * 2] + dx * inv * spread;
-                cocDst[k * 2 + 1] = dst[k * 2 + 1] + dy * inv * spread;
-            }
-            src[0] = 0; src[1] = 0;
-            src[2] = haloTex.getWidth(); src[3] = 0;
-            src[4] = haloTex.getWidth(); src[5] = haloTex.getHeight();
-            src[6] = 0; src[7] = haloTex.getHeight();
-            matrix.setPolyToPoly(src, 0, cocDst, 0, 4);
-            bmpPaint.setAlpha(Math.min(135, Math.round(115f * blur)));
-            canvas.drawBitmap(haloTex, matrix, bmpPaint);
-        }
-        int baseAlpha = softwareCoc ? Math.max(205, Math.round(255f * (1f - 0.16f * blur))) : 255;
-        if (!hasSoft || blur <= 0.015f) {
+        if (hwOpticalBlur || !hasSoft || blur <= 0.015f) {
             mapTo(tex, 0, tex.getWidth());
             bmpPaint.setAlpha(255);
             canvas.drawBitmap(tex, matrix, bmpPaint);
         } else {
+            boolean softwareCoc = blur > 0.45f && (hasBokeh || hasSoft);
+            if (softwareCoc) {
+                Bitmap haloTex = hasBokeh ? bokeh : soft;
+                float cxFace = (dst[0] + dst[2] + dst[4] + dst[6]) * 0.25f;
+                float cyFace = (dst[1] + dst[3] + dst[5] + dst[7]) * 0.25f;
+                float spread = UiKit.pxf(0.8f + 1.8f * blur);
+                for (int k = 0; k < 4; k++) {
+                    float dx = dst[k * 2] - cxFace;
+                    float dy = dst[k * 2 + 1] - cyFace;
+                    float len = (float) Math.hypot(dx, dy);
+                    float inv = len > 1f ? (1f / len) : 0f;
+                    cocDst[k * 2] = dst[k * 2] + dx * inv * spread;
+                    cocDst[k * 2 + 1] = dst[k * 2 + 1] + dy * inv * spread;
+                }
+                src[0] = 0; src[1] = 0;
+                src[2] = haloTex.getWidth(); src[3] = 0;
+                src[4] = haloTex.getWidth(); src[5] = haloTex.getHeight();
+                src[6] = 0; src[7] = haloTex.getHeight();
+                matrix.setPolyToPoly(src, 0, cocDst, 0, 4);
+                bmpPaint.setAlpha(Math.min(42, Math.round(38f * blur)));
+                canvas.drawBitmap(haloTex, matrix, bmpPaint);
+            }
             computeDofWeights(blur, dofWeights);
             float wSharp = dofWeights[0], wSoft = dofWeights[1], wBokeh = dofWeights[2];
             if (wSharp > 0.02f) {
                 mapTo(tex, 0, tex.getWidth());
-                bmpPaint.setAlpha(baseAlpha);
+                bmpPaint.setAlpha(255);
                 canvas.drawBitmap(tex, matrix, bmpPaint);
                 if (wSoft > 0.02f) {
                     mapTo(soft, 0, soft.getWidth());
-                    bmpPaint.setAlpha(Math.min(255, Math.round(baseAlpha * wSoft)));
+                    bmpPaint.setAlpha(Math.min(255, Math.round(255f * wSoft)));
                     canvas.drawBitmap(soft, matrix, bmpPaint);
                 }
             } else if (!hasBokeh || wBokeh <= 0.02f) {
                 mapTo(soft, 0, soft.getWidth());
-                bmpPaint.setAlpha(baseAlpha);
+                bmpPaint.setAlpha(255);
                 canvas.drawBitmap(soft, matrix, bmpPaint);
             } else if (wBokeh >= 0.98f) {
                 mapTo(bokeh, 0, bokeh.getWidth());
-                bmpPaint.setAlpha(baseAlpha);
+                bmpPaint.setAlpha(255);
                 canvas.drawBitmap(bokeh, matrix, bmpPaint);
             } else {
                 mapTo(soft, 0, soft.getWidth());
-                bmpPaint.setAlpha(baseAlpha);
+                bmpPaint.setAlpha(255);
                 canvas.drawBitmap(soft, matrix, bmpPaint);
                 mapTo(bokeh, 0, bokeh.getWidth());
-                bmpPaint.setAlpha(Math.min(255, Math.round(baseAlpha * wBokeh)));
+                bmpPaint.setAlpha(Math.min(255, Math.round(255f * wBokeh)));
                 canvas.drawBitmap(bokeh, matrix, bmpPaint);
             }
             bmpPaint.setAlpha(255);

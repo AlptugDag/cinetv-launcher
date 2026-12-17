@@ -32,7 +32,7 @@ final class ThemeArt {
     private ThemeArt() {}
 
     /** Bump when a scene's drawing changes, so TVs redraw their cached copy. */
-    private static final int ART_VERSION = 8;
+    private static final int ART_VERSION = 9;
 
     static Bitmap render(Context ctx, String scene) {
         if ("closet".equals(scene)) return Closet.render(ctx);
@@ -75,14 +75,47 @@ final class ThemeArt {
                 case "redcarpet": redcarpet(ctx, c); break;
                 default: glass(ctx, c); break;
             }
+            applyTriangularDither(b);
             return b;
         } catch (Throwable t) {
             return null;
         }
     }
 
+    /**
+     * Breaks up 8-bit dark-gradient contour banding on 1080p/4K TV panels using fast deterministic
+     * interleaved-gradient-noise triangular-PDF dithering (+/- 1 LSB per channel, row-buffered for low GC).
+     */
+    static void applyTriangularDither(Bitmap b) {
+        if (b == null || b.isRecycled() || !b.isMutable() || b.getConfig() != Bitmap.Config.ARGB_8888) return;
+        int w = b.getWidth(), h = b.getHeight();
+        if (w <= 0 || h <= 0) return;
+        int[] row = new int[w];
+        for (int y = 0; y < h; y++) {
+            b.getPixels(row, 0, w, 0, y, w, 1);
+            int ySeed = y * 374761393;
+            for (int x = 0; x < w; x++) {
+                int c = row[x];
+                int h1 = (x * 668265263 ^ ySeed) * 1274126177;
+                h1 ^= (h1 >>> 16);
+                // Two independent uniform 2-bit draws -> triangular PDF in [-1, +1] LSB (zero mean)
+                int d = ((h1 & 1) + ((h1 >>> 1) & 1)) - (((h1 >>> 2) & 1) + ((h1 >>> 3) & 1));
+                if (d == 0) continue;
+                int a = c & 0xFF000000;
+                int r = ((c >>> 16) & 0xFF) + d;
+                int g = ((c >>> 8) & 0xFF) + d;
+                int bl = (c & 0xFF) + d;
+                if (r < 0) r = 0; else if (r > 255) r = 255;
+                if (g < 0) g = 0; else if (g > 255) g = 255;
+                if (bl < 0) bl = 0; else if (bl > 255) bl = 255;
+                row[x] = a | (r << 16) | (g << 8) | bl;
+            }
+            b.setPixels(row, 0, w, 0, y, w, 1);
+        }
+    }
+
     private static Paint p() {
-        return new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        return new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
     }
 
     private static void glow(Canvas c, float x, float y, float r, int color) {

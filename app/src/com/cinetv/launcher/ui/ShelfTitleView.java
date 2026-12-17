@@ -77,12 +77,22 @@ public final class ShelfTitleView extends TextView {
         setSingleLine(true);
         setIncludeFontPadding(false);
         setTextSize(TypedValue.COMPLEX_UNIT_PX, UiKit.pxf(23));
-        setPadding(UiKit.px(32), UiKit.px(6), UiKit.px(32), UiKit.px(8));
+        setPadding(UiKit.px(28), UiKit.px(6), UiKit.px(28), UiKit.px(8));
         setTextColor(Color.WHITE);
         setTypeface(FontManager.getThemeShowcaseTitleTypeface(themeId, ctx));
         setLetterSpacing(FontManager.getThemeShowcaseLetterSpacing(themeId));
+        setVisibility(VISIBLE);
+        setAlpha(1f);
         ensureGlowSprite();
         applyPaletteImmediate();
+    }
+
+    @Override
+    protected void onTextChanged(CharSequence text, int start, int lengthBefore, int lengthAfter) {
+        super.onTextChanged(text, start, lengthBefore, lengthAfter);
+        faceShader = null;
+        cachedShaderW = -1f;
+        invalidate();
     }
 
     @Override
@@ -97,7 +107,7 @@ public final class ShelfTitleView extends TextView {
             mw = Math.max(mw, minW);
         }
         Paint.FontMetrics fm = getPaint().getFontMetrics();
-        int minH = Math.round(fm.descent - fm.ascent) + getPaddingTop() + getPaddingBottom() + UiKit.px(10);
+        int minH = Math.max(UiKit.px(42), Math.round(fm.descent - fm.ascent) + getPaddingTop() + getPaddingBottom() + UiKit.px(12));
         mh = Math.max(mh, minH);
         setMeasuredDimension(resolveSize(mw, widthMeasureSpec), resolveSize(mh, heightMeasureSpec));
     }
@@ -274,17 +284,34 @@ public final class ShelfTitleView extends TextView {
         syncPaint(facePaint, base);
         syncPaint(rimPaint, base);
 
+        // Auto-fit long Turkish/English showcase titles so wide headings never clip horizontally
+        float availW = Math.max(UiKit.pxf(120), w - getPaddingLeft() - getPaddingRight() - UiKit.pxf(12));
         float tw = facePaint.measureText(text);
+        if (tw > availW && tw > 1f) {
+            float scale = Math.max(0.58f, availW / tw);
+            float fitSize = Math.max(UiKit.pxf(13f), base.getTextSize() * scale);
+            float fitSpacing = base.getLetterSpacing() * Math.max(0.55f, scale);
+            shadowPaint.setTextSize(fitSize);
+            shadowPaint.setLetterSpacing(fitSpacing);
+            extrudePaint.setTextSize(fitSize);
+            extrudePaint.setLetterSpacing(fitSpacing);
+            facePaint.setTextSize(fitSize);
+            facePaint.setLetterSpacing(fitSpacing);
+            rimPaint.setTextSize(fitSize);
+            rimPaint.setLetterSpacing(fitSpacing);
+            tw = facePaint.measureText(text);
+        }
+
         float tx = (w - tw) * 0.5f;
         Paint.FontMetrics fm = facePaint.getFontMetrics();
         float textH = fm.descent - fm.ascent;
         float baseline = (h - textH) * 0.5f - fm.ascent - UiKit.pxf(1.5f);
         float centerY = baseline + (fm.ascent + fm.descent) * 0.5f;
 
-        // 1. Tight, localized optical glow behind the title (preserves room clarity)
+        // 1. Tight, localized optical glow behind the title (pre-baked bitmap, zero HWUI blur cost)
         Bitmap sprite = ensureGlowSprite();
         float voice = SpatialOptics.speechEnergy();
-        int gAlpha = Math.min(110, Math.round((hasActiveGenre ? 36f : 24f) + voice * 36f));
+        int gAlpha = Math.min(115, Math.round((hasActiveGenre ? 42f : 28f) + voice * 36f));
         int gr = Color.red(curGlow), gg = Color.green(curGlow), gb = Color.blue(curGlow);
         if (cachedGlowFilter == null || cachedGlowColor != curGlow || cachedGlowAlpha != gAlpha) {
             cachedGlowColor = curGlow;
@@ -292,23 +319,23 @@ public final class ShelfTitleView extends TextView {
             cachedGlowFilter = new PorterDuffColorFilter(Color.argb(gAlpha, gr, gg, gb), PorterDuff.Mode.SRC_IN);
         }
         glowPaint.setColorFilter(cachedGlowFilter);
-        float gxPad = UiKit.pxf(20) * (1f + voice * 0.14f);
-        float gyRad = Math.max(textH * 0.95f, UiKit.pxf(16)) * (1f + voice * 0.18f);
+        float gxPad = UiKit.pxf(24) * (1f + voice * 0.14f);
+        float gyRad = Math.max(textH * 0.98f, UiKit.pxf(17)) * (1f + voice * 0.18f);
         glowDst.set(tx - gxPad, centerY - gyRad, tx + tw + gxPad, centerY + gyRad);
         c.drawBitmap(sprite, null, glowDst, glowPaint);
 
-        // 2. Deep grounded drop shadow for crisp physical elevation above the shelf
+        // 2. Deep grounded drop shadow using pure offset passes (safe across all Mali/MediaTek Android TV GPUs)
         boolean isCloset = "closet".equalsIgnoreCase(themeId);
-        shadowPaint.setColor(Color.argb(isCloset ? 195 : 175, 4, 6, 12));
-        shadowPaint.setShadowLayer(UiKit.pxf(12), UiKit.pxf(1.5f), UiKit.pxf(5.5f),
-                Color.argb(isCloset ? 235 : 225, 0, 0, 0));
-        c.drawText(text, tx + UiKit.pxf(1.2f), baseline + UiKit.pxf(4.6f), shadowPaint);
         shadowPaint.clearShadowLayer();
+        shadowPaint.setColor(Color.argb(isCloset ? 110 : 95, 2, 4, 10));
+        c.drawText(text, tx + UiKit.pxf(2.0f), baseline + UiKit.pxf(6.2f), shadowPaint);
+        shadowPaint.setColor(Color.argb(isCloset ? 185 : 165, 4, 6, 12));
+        c.drawText(text, tx + UiKit.pxf(1.2f), baseline + UiKit.pxf(4.4f), shadowPaint);
 
         // 3. True sculpted 3D stepped extrusion layers (back-to-front physical bevel depth)
         final int steps = 5;
         float maxDx = UiKit.pxf(1.4f);
-        float maxDy = UiKit.pxf(3.8f);
+        float maxDy = UiKit.pxf(3.6f);
         int er = Color.red(curExtrude), eg = Color.green(curExtrude), eb = Color.blue(curExtrude);
         for (int i = steps; i >= 1; i--) {
             float frac = i / (float) steps;
@@ -320,7 +347,7 @@ public final class ShelfTitleView extends TextView {
             c.drawText(text, tx + maxDx * frac, baseline + maxDy * frac, extrudePaint);
         }
 
-        // 4. Vibrant 3-stop luminous face gradient + soft colored glow halo around glyphs
+        // 4. Vibrant 3-stop luminous face gradient (never combine Shader + setShadowLayer on HWUI)
         if (faceShader == null || Math.abs(cachedShaderW - tw) > 2f || Math.abs(cachedShaderH - textH) > 2f
                 || cachedTop != curTop || cachedMid != curMid || cachedBot != curBot) {
             cachedShaderW = tw;
@@ -334,15 +361,14 @@ public final class ShelfTitleView extends TextView {
                     new int[]{curTop, curMid, curBot},
                     new float[]{0f, 0.54f, 1f}, Shader.TileMode.CLAMP);
         }
-        facePaint.setShader(faceShader);
-        facePaint.setShadowLayer(UiKit.pxf(4.0f) * (1f + voice * 0.25f), 0f, 0f,
-                Color.argb(Math.min(145, Math.round(58f + voice * 44f)), gr, gg, gb));
-        c.drawText(text, tx, baseline, facePaint);
         facePaint.clearShadowLayer();
+        facePaint.setColor(Color.WHITE);
+        facePaint.setShader(faceShader);
+        c.drawText(text, tx, baseline, facePaint);
 
         // 5. Crisp upper specular rim highlight for machined 3D acrylic/metal gleam
-        rimPaint.setColor(Color.argb(125, 255, 255, 255));
-        c.drawText(text, tx - UiKit.pxf(0.4f), baseline - UiKit.pxf(0.9f), rimPaint);
+        rimPaint.setColor(Color.argb(135, 255, 255, 255));
+        c.drawText(text, tx - UiKit.pxf(0.4f), baseline - UiKit.pxf(0.85f), rimPaint);
     }
 
     private void syncPaint(Paint dst, Paint src) {

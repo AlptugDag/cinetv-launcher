@@ -1,5 +1,15 @@
 # Sürüm notları · Release notes
 
+## 1.0.0.68
+
+- **Vitrin Başlıkları, Sesli Okuma (TTS) & AI Öneri Sistemi Onarımı (`ShelfTitleView`, `HomeScreen`, `VoiceCompanion`, `MainActivity`, `LlmClient`, `EmaLightningTts`):**
+  - Vitrin başlıkları uzun Türkçe başlıklarda taşmadan otomatik sığacak şekilde yenilendi ve Android TV GPU'larında shader/gölge çakışması nedeniyle kaybolması engellendi.
+  - Açılış selamlaması ve her yeni vitrin/tür geçişinde aktif vitrin başlığı artık sesli olarak okunur; EMA TTS zaman aşımları kısaltılarak yedek seslendirme gecikmeden devreye girer.
+  - Standart Google Gemini API anahtarları için `gemini-2.5-flash` / `gemini-2.5-flash-lite` / `gemini-2.5-pro` otomatik geçiş zinciri ve genişletilmiş AI kürasyon süresi eklenerek yapay zekâ öneri sistemi yeniden çalışır hâle getirildi.
+- **DVD Rafı Odak Dışı Boşluk, Optik DoF, Arka Plan & Ekran Koruyucu İyileştirmeleri (`PosterShelf`, `DvdCaseView`, `SpatialEnvironment`, `OpeningSplashView`, `CinemaScreensaverView`):**
+  - Odakta değilken raf ortasındaki DVD'nin yan kutularla aralığı yeniden dengelendi ve rafın her iki ucunun boşluk bırakmadan dolması korundu.
+  - Yan DVD kutularındaki optik bulanıklık afişler okunaklı kalacak ölçüde yumuşatıldı, yapay/kesik raf parlamaları ve arka plan renk bantlanması (banding) dither ile giderildi, ekran koruyucunun üst/alt kenar çizgileri tamamen temizlendi.
+
 ## 1.0.0.67
 
 - **Gerçek OS Düzeyinde TV & Torrent / P2P Akış Optimizasyonu (`NetworkOptimizer`, `MemoryOptimizer`, `DeviceTweaks`, `OptimizationRuleEngine`, `NuvioSetup`, `DeviceVerifier`, `Panels`, `MainActivity`):**
