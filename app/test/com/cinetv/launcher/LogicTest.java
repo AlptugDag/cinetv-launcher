@@ -1121,6 +1121,8 @@ public class LogicTest {
                 != com.cinetv.launcher.ui.CinemaScreensaverView.computeFilmVeilTop(0xFF06B6D4));
         assertTrue(com.cinetv.launcher.ui.CinemaScreensaverView.computeFilmVeilBottom(0xFFE11D48)
                 != com.cinetv.launcher.ui.CinemaScreensaverView.computeFilmVeilBottom(0xFF06B6D4));
+        // Integer.MIN_VALUE hashCode ("polygenelubricants") must never throw ArrayIndexOutOfBoundsException
+        assertTrue((com.cinetv.launcher.ui.CinemaScreensaverView.resolveMovieGlowColor(0, "polygenelubricants") >>> 24) == 0xFF);
 
         // Alptugflix focus glow variant is always detected
         assertTrue(com.cinetv.launcher.ui.AppArtwork.hasFocusedVariant("com.nuvio.tv", "Alptuğflix"));
@@ -1171,7 +1173,7 @@ public class LogicTest {
 
         // "Cuma" lengthened for natural EMA pronunciation without corrupting Cumartesi/Cumhuriyet
         assertEquals("Cumaa gecesi için filmler", com.cinetv.launcher.ai.EmaLightningTts.normalizeForSpeech("Cuma gecesi için filmler"));
-        assertEquals("Cumaanının seçkisi", com.cinetv.launcher.ai.EmaLightningTts.normalizeForSpeech("Cuma'nın seçkisi"));
+        assertEquals("Cumaanın seçkisi", com.cinetv.launcher.ai.EmaLightningTts.normalizeForSpeech("Cuma'nın seçkisi"));
         assertEquals("Cumartesi ve Cumhuriyet", com.cinetv.launcher.ai.EmaLightningTts.normalizeForSpeech("Cumartesi ve Cumhuriyet"));
 
         // Showcase optical blur curve maintains ~1.25x near-to-outermost radius progression

@@ -1094,6 +1094,7 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         } catch (Throwable ignored) {
         }
         handler.removeCallbacksAndMessages(null);
+        com.cinetv.launcher.ai.EmaLightningTts.setScreensaverActive("home", false);
         try {
             if (packageReceiver != null) unregisterReceiver(packageReceiver);
         } catch (Throwable ignored) {

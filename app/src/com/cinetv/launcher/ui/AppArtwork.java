@@ -197,7 +197,7 @@ public final class AppArtwork {
             return Color.parseColor("#4285F4"); // Google Chrome Blue
         }
         // Deterministic hue from package hash for any other app, avoiding pure blue
-        int hash = Math.abs(lower.hashCode());
+        int hash = lower.hashCode() & 0x7FFFFFFF;
         float hue = (hash % 300);
         if (hue > 195f && hue < 245f) hue = (hue + 90f) % 360f;
         return Color.HSVToColor(new float[]{hue, 0.82f, 0.98f});

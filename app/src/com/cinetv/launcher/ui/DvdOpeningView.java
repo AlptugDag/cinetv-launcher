@@ -218,22 +218,28 @@ public class DvdOpeningView extends View {
                 int mw = Math.max(bw, sw / 2);
                 int mh = Math.max(bh, sh / 2);
                 Bitmap half = Bitmap.createBitmap(mw, mh, Bitmap.Config.ARGB_8888);
-                Canvas hc = new Canvas(half);
-                hc.drawColor(Color.BLACK);
-                hc.scale(mw / (float) sw, mh / (float) sh);
-                for (View layer : layers) {
-                    if (layer == null || layer.getVisibility() != VISIBLE) continue;
-                    int save = hc.save();
-                    hc.translate(layer.getLeft() - layer.getScrollX(), layer.getTop() - layer.getScrollY());
-                    layer.draw(hc);
-                    hc.restoreToCount(save);
+                snap = null;
+                try {
+                    Canvas hc = new Canvas(half);
+                    hc.drawColor(Color.BLACK);
+                    hc.scale(mw / (float) sw, mh / (float) sh);
+                    for (View layer : layers) {
+                        if (layer == null || layer.getVisibility() != VISIBLE) continue;
+                        int save = hc.save();
+                        hc.translate(layer.getLeft() - layer.getScrollX(), layer.getTop() - layer.getScrollY());
+                        layer.draw(hc);
+                        hc.restoreToCount(save);
+                    }
+                    snap = Bitmap.createScaledBitmap(half, bw, bh, true);
+                } finally {
+                    if (half != null && half != snap && !half.isRecycled()) half.recycle();
                 }
-                snap = Bitmap.createScaledBitmap(half, bw, bh, true);
-                if (snap != half) half.recycle();
-                if (!snap.isMutable() || snap.getConfig() != Bitmap.Config.ARGB_8888) {
+                if (snap != null && (!snap.isMutable() || snap.getConfig() != Bitmap.Config.ARGB_8888)) {
                     Bitmap mut = snap.copy(Bitmap.Config.ARGB_8888, true);
-                    snap.recycle();
-                    snap = mut;
+                    if (mut != null) {
+                        snap.recycle();
+                        snap = mut;
+                    }
                 }
             } else {
                 snap = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);

@@ -125,7 +125,7 @@ public class CinemaScreensaverView extends View {
             0xFF06B6D4, 0xFFF43F5E, 0xFF3B82F6, 0xFF10B981,
             0xFF8B5CF6, 0xFFF59E0B, 0xFFEC4899, 0xFF14B8A6
         };
-        int h = filmKey == null ? 0 : Math.abs(filmKey.hashCode());
+        int h = filmKey == null ? 0 : (filmKey.hashCode() & 0x7FFFFFFF);
         return palette[h % palette.length];
     }
 
@@ -151,7 +151,7 @@ public class CinemaScreensaverView extends View {
 
     private static int extractGlowFromFrame(Bitmap still, String filmKey) {
         if (still != null && !still.isRecycled()) {
-            int slot = filmKey == null ? 0 : Math.abs(filmKey.hashCode());
+            int slot = filmKey == null ? 0 : (filmKey.hashCode() & 0x7FFFFFFF);
             int sampled = AppArtwork.sampleDistinctPosterColor(still, lastExtractedGlow, slot);
             lastExtractedGlow = sampled;
             return resolveMovieGlowColor(sampled, filmKey);

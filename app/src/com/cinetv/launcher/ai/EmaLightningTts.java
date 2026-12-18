@@ -1356,7 +1356,7 @@ public final class EmaLightningTts {
             }
             return sb.toString();
         } catch (Throwable t) {
-            return String.valueOf(Math.abs(s.hashCode()));
+            return String.valueOf(s.hashCode() & 0x7FFFFFFF);
         }
     }
 
