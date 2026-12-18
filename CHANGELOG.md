@@ -1,5 +1,9 @@
 # Sürüm notları · Release notes
 
+## 1.0.0.72
+
+- **Tek Seferde Temiz Açılış Vitrini:** Açılış sırasında `onCreate`, `onResume` ve zaman aşımı (`freshDeadline`) yarışından kaynaklanan vitrinin art arda 3 kez yenilenmesi sorunu `startupShelfScheduled` ve `shelfLoadGen` tek-akış korumasıyla tamamen giderildi; vitrin artık açılışta yalnızca bir kez yükleniyor.
+
 ## 1.0.0.71
 
 - **Animasyon Akıcılığı ve Sıfır Zıplama:** Vitrinde bir DVD kutusunda durulduğunda salınım başlamadan önce oluşan 12px'lik dikey zıplama, ortak `computeCaseTranslationY` geometrisi ve odak geçiş senkronizasyonuyla tamamen giderildi. Açık DVD kutusu için C2 smoothstep girişli, belli belirsiz bir salınım eklendi.

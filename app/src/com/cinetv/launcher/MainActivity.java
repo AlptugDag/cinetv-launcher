@@ -505,6 +505,7 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
                 : (lowPower ? 20_000L : 8_000L);
 
         if (!warmReturn) {
+            startupShelfScheduled = true;
             // Stage 2: Apps dock
             handler.postDelayed(() -> {
                 if (!isFinishing() && home != null) {
@@ -520,7 +521,7 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
                 }
             }, pShelf);
 
-            // Stage 4: DVD cases (dissolving progressively from center outward)
+            // Stage 4: Load the startup showcase ONCE (never flash cached -> category -> AI triple-refresh)
             handler.postDelayed(() -> {
                 if (!isFinishing() && home != null) {
                     if (!inFront) {
@@ -530,19 +531,18 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
                         }
                         return;
                     }
-                    showCachedShelf(freshStart);
-                    home.shelf.playStagedEntrance();
-                    if (freshStart) {
-                        if (coldBooting) {
-                            // On cold boot, render cached shelf immediately without network/AI contention,
-                            // then refresh once Wi-Fi and system services settle.
+                    if (freshStart && !coldBooting && isNetworkAvailable()) {
+                        home.showSplashHeld();
+                        startFreshShelf(false);
+                    } else {
+                        showCachedShelf(freshStart);
+                        home.shelf.playStagedEntrance();
+                        if (freshStart && coldBooting) {
                             handler.postDelayed(() -> {
-                                if (!isFinishing() && inFront && isNetworkAvailable()) {
+                                if (!isFinishing() && inFront && isNetworkAvailable() && !isCurating && !isCategoryLoading) {
                                     startFreshShelf(false);
                                 }
                             }, 10_000L);
-                        } else if (isNetworkAvailable()) {
-                            startFreshShelf(false);
                         }
                     }
                 }
@@ -647,13 +647,14 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         homeLeftAt = 0;
         if (freshPending) {
             // Restore deadline callbacks if onPause() cleared them during a brief boot activity transition
-            long dl = PerformanceProfile.lowProfile(this) ? 3_800L : 6_500L;
+            long dl = PerformanceProfile.lowProfile(this) ? 9_000L : 11_000L;
             handler.removeCallbacks(freshDeadline);
             handler.removeCallbacks(freshHardLimit);
             handler.postDelayed(freshDeadline, dl);
-            handler.postDelayed(freshHardLimit, dl + 3_500L);
-            if (!isCurating) refreshShelf();
-        } else if (away >= AWAY_FOR_NEW_SHELF_MS || (shelfIsStale() && android.os.SystemClock.elapsedRealtime() >= DeviceTweaks.BOOT_GUARD_MS)) {
+            handler.postDelayed(freshHardLimit, dl + 4_000L);
+            if (!isCurating && !isCategoryLoading) refreshShelf();
+        } else if (away >= AWAY_FOR_NEW_SHELF_MS
+                || (!startupShelfScheduled && shelfIsStale() && android.os.SystemClock.elapsedRealtime() >= DeviceTweaks.BOOT_GUARD_MS)) {
             startFreshShelf(away >= AWAY_FOR_NEW_SHELF_MS);
         }
         handler.postDelayed(() -> {
@@ -1570,7 +1571,7 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
     public void onRefreshShelf() {
         // The refresh key always brings a different shelf: a new theme, new films, never the same list again.
         shelfSpin++;
-        if (isCurating) return;
+        if (isCurating || isCategoryLoading) return;
         lastShelfAt = android.os.SystemClock.elapsedRealtime();
         if (selectedCategory != null && selectedCategoryName != null) {
             final MovieCatalog.Category cat = selectedCategory;
@@ -1788,8 +1789,7 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         if (home == null || !inFront) return;
         freshPending = false;
         if (home.shelf.movies().isEmpty()) {
-            home.shelfLabel.setText(("tr".equals(Locale.getDefault().getLanguage()) ? "Yeni vitrin hazırlanıyor…" : "Your new shelf is coming…")
-                    .toUpperCase(Locale.getDefault()));
+            showCachedShelf(false);
         }
         home.releaseSplash();
         handler.removeCallbacks(MainActivity.this.staleRetry);
@@ -1969,6 +1969,9 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
     };
 
     private static volatile boolean isCurating;
+    private static volatile boolean isCategoryLoading;
+    private volatile boolean startupShelfScheduled;
+    private volatile long shelfLoadGen;
 
     @Override
     public void curate(final String mood) {
@@ -1983,6 +1986,7 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         isCurating = true;
         curateStartedAt = android.os.SystemClock.uptimeMillis();
         final long startedAt = curateStartedAt;
+        final long reqGen = ++shelfLoadGen;
         String provider = LlmClient.providerName(this);
         // the current shelf and its title stay until the new one is ready (no "hazırlanıyor" over it)
         if (mood != null) home.shelfLabel.setText(getString(R.string.shelf_curating, "Gamze").toUpperCase(Locale.getDefault()));
@@ -1999,8 +2003,9 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
                         : (s.movies != null && s.movies.size() >= minDirect ? s.movies : fillShelf(appCtx, s.movies, want));
                 ui(() -> {
                     try {
-                        // Only drop a late AI shelf if the viewer explicitly switched to a category or search meanwhile
-                        if (freshTimedOutAt > startedAt && (selectedCategory != null || searchShelfQuery != null)) return;
+                        // Drop any superseded or timed-out AI response so the shelf never double/triple refreshes
+                        if (reqGen != shelfLoadGen) return;
+                        if (freshTimedOutAt > startedAt) return;
                         if (films != null && !films.isEmpty()) {
                             String resolvedTitle = (s.title == null || s.title.isEmpty() || s.title.toUpperCase(new Locale("tr")).contains("GAMZE"))
                                     ? MovieAssistant.buildMomentShelfTitle(MainActivity.this, "")
@@ -2139,6 +2144,7 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
     private String lastAppliedShelfSig = "";
 
     private void setShelf(String title, List<Movie> movies, boolean remember, boolean searchResults) {
+        startupShelfScheduled = false;
         categoryLoadGeneration++;
         loadingMore = false;
         searchShelfQuery = null;
@@ -2296,6 +2302,9 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
     }
 
     private void categoryShelf() {
+        if (isCategoryLoading) return;
+        isCategoryLoading = true;
+        final long reqGen = ++shelfLoadGen;
         final Context app = getApplicationContext();
         String current = Prefs.get(this).getString(SHELF_TITLE, "");
         Calendar cal = Calendar.getInstance();
@@ -2314,8 +2323,16 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         final String richTitle = MovieAssistant.buildMomentShelfTitle(this, getString(cat.nameRes));
 
         background(() -> {
-            List<Movie> list = fillShelf(app, MovieCatalog.category(app, cat, PerformanceProfile.shelfSize(app), shelfSpin), PerformanceProfile.shelfSize(app));
-            if (!list.isEmpty()) ui(() -> setShelf(richTitle, list, true));
+            try {
+                List<Movie> list = fillShelf(app, MovieCatalog.category(app, cat, PerformanceProfile.shelfSize(app), shelfSpin), PerformanceProfile.shelfSize(app));
+                ui(() -> {
+                    isCategoryLoading = false;
+                    if (reqGen != shelfLoadGen) return;
+                    if (!list.isEmpty()) setShelf(richTitle, list, true);
+                });
+            } catch (Throwable t) {
+                ui(() -> isCategoryLoading = false);
+            }
         });
     }
 
