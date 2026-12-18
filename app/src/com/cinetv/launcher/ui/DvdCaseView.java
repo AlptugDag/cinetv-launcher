@@ -312,17 +312,17 @@ public class DvdCaseView extends View {
             float haloShiftY = -sb * caseH * scale * 0.03f;
             if (dvd.halo) {
                 fxPaint.setColorFilter(null);
-                fxPaint.setAlpha(Math.min(255, (int) ((32 + voice * 28f) * lift)));
-                float bw = Math.min(maxW, caseW * scale * 1.18f * voiceScale);
-                float bh = Math.min(maxH, caseH * scale * 1.04f * voiceScale);
+                fxPaint.setAlpha(Math.min(255, (int) ((118 + voice * 36f) * lift)));
+                float bw = Math.min(maxW, caseW * scale * 1.32f * voiceScale);
+                float bh = Math.min(maxH, caseH * scale * 1.22f * voiceScale);
                 float bx = Math.max(bw * 0.5f, Math.min(getWidth() - bw * 0.5f, cx + haloShiftX));
                 float by = Math.max(bh * 0.5f, Math.min(getHeight() - bh * 0.5f, cy + haloShiftY));
                 rect.set(bx - bw / 2f, by - bh / 2f, bx + bw / 2f, by + bh / 2f);
             } else {
                 fxPaint.setColorFilter(null);
-                fxPaint.setAlpha(Math.min(255, (int) ((36 + voice * 28f) * lift)));
-                float bw = Math.min(maxW, dvd.bloom.getWidth() * scale * voiceScale);
-                float bh = Math.min(maxH, dvd.bloom.getHeight() * scale * voiceScale);
+                fxPaint.setAlpha(Math.min(255, (int) ((126 + voice * 36f) * lift)));
+                float bw = Math.min(maxW, dvd.bloom.getWidth() * scale * 1.06f * voiceScale);
+                float bh = Math.min(maxH, dvd.bloom.getHeight() * scale * 1.06f * voiceScale);
                 float bx = Math.max(bw * 0.5f, Math.min(getWidth() - bw * 0.5f, cx + haloShiftX));
                 float by = Math.max(bh * 0.5f, Math.min(getHeight() - bh * 0.5f, cy + haloShiftY));
                 rect.set(bx - bw / 2f, by - bh / 2f, bx + bw / 2f, by + bh / 2f);
@@ -413,25 +413,7 @@ public class DvdCaseView extends View {
             float mr = 1f, mg = 1f, mb = 1f;
             int ar = 0, ag = 0, ab = 0;
             float sideW = isFront ? 0.45f : 1.0f;
-            if (ti == 1) { // glass: crisp cool sapphire rim
-                mr = 0.96f; mg = 0.99f; mb = 1.04f;
-                ar = 1; ag = 4; ab = 10;
-            } else if (ti == 2) { // metal: neutral-warm champagne gunmetal
-                mr = 1.02f; mg = 1.01f; mb = 0.99f;
-                ar = 4; ag = 4; ab = 5;
-            } else if (ti == 3) { // cinema: warm tungsten & burgundy bounce
-                mr = 1.04f; mg = 0.96f; mb = 0.86f;
-                ar = 8; ag = 4; ab = 1;
-            } else if (ti == 4) { // redcarpet: regal gala crimson & champagne gold
-                mr = 1.05f; mg = 0.97f; mb = 0.90f;
-                ar = 9; ag = 3; ab = 3;
-            } else if (ti == 5) { // neon: electric magenta-cyan edge kick
-                mr = 1.04f; mg = 0.96f; mb = 1.06f;
-                ar = 7; ag = 2; ab = 11;
-            } else if (ti == 6) { // closet: bright museum gallery alabaster bounce
-                mr = 1.00f; mg = 1.00f; mb = 0.99f;
-                ar = 16; ag = 15; ab = 13;
-            }
+            // Keep DVD poster artwork 100% color-true (neutral physical Lambert shading only)
             int mulR = Math.min(255, Math.round(q * (1f + (mr - 1f) * sideW)));
             int mulG = Math.min(255, Math.round(q * (1f + (mg - 1f) * sideW)));
             int mulB = Math.min(255, Math.round(q * (1f + (mb - 1f) * sideW)));
@@ -757,26 +739,7 @@ public class DvdCaseView extends View {
                 // Retail factory shrink-wrap (jelatin) seams, corner fold creases & tension wrinkles:
                 drawCellophaneWrap(canvas, tw, th, modAlpha, yawDelta, tilt, roll);
             }
-            // Physical room integration: upward shelf bounce light across base + room-colored edge rim catchlight
-            {
-                float tw = tex.getWidth(), th = tex.getHeight();
-                ensureRoomBounceShaders(tw, th, themeId);
-                float liftClamped = Math.max(0f, Math.min(1f, lift));
-                int bounceAlpha = Math.round(rl.bounceAlpha * (1f - liftClamped * 0.70f) * dim);
-                if (bounceAlpha > 3 && shelfBounceShader != null) {
-                    sheenPaint.setShader(shelfBounceShader);
-                    sheenPaint.setAlpha(bounceAlpha);
-                    canvas.drawRect(0, th * 0.70f, tw, th, sheenPaint);
-                }
-                int rimAlpha = Math.round(rl.rimAlpha * (0.55f + 0.45f * liftClamped) * dim);
-                if (rimAlpha > 3 && roomRimShader != null) {
-                    sheenPaint.setShader(roomRimShader);
-                    sheenPaint.setAlpha(rimAlpha);
-                    canvas.drawRect(0, 0, tw * 0.08f, th, sheenPaint);
-                }
-                sheenPaint.setShader(null);
-                sheenPaint.setAlpha(255);
-            }
+
             canvas.restore();
         }
     }
@@ -832,29 +795,7 @@ public class DvdCaseView extends View {
     private String cachedThemeId = null;
     private android.graphics.LinearGradient haloShader, coreShader, topGlossShader;
     private android.graphics.RadialGradient flareShader, spineFlareShader;
-    private android.graphics.LinearGradient shelfBounceShader, roomRimShader;
-    private String bounceThemeCached;
-    private float bounceW, bounceH;
 
-    private void ensureRoomBounceShaders(float tw, float th, String themeId) {
-        String tid = themeId == null ? "glass" : themeId;
-        if (shelfBounceShader != null && tid.equals(bounceThemeCached)
-                && Math.abs(bounceW - tw) < 1f && Math.abs(bounceH - th) < 1f) return;
-        bounceThemeCached = tid;
-        bounceW = tw;
-        bounceH = th;
-        SpatialOptics.RoomLight rl = SpatialOptics.RoomLight.forTheme(tid);
-        int bCol = (0xFF << 24) | rl.bounceRgb;
-        int rCol = (0xFF << 24) | rl.rimRgb;
-        shelfBounceShader = new android.graphics.LinearGradient(
-                0f, th * 0.70f, 0f, th,
-                new int[]{Color.TRANSPARENT, UiKit.withAlpha(bCol, 150), bCol},
-                new float[]{0f, 0.58f, 1f}, Shader.TileMode.CLAMP);
-        roomRimShader = new android.graphics.LinearGradient(
-                0f, 0f, tw * 0.08f, 0f,
-                new int[]{rCol, UiKit.withAlpha(rCol, 110), Color.TRANSPARENT},
-                new float[]{0f, 0.35f, 1f}, Shader.TileMode.CLAMP);
-    }
     private final Matrix sheenMatrix = new Matrix();
     private final Matrix flareMatrix = new Matrix();
     private static final float[] HALO_STOPS = {0f, 0.42f, 0.58f, 1f};

@@ -8,6 +8,18 @@ public final class FontManager {
     private static Typeface poppinsBold;
     private static Typeface poppinsMedium;
     private static Typeface marker;
+    private static Typeface montserratBold;
+
+    public static synchronized Typeface getMontserratBold(Context context) {
+        if (montserratBold == null) {
+            try {
+                montserratBold = Typeface.createFromAsset(context.getAssets(), "fonts/Montserrat-Bold.ttf");
+            } catch (Throwable t) {
+                montserratBold = getBold(context);
+            }
+        }
+        return montserratBold;
+    }
 
     private FontManager() {}
 
@@ -174,25 +186,10 @@ public final class FontManager {
 
     /** Theme-specific display typeface for the 3D showcase title ("vitrin başlığı") above the DVD shelf. */
     public static Typeface getThemeShowcaseTitleTypeface(String theme, Context context) {
-        String t = theme == null ? "" : theme.toLowerCase(java.util.Locale.ROOT);
-        switch (t) {
-            case "cinema":
-                return Typeface.create("serif", Typeface.BOLD_ITALIC);
-            case "redcarpet":
-                return Typeface.create("serif", Typeface.BOLD);
-            case "closet":
-                return Typeface.create("serif", Typeface.BOLD);
-            case "metal":
-                return Typeface.create("sans-serif-condensed", Typeface.BOLD);
-            case "neon":
-                return getBlack(context);
-            case "glass":
-            default:
-                return getBold(context);
-        }
+        return getMontserratBold(context);
     }
 
-    /** Theme-specific typographic tracking for the 3D showcase title. */
+    /** Theme-harmonized letter spacing for showcase title. */
     public static float getThemeShowcaseLetterSpacing(String theme) {
         String t = theme == null ? "" : theme.toLowerCase(java.util.Locale.ROOT);
         switch (t) {

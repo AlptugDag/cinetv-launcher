@@ -50,6 +50,8 @@ public final class ShelfTitleView extends TextView {
     private final Paint facePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint rimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF glowDst = new RectF();
+    private final Paint scrimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF scrimRect = new RectF();
 
     private String themeId = "glass";
     private boolean hasActiveGenre = false;
@@ -340,70 +342,34 @@ public final class ShelfTitleView extends TextView {
         rimPaint.setColor(barCol);
         c.drawRoundRect(barX, barTop, barX + barW, barTop + barH, barRadius, barRadius, rimPaint);
 
-        // 1. Tight, localized optical glow behind the title (pre-baked bitmap, zero HWUI blur cost)
-        Bitmap sprite = ensureGlowSprite();
-        float voice = SpatialOptics.speechEnergy();
-        int gAlpha = Math.min(115, Math.round((hasActiveGenre ? 42f : 28f) + voice * 36f));
-        int gr = Color.red(curGlow), gg = Color.green(curGlow), gb = Color.blue(curGlow);
-        if (cachedGlowFilter == null || cachedGlowColor != curGlow || cachedGlowAlpha != gAlpha) {
-            cachedGlowColor = curGlow;
-            cachedGlowAlpha = gAlpha;
-            cachedGlowFilter = new PorterDuffColorFilter(Color.argb(gAlpha, gr, gg, gb), PorterDuff.Mode.SRC_IN);
-        }
-        glowPaint.setColorFilter(cachedGlowFilter);
-        float gxPad = UiKit.pxf(24) * (1f + voice * 0.14f);
-        float gyRad = Math.max(textH * 0.98f, UiKit.pxf(17)) * (1f + voice * 0.18f);
-        glowDst.set(tx - gxPad, centerY - gyRad, tx + tw + gxPad, centerY + gyRad);
-        c.drawBitmap(sprite, null, glowDst, glowPaint);
-
-        // 2. Deep grounded drop shadow using pure offset passes (light gallery shadow on closet, cinema depth on dark rooms)
+        // 1. Sleek dark frosted contrast plate behind Montserrat Bold heading so it is 100% readable on every room (incl. Criterion Closet)
         boolean isCloset = "closet".equalsIgnoreCase(themeId);
+        float padL = UiKit.pxf(12f), padR = UiKit.pxf(18f), padV = UiKit.pxf(7f);
+        scrimRect.set(Math.max(0f, barX - padL), Math.max(0f, centerY - textH * 0.5f - padV),
+                Math.min(w, tx + tw + padR), Math.min(h, centerY + textH * 0.5f + padV));
+        float scrimRad = UiKit.pxf(10f);
+        scrimPaint.setStyle(Paint.Style.FILL);
+        scrimPaint.setColor(Color.argb(isCloset ? 172 : 132, 8, 10, 15));
+        c.drawRoundRect(scrimRect, scrimRad, scrimRad, scrimPaint);
+        scrimPaint.setStyle(Paint.Style.STROKE);
+        scrimPaint.setStrokeWidth(Math.max(1f, UiKit.pxf(1f)));
+        scrimPaint.setColor(Color.argb(isCloset ? 52 : 34, 255, 255, 255));
+        c.drawRoundRect(scrimRect, scrimRad, scrimRad, scrimPaint);
+
+        // Re-draw themed accent bar crisply on top of the contrast plate
+        rimPaint.setColor(barCol);
+        c.drawRoundRect(barX, barTop, barX + barW, barTop + barH, barRadius, barRadius, rimPaint);
+
+        // 2. Clean crisp drop shadow for razor-sharp TV legibility at 3m distance
         shadowPaint.clearShadowLayer();
-        shadowPaint.setColor(Color.argb(isCloset ? 38 : 95, 2, 4, 10));
-        c.drawText(text, tx + UiKit.pxf(1.6f), baseline + UiKit.pxf(isCloset ? 3.2f : 6.2f), shadowPaint);
-        shadowPaint.setColor(Color.argb(isCloset ? 58 : 165, 4, 6, 12));
-        c.drawText(text, tx + UiKit.pxf(0.9f), baseline + UiKit.pxf(isCloset ? 2.0f : 4.4f), shadowPaint);
+        shadowPaint.setColor(Color.argb(195, 0, 0, 0));
+        c.drawText(text, tx + UiKit.pxf(1.2f), baseline + UiKit.pxf(2.4f), shadowPaint);
 
-        // 3. True sculpted 3D stepped extrusion layers (back-to-front physical bevel depth)
-        final int steps = 5;
-        float maxDx = UiKit.pxf(1.4f);
-        float maxDy = UiKit.pxf(3.6f);
-        int er = Color.red(curExtrude), eg = Color.green(curExtrude), eb = Color.blue(curExtrude);
-        for (int i = steps; i >= 1; i--) {
-            float frac = i / (float) steps;
-            float shade = 1.0f - frac * 0.42f;
-            extrudePaint.setColor(Color.argb(245,
-                    Math.max(0, Math.round(er * shade)),
-                    Math.max(0, Math.round(eg * shade)),
-                    Math.max(0, Math.round(eb * shade))));
-            c.drawText(text, tx + maxDx * frac, baseline + maxDy * frac, extrudePaint);
-        }
-
-        // 4. Vibrant 3-stop luminous face gradient (never combine Shader + setShadowLayer on HWUI)
-        if (faceShader == null || Math.abs(cachedShaderW - tw) > 2f || Math.abs(cachedShaderH - textH) > 2f
-                || Math.abs(cachedShaderX - tx) > 2f || Math.abs(cachedShaderY - baseline) > 2f
-                || cachedTop != curTop || cachedMid != curMid || cachedBot != curBot) {
-            cachedShaderW = tw;
-            cachedShaderH = textH;
-            cachedShaderX = tx;
-            cachedShaderY = baseline;
-            cachedTop = curTop;
-            cachedMid = curMid;
-            cachedBot = curBot;
-            float topY = baseline + fm.ascent;
-            float botY = baseline + fm.descent;
-            faceShader = new LinearGradient(tx, topY, tx + Math.max(1f, tw * 0.25f), botY,
-                    new int[]{curTop, curMid, curBot},
-                    new float[]{0f, 0.54f, 1f}, Shader.TileMode.CLAMP);
-        }
+        // 3. Pure high-contrast white Montserrat Bold lettering (no murky low-contrast gradient)
         facePaint.clearShadowLayer();
-        facePaint.setColor(Color.WHITE);
-        facePaint.setShader(faceShader);
+        facePaint.setShader(null);
+        facePaint.setColor(Color.argb(252, 255, 255, 255));
         c.drawText(text, tx, baseline, facePaint);
-
-        // 5. Crisp upper specular rim highlight for machined 3D acrylic/metal gleam (restrained on light gallery room)
-        rimPaint.setColor(Color.argb(isCloset ? 42 : 125, 255, 255, 255));
-        c.drawText(text, tx - UiKit.pxf(0.4f), baseline - UiKit.pxf(0.85f), rimPaint);
     }
 
     private void syncPaint(Paint dst, Paint src) {

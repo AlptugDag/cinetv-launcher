@@ -27,7 +27,7 @@ import java.util.Random;
  */
 final class Closet {
     private static final int W = 1920, H = 1080;
-    private static final int VERSION = 11;
+    private static final int VERSION = 12;
 
     private static final String[] TITLES = {
             "Seven Samurai", "8½", "The Seventh Seal", "Persona", "Rashomon", "Tokyo Story", "Wild Strawberries",
@@ -89,6 +89,17 @@ final class Closet {
 
     private static void draw(Context ctx, Bitmap out) {
         Canvas c = new Canvas(out);
+        Bitmap photo = com.cinetv.launcher.service.PosterCache.decodeAsset(ctx, "themes/closet.webp", W, H);
+        if (photo != null && !photo.isRecycled()) {
+            c.drawBitmap(photo, null, new RectF(0, 0, W, H), p());
+            // Subtle architectural depth veil so foreground 3D DVD cases & UI stand out cleanly in front of the Criterion Closet
+            Paint veil = p();
+            veil.setShader(new LinearGradient(0, 0, 0, H,
+                    new int[]{Color.argb(72, 6, 7, 10), Color.argb(28, 8, 9, 12), Color.argb(96, 5, 6, 9)},
+                    new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
+            c.drawRect(0, 0, W, H, veil);
+            return;
+        }
         Random r = new Random(1937);
 
         c.drawColor(Color.parseColor("#DCD7CD"));

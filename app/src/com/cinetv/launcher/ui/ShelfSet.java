@@ -33,50 +33,8 @@ final class ShelfSet {
         return new FrontFrame(ctx, scene);
     }
 
-    /** The room's light on the cases: tailored cinematic lighting grade per theme. */
+    /** Preserve 100% color-true DVD poster artwork without tinting covers. */
     static android.graphics.ColorMatrix grade(String scene) {
-        if ("redcarpet".equals(scene)) {
-            return new android.graphics.ColorMatrix(new float[]{
-                    1.12f, 0.02f, 0f, 0, 10,
-                    0.01f, 0.94f, 0.01f, 0, 3,
-                    0f, 0.02f, 0.88f, 0, -2,
-                    0, 0, 0, 1, 0});
-        }
-        if ("cinema".equals(scene)) {
-            return new android.graphics.ColorMatrix(new float[]{
-                    1.04f, 0.06f, 0f, 0, 8,
-                    0.02f, 0.92f, 0.02f, 0, 6,
-                    0f, 0.02f, 0.74f, 0, -8,
-                    0, 0, 0, 1, 0});
-        }
-        if ("neon".equals(scene)) {
-            return new android.graphics.ColorMatrix(new float[]{
-                    1.08f, 0.02f, 0.04f, 0, 12,
-                    0.01f, 0.92f, 0.02f, 0, -2,
-                    0.04f, 0.02f, 1.12f, 0, 14,
-                    0, 0, 0, 1, 0});
-        }
-        if ("metal".equals(scene)) {
-            return new android.graphics.ColorMatrix(new float[]{
-                    1.02f, 0.02f, 0.02f, 0, 2,
-                    0.02f, 1.02f, 0.02f, 0, 2,
-                    0.02f, 0.02f, 1.06f, 0, 6,
-                    0, 0, 0, 1, 0});
-        }
-        if ("glass".equals(scene)) {
-            return new android.graphics.ColorMatrix(new float[]{
-                    0.96f, 0.02f, 0.02f, 0, 0,
-                    0.01f, 0.98f, 0.03f, 0, 3,
-                    0.02f, 0.04f, 1.08f, 0, 10,
-                    0, 0, 0, 1, 0});
-        }
-        if ("closet".equals(scene)) {
-            return new android.graphics.ColorMatrix(new float[]{
-                    0.98f, 0.02f, 0.02f, 0, 3,
-                    0.01f, 0.98f, 0.02f, 0, 4,
-                    0.01f, 0.02f, 1.00f, 0, 4,
-                    0, 0, 0, 1, 0});
-        }
         return null;
     }
 
@@ -807,19 +765,19 @@ final class ShelfSet {
         }
 
         private void closetShelf(Canvas c) {
-            // Luminous off-white ("kirli beyaz") matte gallery alabaster & limestone collector deck
+            // Authentic Criterion Closet dark smoked walnut & warm archival timber collector shelf
             renderCurvedShelf(c, shelfDeckDepth() * 1.04f, UiKit.pxf(23),
-                    new int[]{Color.rgb(206, 201, 191), Color.rgb(228, 224, 215), Color.rgb(242, 239, 232)},
+                    new int[]{Color.rgb(26, 20, 15), Color.rgb(44, 34, 25), Color.rgb(62, 48, 35)},
                     new float[]{0f, 0.58f, 1f},
-                    Color.rgb(252, 250, 245), UiKit.pxf(2.6f),
-                    Color.rgb(255, 255, 255),
-                    new int[]{Color.rgb(218, 213, 203), Color.rgb(186, 180, 170), Color.rgb(138, 132, 123)},
+                    Color.rgb(142, 114, 86), UiKit.pxf(2.2f),
+                    Color.rgb(212, 190, 162),
+                    new int[]{Color.rgb(46, 35, 26), Color.rgb(30, 22, 16), Color.rgb(16, 12, 9)},
                     new float[]{0f, 0.5f, 1f},
-                    Color.rgb(244, 241, 234),
-                    Color.argb(195, 58, 58, 60),
-                    Color.argb(72, 255, 253, 246),
-                    Color.argb(128, 28, 30, 34),
-                    Color.argb(34, 255, 255, 250),
+                    Color.rgb(96, 76, 56),
+                    Color.argb(225, 10, 7, 5),
+                    Color.argb(46, 232, 205, 168),
+                    Color.argb(158, 8, 6, 4),
+                    Color.argb(26, 218, 194, 160),
                     false, false);
         }
 
