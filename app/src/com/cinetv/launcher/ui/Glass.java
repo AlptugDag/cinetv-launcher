@@ -68,6 +68,7 @@ public final class Glass extends Drawable {
     private Shader cachedFillShader;
     private int cachedLightBucket = Integer.MIN_VALUE;
     private int cachedFocusAccent = 0;
+    private String cachedFocusMaterial = "";
     private Shader focusedBodyShader;
     private Shader focusedGlowShader;
     private Shader focusedRimShader;
@@ -257,11 +258,14 @@ public final class Glass extends Drawable {
         float ny = SpatialOptics.focusNy();
         int bucket = SpatialOptics.lightBucket(nx, ny);
         int accent = SpatialOptics.focusAccent();
-        if (bucket == cachedLightBucket && accent == cachedFocusAccent && focusedBodyShader != null) {
+        String curMat = material != null ? material : ThemeManager.MAT_CLEAR;
+        if (bucket == cachedLightBucket && accent == cachedFocusAccent
+                && curMat.equals(cachedFocusMaterial) && focusedBodyShader != null) {
             return;
         }
         cachedLightBucket = bucket;
         cachedFocusAccent = accent;
+        cachedFocusMaterial = curMat;
 
         float w = Math.max(1f, rect.width());
         float h = Math.max(1f, rect.height());
@@ -284,15 +288,44 @@ public final class Glass extends Drawable {
         float gy0 = rect.top;
         float gx1 = rect.right - w * (0.15f - sx * 0.5f);
         float gy1 = rect.bottom;
+        int baseTopR = 34, baseTopG = 46, baseTopB = 68;
+        int baseMidR = 16, baseMidG = 24, baseMidB = 38;
+        int baseBotR = 7, baseBotG = 12, baseBotB = 22;
+        if (ThemeManager.MAT_WOOD.equals(curMat)) {
+            // Off-white archival gallery: deep warm espresso-walnut focus plaque with crisp white ink legibility
+            baseTopR = 64; baseTopG = 56; baseTopB = 49;
+            baseMidR = 40; baseMidG = 35; baseMidB = 31;
+            baseBotR = 24; baseBotG = 21; baseBotB = 19;
+        } else if (ThemeManager.MAT_VELVET.equals(curMat)) {
+            // Proscenium cinema hall: deep theatre burgundy & gilded tungsten focus plaque
+            baseTopR = 74; baseTopG = 20; baseTopB = 26;
+            baseMidR = 42; baseMidG = 10; baseMidB = 15;
+            baseBotR = 20; baseBotG = 5; baseBotB = 8;
+        } else if (ThemeManager.MAT_REDCARPET.equals(curMat)) {
+            // Premiere gala salon: royal crimson velvet & champagne warmth
+            baseTopR = 96; baseTopG = 18; baseTopB = 32;
+            baseMidR = 54; baseMidG = 9; baseMidB = 18;
+            baseBotR = 24; baseBotG = 4; baseBotB = 9;
+        } else if (ThemeManager.MAT_METAL.equals(curMat)) {
+            // Anodized gunmetal studio: brushed titanium with subtle warm platinum sheen
+            baseTopR = 58; baseTopG = 62; baseTopB = 72;
+            baseMidR = 32; baseMidG = 36; baseMidB = 44;
+            baseBotR = 16; baseBotG = 18; baseBotB = 24;
+        } else if (ThemeManager.MAT_NEON.equals(curMat)) {
+            // Tokyo-Noir wet glass: deep indigo-obsidian infused with electric accent
+            baseTopR = 30; baseTopG = 22; baseTopB = 58;
+            baseMidR = 16; baseMidG = 14; baseMidB = 34;
+            baseBotR = 8; baseBotG = 8; baseBotB = 20;
+        }
         int topTint = Color.argb(176,
-                Math.min(255, 38 + ar / 4),
-                Math.min(255, 48 + ag / 4),
-                Math.min(255, 66 + ab / 4));
+                Math.min(255, baseTopR + ar / 5),
+                Math.min(255, baseTopG + ag / 5),
+                Math.min(255, baseTopB + ab / 5));
         int midTint = Color.argb(188,
-                Math.min(255, 18 + ar / 7),
-                Math.min(255, 24 + ag / 7),
-                Math.min(255, 36 + ab / 7));
-        int botTint = Color.argb(214, 8, 12, 20);
+                Math.min(255, baseMidR + ar / 8),
+                Math.min(255, baseMidG + ag / 8),
+                Math.min(255, baseMidB + ab / 8));
+        int botTint = Color.argb(214, baseBotR, baseBotG, baseBotB);
         focusedBodyShader = new LinearGradient(gx0, gy0, gx1, gy1,
                 new int[]{topTint, midTint, botTint},
                 new float[]{0f, 0.48f, 1f}, Shader.TileMode.CLAMP);
@@ -331,29 +364,29 @@ public final class Glass extends Drawable {
             switch (mat) {
                 case ThemeManager.MAT_METAL:
                     cachedFillShader = new LinearGradient(0, rect.top, 0, rect.bottom,
-                            Color.argb(control ? 196 : 178, 54, 60, 72),
-                            Color.argb(control ? 220 : 204, 16, 19, 26), Shader.TileMode.CLAMP);
+                            Color.argb(control ? 168 : 154, 52, 58, 70),
+                            Color.argb(control ? 198 : 184, 16, 19, 26), Shader.TileMode.CLAMP);
                     break;
                 case ThemeManager.MAT_REDCARPET:
                     cachedFillShader = new LinearGradient(0, rect.top, 0, rect.bottom,
-                            Color.argb(control ? 186 : 168, 86, 12, 24),
-                            Color.argb(control ? 214 : 198, 16, 3, 7), Shader.TileMode.CLAMP);
+                            Color.argb(control ? 162 : 148, 88, 13, 25),
+                            Color.argb(control ? 194 : 180, 18, 3, 7), Shader.TileMode.CLAMP);
                     break;
                 case ThemeManager.MAT_WOOD:
-                    // Off-white ("kirli beyaz") gallery frosted alabaster-slate glass (keeps white ink crisp)
+                    // Off-white gallery: warm smoked-walnut architectural glass that blends with alabaster walls
                     cachedFillShader = new LinearGradient(0, rect.top, 0, rect.bottom,
-                            Color.argb(control ? 198 : 182, 76, 75, 72),
-                            Color.argb(control ? 222 : 206, 36, 36, 35), Shader.TileMode.CLAMP);
+                            Color.argb(control ? 174 : 160, 68, 62, 56),
+                            Color.argb(control ? 202 : 188, 32, 29, 27), Shader.TileMode.CLAMP);
                     break;
                 case ThemeManager.MAT_VELVET:
                     cachedFillShader = new LinearGradient(0, rect.top, 0, rect.bottom,
-                            Color.argb(control ? 186 : 170, 50, 9, 16),
-                            Color.argb(control ? 214 : 198, 15, 3, 6), Shader.TileMode.CLAMP);
+                            Color.argb(control ? 164 : 150, 54, 10, 17),
+                            Color.argb(control ? 196 : 182, 16, 3, 6), Shader.TileMode.CLAMP);
                     break;
                 case ThemeManager.MAT_NEON:
                     cachedFillShader = new LinearGradient(0, rect.top, 0, rect.bottom,
-                            Color.argb(control ? 180 : 164, 16, 14, 34),
-                            Color.argb(control ? 212 : 196, 6, 8, 18), Shader.TileMode.CLAMP);
+                            Color.argb(control ? 156 : 144, 18, 15, 38),
+                            Color.argb(control ? 190 : 178, 6, 8, 18), Shader.TileMode.CLAMP);
                     break;
                 default:
                     cachedFillShader = null;

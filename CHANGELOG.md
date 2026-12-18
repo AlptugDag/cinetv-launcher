@@ -8,6 +8,8 @@
 - **Uygulama Tepsisi Glow Kırpması:** Uygulama logolarının parıltıları korundu ve `ViewOutlineProvider` + `clipToOutline` ile kutucuk dışına taşmaları tamamen engellendi.
 - **Sola Yaslı, Temaya Özgü Vitrin Başlıkları:** 6 odanın her biri için (özellikle açık renkli `closet` odasında koyu arşiv mürekkebiyle) kendine has mimari şerit, renk ve tipografiye sahip, sola yaslı vitrin başlıkları geri getirildi.
 - **Temaya Uyumlu TTS Altyazı Kapsülü:** Pasif karşılama ve gezinti konuşmalarındaki gereksiz baloncuklar kaldırıldı; aktif asistan yanıtları alt-ortada temaya uyumlu sinematik kapsülde konumlandırıldı.
+- **Mekansal Işık ve Malzeme Bütünlüğü:** Her oda teması için ayrı 3B ana ışık yönü, kutu tabanlarında raf yansıma ışığı (bounce light), oda rengi kenar parlaması, 2 katmanlı yumuşak sönümlenen raf yansıması, zemin derinliği ve tüm cam/tepsi/arayüz yüzeylerinde odaya özgü malzeme uyumu eklendi.
+- **Kutulara Tam Oturan Raf Orantısı:** Rafın genişliği ve derinliği görünür DVD kutularının sınırlarına tam oturacak şekilde daraltıldı; kutuların dışına taşan fazla raf uzantıları giderildi.
 - **Gelişmiş Film Öneri Motoru:** `MovieAssistant.rerankAndDiversify` ile yönetmen/seri tekilleştirme, bileşik puanlama ve dönem/tür çeşitliliği dengelemesi eklendi.
 
 ## 1.0.0.70

@@ -30,6 +30,63 @@ public final class SpatialOptics {
 
     private SpatialOptics() {}
 
+    /**
+     * Physical per-room 3D lighting rig shared across DVD cases, shelf shadows, reflections,
+     * and room-native glass/chrome materials so every UI element inhabits the same architectural space.
+     */
+    public static final class RoomLight {
+        public final float lx, ly, lz;
+        public final int bounceRgb;
+        public final int bounceAlpha;
+        public final int rimRgb;
+        public final int rimAlpha;
+        public final int shadowRgb;
+        public final int floorTintRgb;
+        public final int floorTintAlpha;
+
+        RoomLight(float lx, float ly, float lz, int bounceRgb, int bounceAlpha,
+                  int rimRgb, int rimAlpha, int shadowRgb, int floorTintRgb, int floorTintAlpha) {
+            float len = (float) Math.sqrt(lx * lx + ly * ly + lz * lz);
+            if (len < 1e-4f) len = 1f;
+            this.lx = lx / len;
+            this.ly = ly / len;
+            this.lz = lz / len;
+            this.bounceRgb = bounceRgb & 0x00FFFFFF;
+            this.bounceAlpha = bounceAlpha;
+            this.rimRgb = rimRgb & 0x00FFFFFF;
+            this.rimAlpha = rimAlpha;
+            this.shadowRgb = shadowRgb & 0x00FFFFFF;
+            this.floorTintRgb = floorTintRgb & 0x00FFFFFF;
+            this.floorTintAlpha = floorTintAlpha;
+        }
+
+        private static final RoomLight GLASS = new RoomLight(
+                -0.16f, -0.76f, -0.63f, 0x38BDF8, 42, 0x7DD3FC, 54, 0x030C20, 0x06162E, 44);
+        private static final RoomLight METAL = new RoomLight(
+                -0.46f, -0.58f, -0.67f, 0xCBD5E1, 34, 0xE6D8BE, 48, 0x07090D, 0x0F131A, 48);
+        private static final RoomLight CINEMA = new RoomLight(
+                -0.22f, -0.76f, -0.61f, 0xD97706, 46, 0xF5C26B, 56, 0x120305, 0x1E050A, 58);
+        private static final RoomLight CLOSET = new RoomLight(
+                -0.18f, -0.74f, -0.65f, 0xF5F0E6, 40, 0xFFFDF8, 44, 0x262422, 0xDFD9CE, 36);
+        private static final RoomLight NEON = new RoomLight(
+                -0.58f, -0.34f, -0.74f, 0xF43F5E, 52, 0x22D3EE, 64, 0x0A061A, 0x0B081E, 56);
+        private static final RoomLight REDCARPET = new RoomLight(
+                -0.34f, -0.72f, -0.60f, 0xBE123C, 48, 0xFDE68A, 58, 0x180207, 0x24030A, 58);
+
+        public static RoomLight forTheme(String themeId) {
+            if (themeId == null) return GLASS;
+            switch (themeId) {
+                case "metal": return METAL;
+                case "cinema": return CINEMA;
+                case "closet": return CLOSET;
+                case "neon": return NEON;
+                case "redcarpet": return REDCARPET;
+                default: return GLASS;
+            }
+        }
+    }
+
+
     /** Pure clamp to {@code [min, max]}. */
     public static float clamp(float value, float min, float max) {
         if (Float.isNaN(value)) return min;

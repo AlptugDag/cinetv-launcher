@@ -245,6 +245,16 @@ public class SpatialEnvironment extends View {
                     ? new LinearGradient(0, 0, 0, h, Color.argb(10, 242, 239, 233), Color.argb(26, 236, 232, 224), Shader.TileMode.CLAMP)
                     : new LinearGradient(0, 0, 0, h, Color.argb(6, 0, 0, 0), Color.argb(24, 0, 0, 0), Shader.TileMode.CLAMP));
             canvas.drawRect(0, 0, w, h, veil);
+
+            // Room-grounded lower architectural floor depth so the shelf, genre rail, and app dock sit inside the room
+            SpatialOptics.RoomLight rl = SpatialOptics.RoomLight.forTheme(theme != null ? theme.id : "glass");
+            int ft = rl.floorTintRgb;
+            Paint floorWash = new Paint(Paint.DITHER_FLAG);
+            floorWash.setShader(new LinearGradient(0, h * 0.56f, 0, h,
+                    new int[]{Color.TRANSPARENT, Color.argb(rl.floorTintAlpha / 2, (ft >> 16) & 0xFF, (ft >> 8) & 0xFF, ft & 0xFF),
+                            Color.argb(rl.floorTintAlpha, (ft >> 16) & 0xFF, (ft >> 8) & 0xFF, ft & 0xFF)},
+                    new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRect(0, h * 0.56f, w, h, floorWash);
         } else {
             localPaint.setShader(new LinearGradient(0, 0, 0, h,
                     new int[]{Color.parseColor("#0C0C10"), Color.parseColor("#07070A"), Color.parseColor("#030304")},

@@ -1578,10 +1578,10 @@ public class PosterShelf extends FrameLayout {
         lastFurnAsCases = asCases;
         lastFurnView = setBack;
 
-        int maxSlots = Math.min(7, perSide + 1);
+        int maxSlots = Math.max(1, Math.min(perSide, movies.isEmpty() ? perSide : Math.max(1, movies.size() / 2)));
         int count = 0;
 
-        // Sample slots from -maxSlots to -1
+        // Sample slots strictly across the visible DVD cases (-maxSlots .. -1)
         for (int s = -maxSlots; s <= -1; s++) {
             computeSlotContact(w, h, s, step1, stepN, perSide, tmpPt);
             tmpCaseX[count] = tmpPt[0];
@@ -1596,7 +1596,7 @@ public class PosterShelf extends FrameLayout {
         tmpCaseY[count] = centerApexY;
         count++;
 
-        // Sample slots from +1 to +maxSlots
+        // Sample slots strictly across the visible DVD cases (+1 .. +maxSlots)
         for (int s = 1; s <= maxSlots; s++) {
             computeSlotContact(w, h, s, step1, stepN, perSide, tmpPt);
             tmpCaseX[count] = tmpPt[0];
@@ -1604,15 +1604,15 @@ public class PosterShelf extends FrameLayout {
             count++;
         }
 
-        // Extrapolate to left and right bleed edges
-        float leftBleed = UiKit.pxf(340);
-        float rightBleed = UiKit.pxf(340);
+        // Terminate the shelf cleanly right at the outermost DVD case edges (no wide overshoot beyond the boxes)
+        float endPad = Math.max(UiKit.pxf(22f), caseW * 0.44f);
         int outCount = 0;
 
-        // 1. Left bleed edge
+        // 1. Left case-flush end cap
+        float leftEndX = tmpCaseX[0] - endPad;
         float slopeL = (tmpCaseY[1] - tmpCaseY[0]) / Math.max(1f, tmpCaseX[1] - tmpCaseX[0]);
-        float yEdgeL = tmpCaseY[0] + slopeL * (-leftBleed - tmpCaseX[0]);
-        shelfCurveX[outCount] = -leftBleed;
+        float yEdgeL = tmpCaseY[0] + slopeL * (leftEndX - tmpCaseX[0]);
+        shelfCurveX[outCount] = leftEndX;
         shelfCurveY[outCount] = yEdgeL;
         outCount++;
 
@@ -1623,11 +1623,12 @@ public class PosterShelf extends FrameLayout {
             outCount++;
         }
 
-        // 3. Right bleed edge
+        // 3. Right case-flush end cap
         int last = count - 1;
+        float rightEndX = tmpCaseX[last] + endPad;
         float slopeR = (tmpCaseY[last] - tmpCaseY[last - 1]) / Math.max(1f, tmpCaseX[last] - tmpCaseX[last - 1]);
-        float yEdgeR = tmpCaseY[last] + slopeR * ((w + rightBleed) - tmpCaseX[last]);
-        shelfCurveX[outCount] = w + rightBleed;
+        float yEdgeR = tmpCaseY[last] + slopeR * (rightEndX - tmpCaseX[last]);
+        shelfCurveX[outCount] = rightEndX;
         shelfCurveY[outCount] = yEdgeR;
         outCount++;
 

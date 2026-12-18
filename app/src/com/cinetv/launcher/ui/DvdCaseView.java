@@ -457,7 +457,8 @@ public class DvdCaseView extends View {
         float liftClamped = Math.max(0f, Math.min(1f, lift));
         float up = liftClamped * caseH * 0.075f;
         float spread = 1f + liftClamped * 0.24f;
-        float driftX = liftClamped * hw * 0.14f;
+        SpatialOptics.RoomLight rl = SpatialOptics.RoomLight.forTheme(frameThemeId);
+        float driftX = liftClamped * hw * (-rl.lx * 0.36f);
         boolean lightCloset = "closet".equals(frameThemeId);
         float shMul = lightCloset ? 0.72f : 1.0f;
         fxPaint.setColorFilter(shadowTint(frameThemeId));
@@ -525,28 +526,46 @@ public class DvdCaseView extends View {
         float reflDrop = ((bly - tly) + (bry - try_)) * 0.5f * (0.17f - liftClamped * 0.03f);
         if (reflDrop < 3f) return;
 
-        // Inverted bottom-edge quad projected onto the shelf plane directly beneath the box
-        reflQuad[0] = blx;
-        reflQuad[1] = bly + gap;
-        reflQuad[2] = brx;
-        reflQuad[3] = bry + gap;
-        reflQuad[4] = brx + (brx - trx) * 0.06f;
-        reflQuad[5] = bry + gap + reflDrop;
-        reflQuad[6] = blx + (blx - tlx) * 0.06f;
-        reflQuad[7] = bly + gap + reflDrop;
-
         Bitmap tex = (dvd.coverSoft != null && !dvd.coverSoft.isRecycled()) ? dvd.coverSoft : dvd.cover;
         int tw = tex.getWidth(), th = tex.getHeight();
-        int sliceTop = Math.max(0, Math.round(th * 0.80f));
-        // Map bottom strip of cover upside-down (y=th at top of reflection -> y=sliceTop at bottom)
+        reflPaint.setColorFilter(themeFilter);
+
+        // Two-tier smoothly feathering shelf reflection (near-contact tier + soft fading tail)
+        float midDrop = reflDrop * 0.44f;
+        float midSpreadX = 0.028f;
+        float midLx = blx + (blx - tlx) * midSpreadX;
+        float midRx = brx + (brx - trx) * midSpreadX;
+        int sliceMid = Math.max(0, Math.round(th * 0.90f));
+        int sliceTop = Math.max(0, Math.round(th * 0.78f));
+
+        // Tier 1: Closer, crisper reflection right beneath the seated base
+        reflQuad[0] = blx;   reflQuad[1] = bly + gap;
+        reflQuad[2] = brx;   reflQuad[3] = bry + gap;
+        reflQuad[4] = midRx; reflQuad[5] = bry + gap + midDrop;
+        reflQuad[6] = midLx; reflQuad[7] = bly + gap + midDrop;
         src[0] = 0;  src[1] = th;
         src[2] = tw; src[3] = th;
-        src[4] = tw; src[5] = sliceTop;
-        src[6] = 0;  src[7] = sliceTop;
+        src[4] = tw; src[5] = sliceMid;
+        src[6] = 0;  src[7] = sliceMid;
         matrix.setPolyToPoly(src, 0, reflQuad, 0, 4);
         reflPaint.setAlpha(alpha);
-        reflPaint.setColorFilter(themeFilter);
         canvas.drawBitmap(tex, matrix, reflPaint);
+
+        // Tier 2: Softly dissolving lower tail fading gently into the shelf material
+        int tailAlpha = Math.round(alpha * 0.36f);
+        if (tailAlpha > 3) {
+            reflQuad[0] = midLx; reflQuad[1] = bly + gap + midDrop;
+            reflQuad[2] = midRx; reflQuad[3] = bry + gap + midDrop;
+            reflQuad[4] = brx + (brx - trx) * 0.068f; reflQuad[5] = bry + gap + reflDrop;
+            reflQuad[6] = blx + (blx - tlx) * 0.068f; reflQuad[7] = bly + gap + reflDrop;
+            src[0] = 0;  src[1] = sliceMid;
+            src[2] = tw; src[3] = sliceMid;
+            src[4] = tw; src[5] = sliceTop;
+            src[6] = 0;  src[7] = sliceTop;
+            matrix.setPolyToPoly(src, 0, reflQuad, 0, 4);
+            reflPaint.setAlpha(tailAlpha);
+            canvas.drawBitmap(tex, matrix, reflPaint);
+        }
     }
 
     private void footprint(float cx, float cy, float x0, float x1, float z0, float z1, float y) {
@@ -600,7 +619,8 @@ public class DvdCaseView extends View {
         float z2 = ny * sb + z1 * cb;
         float x3 = x1 * cr - y2 * sr;
         float y3 = x1 * sr + y2 * cr;
-        float lambert = Math.max(0f, x3 * LX + y3 * LY + z2 * LZ);
+        SpatialOptics.RoomLight rl = SpatialOptics.RoomLight.forTheme(frameThemeId);
+        float lambert = Math.max(0f, x3 * rl.lx + y3 * rl.ly + z2 * rl.lz);
         boolean lightRoom = UiKit.isLight() || "closet".equals(frameThemeId);
         float light = lightRoom
                 ? Math.min(1f, 0.50f + 0.50f * lambert / 0.76f)
@@ -737,6 +757,26 @@ public class DvdCaseView extends View {
                 // Retail factory shrink-wrap (jelatin) seams, corner fold creases & tension wrinkles:
                 drawCellophaneWrap(canvas, tw, th, modAlpha, yawDelta, tilt, roll);
             }
+            // Physical room integration: upward shelf bounce light across base + room-colored edge rim catchlight
+            {
+                float tw = tex.getWidth(), th = tex.getHeight();
+                ensureRoomBounceShaders(tw, th, themeId);
+                float liftClamped = Math.max(0f, Math.min(1f, lift));
+                int bounceAlpha = Math.round(rl.bounceAlpha * (1f - liftClamped * 0.70f) * dim);
+                if (bounceAlpha > 3 && shelfBounceShader != null) {
+                    sheenPaint.setShader(shelfBounceShader);
+                    sheenPaint.setAlpha(bounceAlpha);
+                    canvas.drawRect(0, th * 0.70f, tw, th, sheenPaint);
+                }
+                int rimAlpha = Math.round(rl.rimAlpha * (0.55f + 0.45f * liftClamped) * dim);
+                if (rimAlpha > 3 && roomRimShader != null) {
+                    sheenPaint.setShader(roomRimShader);
+                    sheenPaint.setAlpha(rimAlpha);
+                    canvas.drawRect(0, 0, tw * 0.08f, th, sheenPaint);
+                }
+                sheenPaint.setShader(null);
+                sheenPaint.setAlpha(255);
+            }
             canvas.restore();
         }
     }
@@ -792,6 +832,29 @@ public class DvdCaseView extends View {
     private String cachedThemeId = null;
     private android.graphics.LinearGradient haloShader, coreShader, topGlossShader;
     private android.graphics.RadialGradient flareShader, spineFlareShader;
+    private android.graphics.LinearGradient shelfBounceShader, roomRimShader;
+    private String bounceThemeCached;
+    private float bounceW, bounceH;
+
+    private void ensureRoomBounceShaders(float tw, float th, String themeId) {
+        String tid = themeId == null ? "glass" : themeId;
+        if (shelfBounceShader != null && tid.equals(bounceThemeCached)
+                && Math.abs(bounceW - tw) < 1f && Math.abs(bounceH - th) < 1f) return;
+        bounceThemeCached = tid;
+        bounceW = tw;
+        bounceH = th;
+        SpatialOptics.RoomLight rl = SpatialOptics.RoomLight.forTheme(tid);
+        int bCol = (0xFF << 24) | rl.bounceRgb;
+        int rCol = (0xFF << 24) | rl.rimRgb;
+        shelfBounceShader = new android.graphics.LinearGradient(
+                0f, th * 0.70f, 0f, th,
+                new int[]{Color.TRANSPARENT, UiKit.withAlpha(bCol, 150), bCol},
+                new float[]{0f, 0.58f, 1f}, Shader.TileMode.CLAMP);
+        roomRimShader = new android.graphics.LinearGradient(
+                0f, 0f, tw * 0.08f, 0f,
+                new int[]{rCol, UiKit.withAlpha(rCol, 110), Color.TRANSPARENT},
+                new float[]{0f, 0.35f, 1f}, Shader.TileMode.CLAMP);
+    }
     private final Matrix sheenMatrix = new Matrix();
     private final Matrix flareMatrix = new Matrix();
     private static final float[] HALO_STOPS = {0f, 0.42f, 0.58f, 1f};

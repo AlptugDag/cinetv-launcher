@@ -769,7 +769,7 @@ final class ShelfSet {
         }
 
         private float shelfDeckDepth() {
-            return Math.max(UiKit.pxf(44), caseW * 0.30f);
+            return Math.max(UiKit.pxf(28), caseW * 0.21f);
         }
 
         private void cinemaShelf(Canvas c) {

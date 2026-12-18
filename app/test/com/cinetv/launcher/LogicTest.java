@@ -1248,5 +1248,15 @@ public class LogicTest {
             if ("Denis Villeneuve".equals(m.director)) villeneuveCount++;
         }
         assertEquals("Curator must keep at most one film per director/franchise", 1, villeneuveCount);
+        // 4. Every architectural room owns a normalized 3D key-light vector & distinct bounce/rim lighting rig
+        String[] rooms = {"glass", "metal", "cinema", "closet", "neon", "redcarpet"};
+        java.util.Set<Integer> uniqueBounces = new java.util.HashSet<>();
+        for (String rId : rooms) {
+            com.cinetv.launcher.ui.SpatialOptics.RoomLight rl = com.cinetv.launcher.ui.SpatialOptics.RoomLight.forTheme(rId);
+            float len = (float) Math.sqrt(rl.lx * rl.lx + rl.ly * rl.ly + rl.lz * rl.lz);
+            assertEquals("Room key light must be unit-normalized for " + rId, 1.0f, len, 0.002f);
+            uniqueBounces.add(rl.bounceRgb);
+        }
+        assertEquals("All 6 rooms must have distinct physical shelf-bounce lighting", 6, uniqueBounces.size());
     }
 }
