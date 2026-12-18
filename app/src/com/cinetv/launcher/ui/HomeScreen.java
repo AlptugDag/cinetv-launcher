@@ -147,12 +147,19 @@ public class HomeScreen {
         environment = new SpatialEnvironment(ctx);
         root.addView(environment, match());
 
+        // Full-height proscenium velvet curtains framing the Cinema Hall room strictly BEHIND scroll/header/title
+        cinemaCurtains = new CinemaCurtainsView(ctx);
+        cinemaCurtains.setVisibility(View.GONE);
+        cinemaCurtains.setTranslationZ(0f);
+        root.addView(cinemaCurtains, match());
+
         scroll = new GlideScrollView(ctx);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setClipChildren(false);
         scroll.setClipToPadding(false);
         scroll.setFillViewport(true);
         scroll.setPageScrollingEnabled(false);
+        scroll.setTranslationZ(10f);
         content = new LinearLayout(ctx);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setClipChildren(false);
@@ -160,11 +167,6 @@ public class HomeScreen {
         content.setPadding(UiKit.px(64), UiKit.px(22), UiKit.px(64), UiKit.px(36));
         scroll.addView(content, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         root.addView(scroll, match());
-
-        // Full-height proscenium velvet curtains framing the TV screen
-        cinemaCurtains = new CinemaCurtainsView(ctx);
-        cinemaCurtains.setVisibility(View.GONE);
-        root.addView(cinemaCurtains, match());
 
         // ---- header
         headerBar = new LinearLayout(ctx);
@@ -458,7 +460,7 @@ public class HomeScreen {
 
         header.addView(rightGroup);
         // The header only changes on focus or each minute: keep it as a GPU texture between frames.
-        header.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        if (!PerformanceProfile.lowMemory(ctx)) header.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         header.setTranslationZ(105f);
         content.addView(header);
 
@@ -741,43 +743,32 @@ public class HomeScreen {
     }
 
     private void animateZones(int zone) {
-        int dur = Math.max(MotionChoreographer.reduced(ctx) ? 80 : 320, PerformanceProfile.animationMs(ctx, 400));
-        boolean reduced = MotionChoreographer.reduced(ctx);
-        float shift = reduced ? 0f : UiKit.pxf(4.5f);
-        android.view.animation.Interpolator interp = MotionChoreographer.EASE_OUT_EXPO;
-
+        // Keep every parent zone anchored at alpha=1f, scale=1f, translationY=0f:
+        // 1) alpha < 1f forces Android to allocate a bounds-clipped SaveLayerAlpha that slices 3D-tilted dock tiles.
+        // 2) Vertical row shifts on zone transitions caused visible jumps ("sıçrama") when moving between element types.
         if (headerBar != null) {
-            boolean active = (zone == ZONE_HEADER);
-            headerBar.animate()
-                    .alpha(active ? 1f : 0.88f)
-                    .translationY(active ? UiKit.pxf(2f) : (zone == ZONE_DOCK ? -shift : 0f))
-                    .setDuration(dur).setInterpolator(interp).start();
+            headerBar.animate().cancel();
+            headerBar.setAlpha(1f);
+            headerBar.setTranslationY(0f);
         }
         if (stage != null) {
-            // Keep stage alpha/scale at 1f so Android never creates a bounds-clipped SaveLayerAlpha over -sidePx shelf margins,
-            // and never pull stage upward into header so shelfLabel stays completely unobstructed.
-            boolean active = (zone == ZONE_SHELF);
-            float ty = active ? 0f : (zone == ZONE_HEADER ? shift : 0f);
-            stage.animate()
-                    .alpha(1f)
-                    .scaleX(1f).scaleY(1f)
-                    .translationY(ty)
-                    .setDuration(dur).setInterpolator(interp).start();
+            stage.animate().cancel();
+            stage.setAlpha(1f);
+            stage.setScaleX(1f);
+            stage.setScaleY(1f);
+            stage.setTranslationY(0f);
         }
         if (rail != null) {
-            rail.animate()
-                    .alpha(1f)
-                    .setDuration(dur).setInterpolator(interp).start();
+            rail.animate().cancel();
+            rail.setAlpha(1f);
         }
         View dock = apps.dockView();
         if (dock != null) {
-            boolean active = (zone == ZONE_DOCK);
-            float ty = active ? -shift * 0.65f : (zone == ZONE_HEADER ? shift * 0.7f : 0f);
-            dock.animate()
-                    .alpha(active ? 1f : 0.90f)
-                    .scaleX(1f).scaleY(1f)
-                    .translationY(ty)
-                    .setDuration(dur).setInterpolator(interp).start();
+            dock.animate().cancel();
+            dock.setAlpha(1f);
+            dock.setScaleX(1f);
+            dock.setScaleY(1f);
+            dock.setTranslationY(0f);
         }
     }
 

@@ -1,5 +1,12 @@
 # Sürüm notları · Release notes
 
+## 1.0.0.73
+
+- **DVD Vitrini Optik ve Film Dolabı İyileştirmeleri:** Odak dışındaki DVD kutularının bulanıklığı ve karartması hafifletildi; ortadaki kutu odakta değilken tam karşıya (`0°`) bakacak şekilde ayarlandı; Film Dolabı (`closet`) temasındaki kutu kabukları, kenarları, sis filtresi ve uygulama kartlarındaki beyazlık tamamen kaldırılarak koyu ahşap Criterion arşiv estetiğine uyarlandı.
+- **Uygulama Simgesi Şekline Duyarlı Glow ve Tepsi Düzeltmeleri:** Uygulama kartlarındaki yapay oval/kutu parlamaları kaldırıldı; her uygulamanın kendi simgesinden gerçek baskın rengi çıkarılarak yalnızca simgenin kendi silueti etrafında doğal parlama oluşturuldu. Tepsi içinde gezinirken ve vitrine odak kaydırırken ikon çerçevelerinin kesilmesine, boyut/parallax takılmasına ve bölgeler arası sıçramaya yol açan `syncRowTranslations` animasyon iptali ve `SaveLayerAlpha` (`alpha < 1f`) hataları giderildi.
+- **Sinema Perdeleri ve Çerçevesiz Temalı Vitrin Başlıkları:** Sinema Salonu temasındaki perdeler `scroll` katmanının arkasına alınarak vitrin başlığı ve Ayarlar tuşunun önüne geçmesi engellendi. Vitrin başlığındaki kutu çerçeve ve yan şerit kaldırıldı; yerine siyah dış parlama (outer glow) + gölge eklendi ve 6 temanın her birine özgün font ve renk atandı.
+- **Düşük RAM TV Kararlılığı ve CineTV Çapında Performans Optimizasyonu:** Düşük RAM'li TV'lerde (Arçelik/MediaTek vb.) sürekli yeniden başlamaya yol açan bellek baskısını gidermek için duvar kağıdı/DVD mipmap RAM kullanımı ~%55–65 azaltıldı, uygulama kartlarındaki kalıcı donanım FBO katmanları kaldırıldı, `CinemaCurtainsView` shader'ları önbelleğe alındı ve ön plan `onTrimMemory` koruması eklendi.
+
 ## 1.0.0.72
 
 - **Tek Seferde Temiz Açılış Vitrini:** Açılış sırasında `onCreate`, `onResume` ve zaman aşımı (`freshDeadline`) yarışından kaynaklanan vitrinin art arda 3 kez yenilenmesi sorunu `startupShelfScheduled` ve `shelfLoadGen` tek-akış korumasıyla tamamen giderildi; vitrin artık açılışta yalnızca bir kez yükleniyor.

@@ -73,7 +73,7 @@ public class DvdCaseView extends View {
         float entry = Math.min(1f, frac / 0.24f);
         float smoothEntry = entry * entry * (3f - 2f * entry);
         float tail = Math.max(0f, (frac - 0.24f) / 0.76f);
-        return 1.24f * smoothEntry + 0.31f * tail;
+        return 0.84f * smoothEntry + 0.21f * tail;
     }
 
     @android.annotation.SuppressLint("NewApi")
@@ -603,7 +603,7 @@ public class DvdCaseView extends View {
         float y3 = x1 * sr + y2 * cr;
         SpatialOptics.RoomLight rl = SpatialOptics.RoomLight.forTheme(frameThemeId);
         float lambert = Math.max(0f, x3 * rl.lx + y3 * rl.ly + z2 * rl.lz);
-        boolean lightRoom = UiKit.isLight() || "closet".equals(frameThemeId);
+        boolean lightRoom = UiKit.isLight();
         float light = lightRoom
                 ? Math.min(1f, 0.50f + 0.50f * lambert / 0.76f)
                 : Math.min(1f, 0.42f + 0.58f * lambert / 0.76f);

@@ -100,6 +100,7 @@ public class CineTvApp extends Application {
         }
         if (level >= TRIM_MEMORY_UI_HIDDEN || level >= TRIM_MEMORY_RUNNING_LOW) {
             com.cinetv.launcher.service.PosterCache.trimMemory();
+            com.cinetv.launcher.ui.AppArtwork.trimCache();
             com.cinetv.launcher.ui.Glow.clear();
         }
         if (level == TRIM_MEMORY_RUNNING_CRITICAL || level >= TRIM_MEMORY_COMPLETE) {

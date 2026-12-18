@@ -125,8 +125,8 @@ public class SpatialEnvironment extends View {
         if (theme == null) return null;
         Context ctx = getContext();
         boolean lowMem = PerformanceProfile.lowMemory(ctx);
-        int targetW = lowMem ? Math.min(1280, wallW()) : wallW();
-        int targetH = lowMem ? Math.min(720, wallH()) : wallH();
+        int targetW = lowMem ? Math.min(960, wallW()) : wallW();
+        int targetH = lowMem ? Math.min(540, wallH()) : wallH();
         if (ThemeManager.usesCustomWallpaper(ctx)) {
             java.io.File wpFile = ThemeManager.customWallpaper(ctx);
             try {
@@ -175,7 +175,7 @@ public class SpatialEnvironment extends View {
     private void rebuild(final int w, final int h) {
         final int g = ++rebuildGen;
         rebuilding = true;
-        final boolean wantPattern = theme.signaturePattern && !theme.pureBlack && pattern == null;
+        final boolean wantPattern = !PerformanceProfile.lowMemory(getContext()) && theme.signaturePattern && !theme.pureBlack && pattern == null;
         final boolean comp = composited;
         final boolean customWp = ThemeManager.usesCustomWallpaper(getContext());
         final boolean lowMem = PerformanceProfile.lowMemory(getContext());
@@ -195,8 +195,8 @@ public class SpatialEnvironment extends View {
                 if (comp && !customWp) {
                     // Always ARGB_8888 to prevent 16-bit RGB_565 green/magenta contour banding on dark TV gradients.
                     // On low-RAM TVs, 1280x720 ARGB_8888 uses less RAM than 1080p RGB_565 while staying completely band-free.
-                    int cw = lowMem ? Math.min(1280, w) : Math.round(w * OVERSIZE);
-                    int ch = lowMem ? Math.min(720, h) : Math.round(h * OVERSIZE);
+                    int cw = lowMem ? Math.min(960, w) : Math.round(w * OVERSIZE);
+                    int ch = lowMem ? Math.min(540, h) : Math.round(h * OVERSIZE);
                     cache = Bitmap.createBitmap(cw, ch, Bitmap.Config.ARGB_8888);
                     Canvas cc = new Canvas(cache);
                     cc.scale(cw / (float) w, ch / (float) h);
@@ -207,7 +207,9 @@ public class SpatialEnvironment extends View {
                         pp.setAlpha(light ? 13 : 20);
                         cc.drawBitmap(pat, -pxPad(), -pxPad(), pp);
                     }
-                    ThemeArt.applyTriangularDither(cache);
+                    if (!lowMem) {
+                        ThemeArt.applyTriangularDither(cache);
+                    }
                 }
                 final Bitmap done = cache;
                 post(() -> {

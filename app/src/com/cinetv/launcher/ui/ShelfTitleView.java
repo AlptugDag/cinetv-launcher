@@ -85,7 +85,6 @@ public final class ShelfTitleView extends TextView {
         setLetterSpacing(FontManager.getThemeShowcaseLetterSpacing(themeId));
         setVisibility(VISIBLE);
         setAlpha(1f);
-        ensureGlowSprite();
         applyPaletteImmediate();
     }
 
@@ -166,6 +165,26 @@ public final class ShelfTitleView extends TextView {
      * Pure deterministic palette computation combining theme, active genre color, and focused movie color.
      * Returns a 5-element ARGB array: [topHighlight, midChroma, bottomRich, extrude3D, outerGlow].
      */
+    /** Distinct signature text color for each of the 6 room themes. */
+    public static int themeTitleColor(String themeId) {
+        String tid = themeId == null ? "glass" : themeId.toLowerCase(java.util.Locale.ROOT);
+        switch (tid) {
+            case "metal":
+                return 0xFFE2E8F0; // Brushed Titanium Silver
+            case "cinema":
+                return 0xFFFBD38D; // Warm Theatre Marquee Amber
+            case "closet":
+                return 0xFFF5E4C3; // Archival Criterion Ivory Parchment
+            case "neon":
+                return 0xFF67E8F9; // Electric Cyber Cyan
+            case "redcarpet":
+                return 0xFFFFE58F; // 24K Gala Champagne Gold
+            case "glass":
+            default:
+                return 0xFFD8F3FF; // Glacial Optical Ice
+        }
+    }
+
     public static int[] computeTitlePalette(String themeId, int themeAccent, int genreColor, boolean hasGenre, int movieColor) {
         String tid = themeId == null ? "glass" : themeId.toLowerCase(java.util.Locale.ROOT);
         int gCol = boostVivid(hasGenre && genreColor != 0 ? genreColor : (themeAccent != 0 ? themeAccent : 0xFF7DD3FC));
@@ -306,69 +325,31 @@ public final class ShelfTitleView extends TextView {
             tw = facePaint.measureText(text);
         }
 
-        // Left-aligned with a theme-distinct architectural accent ornament bar so each room has its own signature heading
-        float barW = UiKit.pxf(4.2f);
-        float barGap = UiKit.pxf(14f);
-        float barX = getPaddingLeft();
-        float tx = barX + barW + barGap;
+        // Clean frameless left-aligned heading (no box frame, no side icon/bar)
+        float tx = getPaddingLeft();
         Paint.FontMetrics fm = facePaint.getFontMetrics();
         float textH = fm.descent - fm.ascent;
-        float baseline = (h - textH) * 0.5f - fm.ascent - UiKit.pxf(1.5f);
-        float centerY = baseline + (fm.ascent + fm.descent) * 0.5f;
+        float baseline = (h - textH) * 0.5f - fm.ascent - UiKit.pxf(1.0f);
 
-        // Draw theme-unique left accent bar (distinct shape & color language per room)
-        float barH = Math.max(UiKit.pxf(20f), textH * 0.88f);
-        float barTop = centerY - barH * 0.5f;
-        int barCol;
-        float barRadius = barW * 0.5f;
-        if ("closet".equalsIgnoreCase(themeId)) {
-            barCol = Color.parseColor("#8C5A3C"); // archival museum terracotta/walnut rule
-            barRadius = UiKit.pxf(1.2f);
-        } else if ("cinema".equalsIgnoreCase(themeId)) {
-            barCol = Color.parseColor("#EAB308"); // gilded theatre brass bar
-            barRadius = UiKit.pxf(1.5f);
-        } else if ("redcarpet".equalsIgnoreCase(themeId)) {
-            barCol = Color.parseColor("#F59E0B"); // 24k gala gold bar
-            barRadius = UiKit.pxf(1.5f);
-        } else if ("neon".equalsIgnoreCase(themeId)) {
-            barCol = Color.parseColor("#22D3EE"); // cyber cyan-neon tube
-            barRadius = barW * 0.5f;
-        } else if ("metal".equalsIgnoreCase(themeId)) {
-            barCol = Color.parseColor("#CBD5E1"); // machined brushed titanium bar
-            barRadius = UiKit.pxf(1.0f);
-        } else {
-            barCol = curMid; // optical sapphire liquid-glass capsule
-        }
-        rimPaint.setColor(barCol);
-        c.drawRoundRect(barX, barTop, barX + barW, barTop + barH, barRadius, barRadius, rimPaint);
+        // 1. Soft wide black outer glow around the letters for crisp separation over any backdrop
+        shadowPaint.setStyle(Paint.Style.FILL);
+        shadowPaint.setColor(Color.argb(210, 0, 0, 0));
+        shadowPaint.setShadowLayer(UiKit.pxf(12f), 0f, 0f, Color.argb(240, 0, 0, 0));
+        c.drawText(text, tx, baseline, shadowPaint);
 
-        // 1. Sleek dark frosted contrast plate behind Montserrat Bold heading so it is 100% readable on every room (incl. Criterion Closet)
-        boolean isCloset = "closet".equalsIgnoreCase(themeId);
-        float padL = UiKit.pxf(12f), padR = UiKit.pxf(18f), padV = UiKit.pxf(7f);
-        scrimRect.set(Math.max(0f, barX - padL), Math.max(0f, centerY - textH * 0.5f - padV),
-                Math.min(w, tx + tw + padR), Math.min(h, centerY + textH * 0.5f + padV));
-        float scrimRad = UiKit.pxf(10f);
-        scrimPaint.setStyle(Paint.Style.FILL);
-        scrimPaint.setColor(Color.argb(isCloset ? 172 : 132, 8, 10, 15));
-        c.drawRoundRect(scrimRect, scrimRad, scrimRad, scrimPaint);
-        scrimPaint.setStyle(Paint.Style.STROKE);
-        scrimPaint.setStrokeWidth(Math.max(1f, UiKit.pxf(1f)));
-        scrimPaint.setColor(Color.argb(isCloset ? 52 : 34, 255, 255, 255));
-        c.drawRoundRect(scrimRect, scrimRad, scrimRad, scrimPaint);
+        // 2. Grounded black outer stroke & drop shadow so thin serif/sans strokes stay razor-sharp at 3m
+        extrudePaint.setStyle(Paint.Style.STROKE);
+        extrudePaint.setStrokeWidth(UiKit.pxf(3.0f));
+        extrudePaint.setStrokeJoin(Paint.Join.ROUND);
+        extrudePaint.setColor(Color.argb(185, 0, 0, 0));
+        extrudePaint.setShadowLayer(UiKit.pxf(8f), 0f, UiKit.pxf(3.0f), Color.argb(235, 0, 0, 0));
+        c.drawText(text, tx, baseline, extrudePaint);
 
-        // Re-draw themed accent bar crisply on top of the contrast plate
-        rimPaint.setColor(barCol);
-        c.drawRoundRect(barX, barTop, barX + barW, barTop + barH, barRadius, barRadius, rimPaint);
-
-        // 2. Clean crisp drop shadow for razor-sharp TV legibility at 3m distance
-        shadowPaint.clearShadowLayer();
-        shadowPaint.setColor(Color.argb(195, 0, 0, 0));
-        c.drawText(text, tx + UiKit.pxf(1.2f), baseline + UiKit.pxf(2.4f), shadowPaint);
-
-        // 3. Pure high-contrast white Montserrat Bold lettering (no murky low-contrast gradient)
+        // 3. Theme-distinct high-contrast lettering
         facePaint.clearShadowLayer();
+        facePaint.setStyle(Paint.Style.FILL);
         facePaint.setShader(null);
-        facePaint.setColor(Color.argb(252, 255, 255, 255));
+        facePaint.setColor(themeTitleColor(themeId));
         c.drawText(text, tx, baseline, facePaint);
     }
 

@@ -1108,9 +1108,16 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
                 return;
             }
         }
+        if (level >= TRIM_MEMORY_RUNNING_MODERATE) {
+            Glow.clear();
+            AppArtwork.trimCache();
+        }
         if (level >= TRIM_MEMORY_RUNNING_LOW) {
             PosterCache.trimMemory();
-            Glow.clear();
+        }
+        if (level >= TRIM_MEMORY_RUNNING_CRITICAL) {
+            PosterCache.trimPacked();
+            DvdCase.trimCaches();
         }
     }
 

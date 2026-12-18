@@ -70,13 +70,28 @@ public final class DvdCase {
         this.bloom = bloom;
         this.halo = halo;
         this.hasPoster = hasPoster;
-        if (buildSoft) {
-            float softScale = compactMemory ? 0.90f : 0.96f;
-            float bokehScale = compactMemory ? 0.80f : 0.88f;
-            this.coverSoft = opticalSoftenScaled(cover, softScale, 1, 1);
-            this.spineSoft = (spine != null) ? opticalSoftenScaled(spine, 0.94f, 1, 1) : null;
-            this.coverBokeh = opticalSoftenScaled(cover, bokehScale, 1, 2);
-            this.spineBokeh = (spine != null) ? opticalSoftenScaled(spine, 0.86f, 1, 2) : null;
+        boolean needSoftwareDofMips = buildSoft && (android.os.Build.VERSION.SDK_INT < 31 || compactMemory);
+        if (needSoftwareDofMips) {
+            Bitmap cs = null, ss = null, cb = null, sb = null;
+            try {
+                if (compactMemory) {
+                    // Low-RAM TVs (e.g. 1.3 GB Arçelik/MediaTek): single compact soft mip cuts DVD RAM by ~65% and bake time by ~70%
+                    cs = opticalSoftenScaled(cover, 0.58f, 1, 1);
+                    cb = cs;
+                } else {
+                    cs = opticalSoftenScaled(cover, 0.92f, 1, 1);
+                    ss = (spine != null) ? opticalSoftenScaled(spine, 0.90f, 1, 1) : null;
+                    cb = opticalSoftenScaled(cover, 0.82f, 1, 2);
+                    sb = (spine != null) ? opticalSoftenScaled(spine, 0.82f, 1, 2) : null;
+                }
+            } catch (OutOfMemoryError oom) {
+                com.cinetv.launcher.service.PosterCache.trimMemory();
+                Glow.clear();
+            }
+            this.coverSoft = cs;
+            this.spineSoft = ss;
+            this.coverBokeh = cb;
+            this.spineBokeh = sb;
         } else {
             this.coverSoft = null;
             this.spineSoft = null;
@@ -248,12 +263,12 @@ public final class DvdCase {
                 insertFoilStroke = Color.argb(125, 242, 186, 73);
                 break;
             case "closet":
-                // Matte off-white ("kirli beyaz") gallery collector Scanavo shell with pearl bevel
-                shellGrad = new int[]{0xFFEBE7DE, 0xFFD9D4C9, 0xFFBDB7AA};
-                bevelGrad = new int[]{0xECFFFFFF, 0x9CE2DDD2, 0x88424448};
-                shoulderTint = Color.argb(58, 255, 253, 248);
-                foilTint = 0xFFFAF8F3;
-                insertFoilStroke = Color.argb(115, 224, 220, 210);
+                // Criterion Closet dark archival smoked-obsidian Scanavo shell with warm walnut-pewter bevel (no white halo)
+                shellGrad = new int[]{0xFF282420, 0xFF181513, 0xFF0C0A09};
+                bevelGrad = new int[]{0x98D6C7B2, 0x548E7E6C, 0x9C000000};
+                shoulderTint = Color.argb(38, 214, 199, 178);
+                foilTint = 0xFFE8DEC8;
+                insertFoilStroke = Color.argb(82, 184, 166, 140);
                 break;
             case "neon":
                 // Rain-slicked Tokyo-Noir cyber-polycarbonate shell with dual rose/cyan edge catch
@@ -922,7 +937,7 @@ public final class DvdCase {
                 cols = new int[]{0xFF2A060B, 0xFF6E261E, 0xFF1A0306};
                 break;
             case "closet":
-                cols = new int[]{0xFFD4CFC4, 0xFFF2EFE8, 0xFFB8B2A5};
+                cols = new int[]{0xFF221E1A, 0xFF473F37, 0xFF14110F};
                 break;
             case "neon":
                 cols = new int[]{0xFF100C22, 0xFF3E1F4E, 0xFF0A1B2E};

@@ -184,9 +184,24 @@ public final class FontManager {
         }
     }
 
-    /** Theme-specific display typeface for the 3D showcase title ("vitrin başlığı") above the DVD shelf. */
+    /** Theme-specific display typeface for the showcase title ("vitrin başlığı") — distinct per theme. */
     public static Typeface getThemeShowcaseTitleTypeface(String theme, Context context) {
-        return getMontserratBold(context);
+        String t = theme == null ? "" : theme.toLowerCase(java.util.Locale.ROOT);
+        switch (t) {
+            case "metal":
+                return Typeface.create("monospace", Typeface.BOLD);
+            case "cinema":
+                return Typeface.create("serif", Typeface.BOLD_ITALIC);
+            case "closet":
+                return Typeface.create("serif", Typeface.BOLD);
+            case "neon":
+                return getBlack(context);
+            case "redcarpet":
+                return Typeface.create("sans-serif-condensed", Typeface.BOLD);
+            case "glass":
+            default:
+                return getMontserratBold(context);
+        }
     }
 
     /** Theme-harmonized letter spacing for showcase title. */

@@ -172,15 +172,14 @@ public class AppGrid {
     private void ensureArtwork(AppTileItem item) {
         if (item.bannerDrawable != null) return;
         item.label = AppArtwork.getCleanLabel(item.packageName, item.label);
-        item.neonColor = AppArtwork.getAppNeonColor(item.packageName);
         android.graphics.drawable.Drawable icon = null, banner = null;
-        if (!AppArtwork.hasCustomVectorCard(item.packageName)
-                && !AppArtwork.isCardCached(item.packageName, item.label, true)) {
+        if (!AppArtwork.hasCustomVectorCard(item.packageName)) {
             try {
                 icon = ctx.getPackageManager().getApplicationIcon(item.packageName);
             } catch (Throwable ignored) {
             }
         }
+        item.neonColor = AppArtwork.resolveAppAccentColor(ctx, item.packageName, icon);
         item.bannerDrawable = AppArtwork.createDesignerLogoCard(ctx, item.packageName, item.label, banner, icon, true, false);
         boolean wantFocused = AppArtwork.hasFocusedVariant(item.packageName, item.label)
                 || !PerformanceProfile.lowMemory(ctx);
@@ -296,11 +295,6 @@ public class AppGrid {
         });
         face.setClipToOutline(true);
 
-        final ImageView bloom = new ImageView(ctx);
-        bloom.setScaleType(ImageView.ScaleType.FIT_XY);
-        bloom.setAlpha(0f);
-        face.addView(bloom, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
         final ImageView art = new ImageView(ctx);
         art.setScaleType(ImageView.ScaleType.FIT_XY);
         art.setImageDrawable(item.bannerDrawable);
@@ -340,8 +334,7 @@ public class AppGrid {
         sheen.setAlpha(0f);
         face.addView(sheen, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        face.setLayerType(View.LAYER_TYPE_HARDWARE, null);
-        face.setAlpha(0.90f);
+        face.setAlpha(0.94f);
         face.setElevation(UiKit.pxf(10));
         frame.addView(face, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -352,7 +345,7 @@ public class AppGrid {
         frame.setTranslationY(rest[3]);
         boolean carried = moving != null && moving.packageName.equals(item.packageName);
         if (carried) {
-            applyFocus(frame, bloom, face, item, true, rest);
+            applyFocus(frame, face, item, true, rest);
             bevel.setFocusedState(true);
         }
 
@@ -362,7 +355,7 @@ public class AppGrid {
                 com.cinetv.launcher.device.SystemAudio.tick(ctx);
                 host.onTileFocused(v, item.neonColor);
             }
-            applyFocus(frame, bloom, face, item, has, rest);
+            applyFocus(frame, face, item, has, rest);
             bevel.setFocusedState(has);
         });
         final boolean[] longPressed = {false};
@@ -421,18 +414,10 @@ public class AppGrid {
 
     private final float[] focusTiltTmp = new float[2];
 
-    private void applyFocus(View frame, ImageView bloom, View art, AppTileItem item, boolean has, float[] rest) {
-        int ms = Math.max(MotionChoreographer.reduced(ctx) ? 90 : 360, PerformanceProfile.animationMs(ctx, 420));
-        bloom.animate().cancel();
-        if (has) {
-            bloom.setImageBitmap(Glow.bloom(UiKit.px(TILE_W), UiKit.px(TILE_H), UiKit.px(BLOOM_PAD), UiKit.pxf(32), item.neonColor));
-            bloom.animate().alpha(UiKit.isLight() ? 0.48f : 0.78f).setDuration(ms).setInterpolator(MotionChoreographer.EASE_SILK).start();
-        } else {
-            bloom.animate().alpha(0f).setDuration(ms).setInterpolator(MotionChoreographer.EASE_SILK)
-                    .withEndAction(() -> { if (!frame.hasFocus()) bloom.setImageDrawable(null); }).start();
-        }
+    private void applyFocus(View frame, View art, AppTileItem item, boolean has, float[] rest) {
+        int ms = Math.max(MotionChoreographer.reduced(ctx) ? 80 : 280, PerformanceProfile.animationMs(ctx, 320));
         art.animate().cancel();
-        art.animate().alpha(has ? 1f : 0.90f).setDuration(ms).setInterpolator(MotionChoreographer.EASE_SILK).start();
+        art.animate().alpha(has ? 1f : 0.94f).setDuration(ms).setInterpolator(MotionChoreographer.EASE_SILK).start();
         if (art instanceof ViewGroup) {
             View focusedArt = ((ViewGroup) art).findViewWithTag("art_focused");
             if (focusedArt != null) {
@@ -450,7 +435,7 @@ public class AppGrid {
                 }
             }
         }
-        float targetX = syncRowTranslations(frame, has, ms);
+        syncRowTranslations(frame, has, ms);
         if (android.os.Build.VERSION.SDK_INT >= 28) {
             if (has) {
                 frame.setOutlineSpotShadowColor(SpatialOptics.tintedShadowColor(item.neonColor, 220));
@@ -470,7 +455,6 @@ public class AppGrid {
         frame.animate().cancel();
         frame.animate().scaleX(has ? 1.085f : 1f).scaleY(has ? 1.085f : 1f)
                 .rotationY(has ? focusRotY : rest[0]).rotationX(has ? focusRotX : rest[1])
-                .translationX(targetX)
                 .translationY(has ? -UiKit.pxf(12) : rest[3]).translationZ(has ? UiKit.pxf(46) : rest[2])
                 .setDuration(has ? ms : Math.round(ms * 0.92f))
                 .setInterpolator(MotionChoreographer.EASE_SILK).start();
@@ -507,11 +491,28 @@ public class AppGrid {
         for (int i = 0; i < row.getChildCount(); i++) {
             View n = row.getChildAt(i);
             if (n == tile) continue;
-            n.animate().cancel();
-            n.animate().translationX(computeTileShiftX(i, focusedIdx, shift))
-                    .setDuration(ms).setInterpolator(MotionChoreographer.EASE_SILK).start();
+            animateTileShiftX(n, computeTileShiftX(i, focusedIdx, shift), ms);
         }
-        return computeTileShiftX(selfIdx, focusedIdx, shift);
+        float myShift = computeTileShiftX(selfIdx, focusedIdx, shift);
+        animateTileShiftX(tile, myShift, ms);
+        return myShift;
+    }
+
+    /** Animates ONLY translationX via a dedicated ObjectAnimator so scale/rotation/Y/Z focus animations are never cancelled. */
+    private void animateTileShiftX(View v, float targetX, int ms) {
+        Object prev = v.getTag(0x7F0A1101);
+        if (prev instanceof android.animation.ObjectAnimator) {
+            ((android.animation.ObjectAnimator) prev).cancel();
+        }
+        if (Math.abs(v.getTranslationX() - targetX) < 0.5f) {
+            v.setTranslationX(targetX);
+            return;
+        }
+        android.animation.ObjectAnimator anim = android.animation.ObjectAnimator.ofFloat(v, View.TRANSLATION_X, targetX);
+        anim.setDuration(ms);
+        anim.setInterpolator(MotionChoreographer.EASE_SILK);
+        v.setTag(0x7F0A1101, anim);
+        anim.start();
     }
 
     private View addTile(final int index, final boolean inDock) {
@@ -532,19 +533,13 @@ public class AppGrid {
         });
         face.setClipToOutline(true);
 
-        final ImageView bloom = new ImageView(ctx);
-        bloom.setScaleType(ImageView.ScaleType.FIT_XY);
-        bloom.setAlpha(0f);
-        face.addView(bloom, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
         final ImageView art = new ImageView(ctx);
         art.setScaleType(ImageView.ScaleType.FIT_XY);
         art.setImageDrawable(AppArtwork.createAddCard(ctx));
         face.addView(art, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         final GlassBevelView bevel = new GlassBevelView(ctx, UiKit.pxf(22), false);
         face.addView(bevel, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        face.setLayerType(View.LAYER_TYPE_HARDWARE, null);
-        face.setAlpha(0.90f);
+        face.setAlpha(0.94f);
         frame.addView(face, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         final float[] rest = restPose(inDock, index, columns);
@@ -561,20 +556,13 @@ public class AppGrid {
                 host.onTileFocused(v, neonColor);
             }
             int ms = Math.max(MotionChoreographer.reduced(ctx) ? 80 : 280, PerformanceProfile.animationMs(ctx, 330));
-            if (has) {
-                bloom.setImageBitmap(Glow.bloom(UiKit.px(TILE_W), UiKit.px(TILE_H), UiKit.px(BLOOM_PAD), UiKit.pxf(32), neonColor));
-                bloom.animate().alpha(UiKit.isLight() ? 0.40f : 0.65f).setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
-            } else {
-                bloom.animate().alpha(0f).setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).withEndAction(() -> bloom.setImageDrawable(null)).start();
-            }
             bevel.setFocusedState(has);
-            face.animate().alpha(has ? 1f : 0.90f).setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
-            float targetX = syncRowTranslations(frame, has, ms);
+            face.animate().alpha(has ? 1f : 0.94f).setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
+            syncRowTranslations(frame, has, ms);
             frame.animate().cancel();
             frame.animate().scaleX(has ? 1.07f : 1f).scaleY(has ? 1.07f : 1f)
                     .rotationY(has ? 0f : rest[0]).rotationX(has ? 0f : rest[1])
-                    .translationX(targetX)
-                    .translationY(has ? -UiKit.pxf(10) : rest[3]).translationZ(has ? UiKit.pxf(40) : rest[2])
+                        .translationY(has ? -UiKit.pxf(10) : rest[3]).translationZ(has ? UiKit.pxf(40) : rest[2])
                     .setDuration(ms).setInterpolator(MotionChoreographer.EASE_OUT_EXPO).start();
         });
         frame.setOnClickListener(v -> {

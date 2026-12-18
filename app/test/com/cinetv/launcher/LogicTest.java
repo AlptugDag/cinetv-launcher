@@ -1228,6 +1228,14 @@ public class LogicTest {
         double cinemaLum = (0.299 * ((gMid >> 16) & 0xFF) + 0.587 * ((gMid >> 8) & 0xFF) + 0.114 * (gMid & 0xFF)) / 255.0;
         assertTrue("Cinema room title must remain luminous on dark theatre backdrop", cinemaLum > 0.55);
 
+        // All 6 themes must have distinct showcase title colors
+        String[] allThemes = {"glass", "metal", "cinema", "closet", "neon", "redcarpet"};
+        java.util.Set<Integer> titleCols = new java.util.HashSet<>();
+        for (String tid : allThemes) {
+            titleCols.add(com.cinetv.launcher.ui.ShelfTitleView.themeTitleColor(tid));
+        }
+        assertEquals("All 6 themes must use distinct showcase title colors", 6, titleCols.size());
+
         // 3. MovieAssistant.rerankAndDiversify enforces director & franchise de-clustering and decade diversity
         java.util.List<com.cinetv.launcher.service.MovieCatalog.Movie> pool = new java.util.ArrayList<>();
         com.cinetv.launcher.service.MovieCatalog.Movie m1 = new com.cinetv.launcher.service.MovieCatalog.Movie();

@@ -1368,8 +1368,8 @@ public class PosterShelf extends FrameLayout {
                 float sRest = interp(t, 0.94f, 0.89f, 0.82f, 0.74f);
                 float sFoc = interp(t, 1.30f, 0.94f, 0.80f, 0.68f);
                 float pScale = sRest + (sFoc - sRest) * fb + 0.12f * hv;
-                float dRest = interp(t, 0.9f, 0.8f, 0.6f, 0.45f);
-                float dFoc = interp(t, 1f, 0.82f, 0.55f, 0.35f);
+                float dRest = interp(t, 0.95f, 0.88f, 0.76f, 0.66f);
+                float dFoc = interp(t, 1f, 0.90f, 0.76f, 0.64f);
                 float pDim = dRest + (dFoc - dRest) * fbClamped;
                 pDim += (1f - pDim) * (0.88f * hv);
                 float pYaw = spatial ? Math.signum(d) * interp(t, 0f, 18f, 25f, 30f) : 0f;
@@ -1402,11 +1402,11 @@ public class PosterShelf extends FrameLayout {
             float scale = activeFocusScale + (0.86f - activeFocusScale) * blendNear - Math.min(0.08f, 0.012f * far);
             scale += (near < 0.5f ? (0.12f - 0.055f * fbClamped) : 0.135f) * hv;
 
-            float dim = (0.93f + 0.07f * fbClamped) - 0.10f * blendNear - Math.min(0.52f, 0.075f * far);
+            float dim = (0.96f + 0.04f * fbClamped) - 0.06f * blendNear - Math.min(0.30f, 0.048f * far);
             dim = Math.min(1f, dim + (1f - dim) * (0.90f * hv));
             float blur = computeShelfDepthBlur(ad, hv, fbClamped);
             float spatialWrap = spatial ? -Math.signum(d) * Math.min(7.5f, far * 1.8f) : 0f;
-            float restCenterYaw = -54f + (PROFILE_ANGLE - (-54f)) * hv;
+            float restCenterYaw = 0f + (PROFILE_ANGLE - 0f) * hv;
             float centerYaw = restCenterYaw + (PROFILE_ANGLE - restCenterYaw) * fbClamped;
             // Slightly open the side angle of immediate neighbors during rapid riffling so covers fan open
             float sideYaw = SIDE_ANGLE * (1f - 0.34f * hv - 0.12f * riffleEnv * (1f - Math.min(1f, far * 0.5f)));
