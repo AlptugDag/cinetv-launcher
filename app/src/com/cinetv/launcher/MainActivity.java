@@ -819,7 +819,6 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
             String remark = com.cinetv.launcher.ai.VoiceCompanion.proactiveShelfRemark(
                     m.coverTitle(), shelfTitle, score, tr);
             if (remark == null || remark.isEmpty()) return;
-            home.showBubble(remark, false, 6000);
             com.cinetv.launcher.ai.EmaLightningTts.speakMoment(MainActivity.this,
                     com.cinetv.launcher.ai.EmaLightningTts.ProactiveMoment.PROACTIVE_RECOMMENDATION, remark);
         }
@@ -906,9 +905,6 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
 
         com.cinetv.launcher.ai.EmaLightningTts.speakMoment(this,
                 com.cinetv.launcher.ai.EmaLightningTts.ProactiveMoment.GREETING, greeting);
-        if (home != null) {
-            home.showBubble(greeting, false, 6000);
-        }
     }
 
     private boolean wokenForBanner = false;
@@ -2182,8 +2178,18 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
             freshPending = false;
             handler.removeCallbacks(freshDeadline);
             handler.removeCallbacks(freshHardLimit);
-            // a moment for the first covers to be baked behind the opening
-            handler.postDelayed(() -> home.releaseSplash(), 300);
+            // Keep the unified CineTV loading screen up until visible DVD cases have finished baking (with safe timeout)
+            final Runnable releaseOnce = new Runnable() {
+                private boolean done;
+                @Override public void run() {
+                    if (done) return;
+                    done = true;
+                    home.releaseSplash();
+                }
+            };
+            int minVisible = Math.min(5, movies != null ? movies.size() : 1);
+            home.shelf.notifyWhenReady(minVisible, () -> ui(releaseOnce));
+            handler.postDelayed(releaseOnce, 2400L);
         }
         if (!remember) return;
         final Context app = getApplicationContext();

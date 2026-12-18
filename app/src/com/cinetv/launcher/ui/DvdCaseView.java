@@ -701,7 +701,7 @@ public class DvdCaseView extends View {
                 float streakShiftY = (normY - 0.46f) * th * 0.85f;
                 float streakAngle = -roll * 2.5f + tilt * 0.85f;
 
-                int modAlpha = Math.max(0, Math.min(110, Math.round(96f * lift * dim * specFade)));
+                int modAlpha = Math.max(0, Math.min(72, Math.round(62f * lift * dim * specFade)));
                 sheenMatrix.setTranslate(flareX, streakShiftY);
                 sheenMatrix.postRotate(streakAngle, flareX, flareY);
 
@@ -717,7 +717,7 @@ public class DvdCaseView extends View {
 
                 if (nz < -0.5f) {
                     float specAlign = 0.55f + 0.45f * (float) Math.cos(Math.toRadians(yawDelta * 5.0f - tilt * 4.0f));
-                    int flareAlpha = Math.max(0, Math.min(110, Math.round(modAlpha * (0.50f + 0.30f * specAlign))));
+                    int flareAlpha = Math.max(0, Math.min(58, Math.round(modAlpha * (0.38f + 0.24f * specAlign))));
                     // Rounded spine-hinge bevel catchlight gliding vertically with 3D pitch/roll:
                     flareMatrix.setTranslate(tw * 0.022f, flareY);
                     flareMatrix.preScale(0.18f, 0.85f);

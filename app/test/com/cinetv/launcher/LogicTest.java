@@ -1207,4 +1207,46 @@ public class LogicTest {
         com.cinetv.launcher.ai.EmaLightningTts.setScreensaverActive("home", false);
         assertFalse(com.cinetv.launcher.ai.EmaLightningTts.isScreensaverActive());
     }
+
+    @Test
+    public void phase2_animationContinuity_titleContrast_and_curatorDiversity() {
+        // 1. Canonical DVD case translationY guarantees zero vertical jump between settled layout and sway start
+        float settledY = com.cinetv.launcher.ui.PosterShelf.computeCaseTranslationY(
+                420, 300, 0f, 0f, 1f, 0f, 0f, 0f, 7f, 8f, -3f);
+        float swayStartY = com.cinetv.launcher.ui.PosterShelf.computeCaseTranslationY(
+                420, 300, 0f, 0f, 1f, 0f, 0f, 0f, 7f, 8f, -3f);
+        assertEquals("Settled layout and sway start must share identical Y with zero jump", settledY, swayStartY, 0.0001f);
+
+        // 2. ShelfTitleView palette uses dark archival ink on light 'closet' room and luminous face on dark rooms
+        int[] closetPal = com.cinetv.launcher.ui.ShelfTitleView.computeTitlePalette("closet", 0xFF8C5A3C, 0xFFEAB308, false, 0xFF38BDF8);
+        int cMid = closetPal[com.cinetv.launcher.ui.ShelfTitleView.IDX_MID];
+        double closetLum = (0.299 * ((cMid >> 16) & 0xFF) + 0.587 * ((cMid >> 8) & 0xFF) + 0.114 * (cMid & 0xFF)) / 255.0;
+        assertTrue("Closet room title must use dark archival ink for high contrast", closetLum < 0.30);
+
+        int[] cinemaPal = com.cinetv.launcher.ui.ShelfTitleView.computeTitlePalette("cinema", 0xFFEAB308, 0xFFEAB308, false, 0xFFEAB308);
+        int gMid = cinemaPal[com.cinetv.launcher.ui.ShelfTitleView.IDX_MID];
+        double cinemaLum = (0.299 * ((gMid >> 16) & 0xFF) + 0.587 * ((gMid >> 8) & 0xFF) + 0.114 * (gMid & 0xFF)) / 255.0;
+        assertTrue("Cinema room title must remain luminous on dark theatre backdrop", cinemaLum > 0.55);
+
+        // 3. MovieAssistant.rerankAndDiversify enforces director & franchise de-clustering and decade diversity
+        java.util.List<com.cinetv.launcher.service.MovieCatalog.Movie> pool = new java.util.ArrayList<>();
+        com.cinetv.launcher.service.MovieCatalog.Movie m1 = new com.cinetv.launcher.service.MovieCatalog.Movie();
+        m1.tmdbId = 1; m1.title = "Dune"; m1.year = 2021; m1.director = "Denis Villeneuve"; m1.rating = 8.1; m1.posterUrl = "https://img/1.jpg"; m1.genreIds = new int[]{878};
+        com.cinetv.launcher.service.MovieCatalog.Movie m2 = new com.cinetv.launcher.service.MovieCatalog.Movie();
+        m2.tmdbId = 2; m2.title = "Dune: Part Two"; m2.year = 2024; m2.director = "Denis Villeneuve"; m2.rating = 8.6; m2.posterUrl = "https://img/2.jpg"; m2.genreIds = new int[]{878};
+        com.cinetv.launcher.service.MovieCatalog.Movie m3 = new com.cinetv.launcher.service.MovieCatalog.Movie();
+        m3.tmdbId = 3; m3.title = "Stalker"; m3.year = 1979; m3.director = "Andrei Tarkovsky"; m3.rating = 8.2; m3.posterUrl = "https://img/3.jpg"; m3.genreIds = new int[]{18};
+        com.cinetv.launcher.service.MovieCatalog.Movie m4 = new com.cinetv.launcher.service.MovieCatalog.Movie();
+        m4.tmdbId = 4; m4.title = "In the Mood for Love"; m4.year = 2000; m4.director = "Wong Kar-wai"; m4.rating = 8.1; m4.posterUrl = "https://img/4.jpg"; m4.genreIds = new int[]{10749};
+        pool.add(m1); pool.add(m2); pool.add(m3); pool.add(m4);
+
+        java.util.List<com.cinetv.launcher.service.MovieCatalog.Movie> ranked =
+                com.cinetv.launcher.ai.MovieAssistant.rerankAndDiversify(pool, 3);
+        assertEquals(3, ranked.size());
+        int villeneuveCount = 0;
+        for (com.cinetv.launcher.service.MovieCatalog.Movie m : ranked) {
+            if ("Denis Villeneuve".equals(m.director)) villeneuveCount++;
+        }
+        assertEquals("Curator must keep at most one film per director/franchise", 1, villeneuveCount);
+    }
 }

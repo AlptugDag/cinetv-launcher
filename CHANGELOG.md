@@ -1,5 +1,15 @@
 # Sürüm notları · Release notes
 
+## 1.0.0.71
+
+- **Animasyon Akıcılığı ve Sıfır Zıplama:** Vitrinde bir DVD kutusunda durulduğunda salınım başlamadan önce oluşan 12px'lik dikey zıplama, ortak `computeCaseTranslationY` geometrisi ve odak geçiş senkronizasyonuyla tamamen giderildi. Açık DVD kutusu için C2 smoothstep girişli, belli belirsiz bir salınım eklendi.
+- **Fotorealistik Gölge ve Optik İyileştirme:** Açık DVD kutusunun sert siyah gölgesi sıfır kenar izli, 2 katmanlı yumuşak Gauss gölgesine dönüştürüldü; yapay yatay anamorphic lens flare oval çubukları kaldırıldı ve kutu plastik parlamaları doğal seviyelere çekildi.
+- **Birleşik Açılış ve Hızlı Yükleme:** Soğuk başlangıç penceresi ile CineTV yükleme ekranı aynı görsel dile kavuşturuldu; görünür DVD kutuları hazır olana kadar yükleme ekranı akıcı biçimde tutulurken arka plan iş parçacığı havuzu genişletilerek öge yüklenme hızı artırıldı.
+- **Uygulama Tepsisi Glow Kırpması:** Uygulama logolarının parıltıları korundu ve `ViewOutlineProvider` + `clipToOutline` ile kutucuk dışına taşmaları tamamen engellendi.
+- **Sola Yaslı, Temaya Özgü Vitrin Başlıkları:** 6 odanın her biri için (özellikle açık renkli `closet` odasında koyu arşiv mürekkebiyle) kendine has mimari şerit, renk ve tipografiye sahip, sola yaslı vitrin başlıkları geri getirildi.
+- **Temaya Uyumlu TTS Altyazı Kapsülü:** Pasif karşılama ve gezinti konuşmalarındaki gereksiz baloncuklar kaldırıldı; aktif asistan yanıtları alt-ortada temaya uyumlu sinematik kapsülde konumlandırıldı.
+- **Gelişmiş Film Öneri Motoru:** `MovieAssistant.rerankAndDiversify` ile yönetmen/seri tekilleştirme, bileşik puanlama ve dönem/tür çeşitliliği dengelemesi eklendi.
+
 ## 1.0.0.70
 
 - **Ekran Kapanırken ve Ekran Koruyucuda TTS Susturma, Proaktif Gamze & Telaffuz İyileştirmeleri (`EmaLightningTts`, `MainActivity`, `TvKeyInterceptorService`, `DeviceTweaks`, `ClockDream`, `ScreensaverActivity`):**

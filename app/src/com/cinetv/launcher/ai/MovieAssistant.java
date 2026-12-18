@@ -749,7 +749,7 @@ public final class MovieAssistant {
         if (!recentTitles.isEmpty()) {
             recentInstruction += " CRITICAL TITLE RULE: DO NOT use or imitate any of these previous shelf titles: [" + recentTitles.replace(";;;", " | ") + "]. ";
         }
-        int askCount = Math.min(28, max + 8);
+        int askCount = Math.min(32, max + 12);
 
         boolean wish = mood != null && !mood.trim().isEmpty();
         String request = "The moment, as the TV knows it (use only these facts; a city, month, weekday, season or time of day "
@@ -788,7 +788,8 @@ public final class MovieAssistant {
                 }));
             }
             List<Movie> resolved = collect(jobs, askCount);
-            resolved = com.cinetv.launcher.service.ShowcaseHistory.filterFresh(ctx, resolved, max);
+            List<Movie> freshPool = com.cinetv.launcher.service.ShowcaseHistory.filterFresh(ctx, resolved, askCount);
+            resolved = rerankAndDiversify(freshPool, max);
             String rawTitle = o.optString("category_title", "");
             String theme = cleanShelfTitle(o.optString("theme", ""));
             String title = cleanShelfTitle(rawTitle);
@@ -807,6 +808,141 @@ public final class MovieAssistant {
         } catch (Throwable t) {
             return null;
         }
+    }
+
+
+    /**
+     * Cinephile showcase re-ranker & diversity interleaver:
+     * <ul>
+     *   <li>Computes composite quality score from rating / IMDb / RT / Letterboxd + poster completeness.</li>
+     *   <li>Enforces strict director and franchise-stem de-clustering (max 1 per director / series stem).</li>
+     *   <li>Applies greedy Maximal Marginal Relevance (MMR) interleaving across decades and genres so
+     *       adjacent DVD cases offer rich visual, tonal, and era variety.</li>
+     * </ul>
+     */
+    public static List<Movie> rerankAndDiversify(List<Movie> candidates, int max) {
+        if (candidates == null || candidates.isEmpty() || max <= 0) return new ArrayList<>();
+        List<Movie> pool = new ArrayList<>();
+        Set<String> seenIds = new HashSet<>();
+        for (Movie m : candidates) {
+            if (m == null) continue;
+            String key = m.imdbId != null && !m.imdbId.isEmpty() ? ("imdb:" + m.imdbId)
+                    : (m.tmdbId > 0 ? ("tmdb:" + m.tmdbId)
+                    : ("t:" + normalizeFranchiseStem(m.coverTitle()) + ":" + m.year));
+            if (seenIds.add(key)) pool.add(m);
+        }
+        if (pool.size() <= 1) return pool;
+
+        List<Movie> selected = new ArrayList<>(Math.min(max, pool.size()));
+        Set<String> usedDirectors = new HashSet<>();
+        Set<String> usedFranchises = new HashSet<>();
+        java.util.Map<Integer, Integer> decadeCounts = new java.util.HashMap<>();
+        java.util.Map<Integer, Integer> genreCounts = new java.util.HashMap<>();
+        List<Movie> remaining = new ArrayList<>(pool);
+        List<Movie> deferred = new ArrayList<>();
+
+        while (selected.size() < max && !remaining.isEmpty()) {
+            int bestIdx = -1;
+            double bestScore = Double.NEGATIVE_INFINITY;
+            int prevDecade = selected.isEmpty() ? -1 : decadeOf(selected.get(selected.size() - 1).year);
+            int prevPrimaryGenre = selected.isEmpty() ? -1 : primaryGenreOf(selected.get(selected.size() - 1));
+
+            for (int i = 0; i < remaining.size(); i++) {
+                Movie m = remaining.get(i);
+                String dir = normalizeDirector(m.director);
+                String fran = normalizeFranchiseStem(m.coverTitle());
+                if ((!dir.isEmpty() && usedDirectors.contains(dir))
+                        || (!fran.isEmpty() && usedFranchises.contains(fran))) {
+                    continue;
+                }
+                double score = baseQualityScore(m);
+                int dec = decadeOf(m.year);
+                if (dec > 0) {
+                    int dc = decadeCounts.containsKey(dec) ? decadeCounts.get(dec) : 0;
+                    if (dc == 0) score += 0.65;        // reward introducing a fresh era
+                    else score -= Math.min(1.5, dc * 0.45);
+                    if (dec == prevDecade) score -= 0.45; // avoid consecutive same-decade clustering
+                }
+                int pg = primaryGenreOf(m);
+                if (pg > 0) {
+                    int gc = genreCounts.containsKey(pg) ? genreCounts.get(pg) : 0;
+                    if (gc == 0) score += 0.35;
+                    else score -= Math.min(1.0, gc * 0.25);
+                    if (pg == prevPrimaryGenre) score -= 0.30;
+                }
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestIdx = i;
+                }
+            }
+            if (bestIdx < 0) {
+                deferred.addAll(remaining);
+                remaining.clear();
+                break;
+            }
+            Movie pick = remaining.remove(bestIdx);
+            selected.add(pick);
+            String dir = normalizeDirector(pick.director);
+            if (!dir.isEmpty()) usedDirectors.add(dir);
+            String fran = normalizeFranchiseStem(pick.coverTitle());
+            if (!fran.isEmpty()) usedFranchises.add(fran);
+            int dec = decadeOf(pick.year);
+            if (dec > 0) decadeCounts.put(dec, (decadeCounts.containsKey(dec) ? decadeCounts.get(dec) : 0) + 1);
+            int pg = primaryGenreOf(pick);
+            if (pg > 0) genreCounts.put(pg, (genreCounts.containsKey(pg) ? genreCounts.get(pg) : 0) + 1);
+        }
+
+        // Only if the candidate pool was too narrow to fill `max` without relaxing constraints, top up by quality
+        if (selected.size() < max && !deferred.isEmpty()) {
+            Collections.sort(deferred, (a, b) -> Double.compare(baseQualityScore(b), baseQualityScore(a)));
+            for (Movie m : deferred) {
+                if (selected.size() >= max) break;
+                selected.add(m);
+            }
+        }
+        return selected;
+    }
+
+    private static double baseQualityScore(Movie m) {
+        double rating = m.imdbScore > 0 ? m.imdbScore : (m.rating > 0 ? m.rating : 6.8);
+        double score = rating;
+        if (m.rtScore > 0) score += (m.rtScore - 65) * 0.015;
+        if (m.letterboxdScore > 0) score += (m.letterboxdScore - 3.3) * 0.75;
+        // Prefer films with complete high-res poster art so every showcase DVD case is crisp
+        if (m.posterUrl != null && !m.posterUrl.trim().isEmpty()) score += 0.80;
+        // Gentle cinephile appreciation for pre-2012 classics so modern recency bias never dominates
+        if (m.year >= 1950 && m.year <= 2011) score += 0.25;
+        return score;
+    }
+
+    private static int decadeOf(int year) {
+        return (year >= 1920 && year <= 2099) ? (year / 10) * 10 : -1;
+    }
+
+    private static int primaryGenreOf(Movie m) {
+        return (m != null && m.genreIds != null && m.genreIds.length > 0) ? m.genreIds[0] : -1;
+    }
+
+    private static String normalizeDirector(String director) {
+        if (director == null) return "";
+        String d = director.trim().toLowerCase(Locale.ROOT);
+        int comma = d.indexOf(',');
+        if (comma > 0) d = d.substring(0, comma).trim();
+        return d;
+    }
+
+    static String normalizeFranchiseStem(String title) {
+        if (title == null) return "";
+        String s = title.trim().toLowerCase(Locale.ROOT);
+        // Strip subtitle after ':' or ' - '
+        int colon = s.indexOf(':');
+        if (colon >= 3) s = s.substring(0, colon);
+        int dash = s.indexOf(" - ");
+        if (dash >= 3) s = s.substring(0, dash);
+        // Strip trailing sequel markers like "part ii", "chapter 2", "2", "iii", "iv"
+        s = s.replaceAll("\\s+(part|chapter|vol\\.?|volume)\\s+[0-9ivx]+$", "");
+        s = s.replaceAll("\\s+([0-9]+|ii|iii|iv|v|vi)$", "");
+        return s.replaceAll("[^\\p{L}\\p{Nd}]+", " ").trim();
     }
 
     /**

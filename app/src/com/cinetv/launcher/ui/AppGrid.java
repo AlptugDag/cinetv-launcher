@@ -284,17 +284,23 @@ public class AppGrid {
         frame.setElevation(UiKit.pxf(18));
         frame.setTranslationZ(UiKit.pxf(12));
 
+        // All logo glows, focus halos, and specular sheens stay strictly clipped inside the tile's rounded box.
+        final FrameLayout face = new FrameLayout(ctx);
+        face.setClipChildren(true);
+        face.setClipToPadding(true);
+        face.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, android.graphics.Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), UiKit.pxf(22));
+            }
+        });
+        face.setClipToOutline(true);
+
         final ImageView bloom = new ImageView(ctx);
         bloom.setScaleType(ImageView.ScaleType.FIT_XY);
         bloom.setAlpha(0f);
-        FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
-                UiKit.px(TILE_W) + Glow.padH(UiKit.px(BLOOM_PAD)) * 2, UiKit.px(TILE_H) + UiKit.px(BLOOM_PAD) * 2, Gravity.CENTER);
-        blp.setMargins(-Glow.padH(UiKit.px(BLOOM_PAD)), -UiKit.px(BLOOM_PAD), -Glow.padH(UiKit.px(BLOOM_PAD)), -UiKit.px(BLOOM_PAD));
-        frame.addView(bloom, blp);
+        face.addView(bloom, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        // Artwork and bevel are cached together as one GPU texture; the bloom stays outside the layer
-        // because it spreads beyond the tile. Moving the shelf then costs one quad per tile.
-        final FrameLayout face = new FrameLayout(ctx);
         final ImageView art = new ImageView(ctx);
         art.setScaleType(ImageView.ScaleType.FIT_XY);
         art.setImageDrawable(item.bannerDrawable);
@@ -515,15 +521,22 @@ public class AppGrid {
         frame.setClipToPadding(false);
         frame.setCameraDistance(ctx.getResources().getDisplayMetrics().density * 2800f);
 
+        final FrameLayout face = new FrameLayout(ctx);
+        face.setClipChildren(true);
+        face.setClipToPadding(true);
+        face.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, android.graphics.Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), UiKit.pxf(22));
+            }
+        });
+        face.setClipToOutline(true);
+
         final ImageView bloom = new ImageView(ctx);
         bloom.setScaleType(ImageView.ScaleType.FIT_XY);
         bloom.setAlpha(0f);
-        FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
-                UiKit.px(TILE_W) + Glow.padH(UiKit.px(BLOOM_PAD)) * 2, UiKit.px(TILE_H) + UiKit.px(BLOOM_PAD) * 2, Gravity.CENTER);
-        blp.setMargins(-Glow.padH(UiKit.px(BLOOM_PAD)), -UiKit.px(BLOOM_PAD), -Glow.padH(UiKit.px(BLOOM_PAD)), -UiKit.px(BLOOM_PAD));
-        frame.addView(bloom, blp);
+        face.addView(bloom, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        final FrameLayout face = new FrameLayout(ctx);
         final ImageView art = new ImageView(ctx);
         art.setScaleType(ImageView.ScaleType.FIT_XY);
         art.setImageDrawable(AppArtwork.createAddCard(ctx));

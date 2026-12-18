@@ -49,7 +49,7 @@ public class PosterShelf extends FrameLayout {
     public void setMotionListener(MotionListener l) { this.motionListener = l; }
 
     // below the render thread: covers fill in between frames instead of competing with them
-    private static final ExecutorService baker = Executors.newFixedThreadPool(Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors() - 1)), r -> new Thread(() -> {
+    private static final ExecutorService baker = Executors.newFixedThreadPool(Math.max(3, Math.min(6, Runtime.getRuntime().availableProcessors())), r -> new Thread(() -> {
         android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND + android.os.Process.THREAD_PRIORITY_MORE_FAVORABLE);
         r.run();
     }, "cinetv-case-bake"));
@@ -137,6 +137,35 @@ public class PosterShelf extends FrameLayout {
     private long nextCaseRevealUptimeMs = 0L;
     private final java.util.Map<Integer, DvdCase> pendingRevealCases = new java.util.LinkedHashMap<>();
 
+    private Runnable readyCallback;
+    private int readyTargetCount = 0;
+
+    /** Registers a one-shot callback invoked as soon as {@code minVisibleCases} DVD cases are baked and ready. */
+    public void notifyWhenReady(int minVisibleCases, Runnable onReady) {
+        this.readyTargetCount = Math.max(1, minVisibleCases);
+        this.readyCallback = onReady;
+        checkReadyCallback();
+    }
+
+    /** Counts how many DVD cases currently have baked artwork ready to display. */
+    public int loadedCaseCount() {
+        int loaded = 0;
+        for (DvdCaseView v : cases) {
+            if (v.dvdCase() != null) loaded++;
+        }
+        return loaded;
+    }
+
+    private void checkReadyCallback() {
+        if (readyCallback == null) return;
+        int need = Math.min(readyTargetCount, Math.max(1, cases.size()));
+        if (loadedCaseCount() >= need) {
+            Runnable cb = readyCallback;
+            readyCallback = null;
+            cb.run();
+        }
+    }
+
     /** True once at least one DVD case on the shelf has finished loading and is visible. */
     public boolean hasAnyLoadedCase() {
         for (DvdCaseView v : cases) {
@@ -193,6 +222,7 @@ public class PosterShelf extends FrameLayout {
         long stepMs = PerformanceProfile.lowProfile(getContext()) ? 85L : 65L;
         nextCaseRevealUptimeMs = startAt + stepMs;
         v.setCase(dvd, delayMs);
+        checkReadyCallback();
         layoutCases();
         if (slot == index && hasFocus() && listener != null) {
             listener.onFocusCase(v, dvd.accent);
@@ -1109,7 +1139,10 @@ public class PosterShelf extends FrameLayout {
         swayAnim.setInterpolator(new android.view.animation.LinearInterpolator());
         swayAnim.addUpdateListener(a -> {
             sway = Math.max(0.001f, (System.nanoTime() - swayStartNs) / 1e9f);
-            if ((anim == null || !anim.isRunning()) && !hasAnyActiveHover() && asCases && index >= 0 && index < cases.size()) {
+            boolean blendSettled = (focusBlendAnim == null || !focusBlendAnim.isRunning())
+                    && Math.abs(focusBlend - (hasFocus() ? 1f : 0f)) < 0.002f;
+            if (blendSettled && (anim == null || !anim.isRunning()) && !hasAnyActiveHover()
+                    && asCases && index >= 0 && index < cases.size()) {
                 updateFocusedCaseSwayOnly();
             } else {
                 layoutCases();
@@ -1166,15 +1199,28 @@ public class PosterShelf extends FrameLayout {
 
     private final float[] swayState = new float[8];
 
+    /**
+     * Single canonical Y-position formula shared by both {@link #layoutCases()} and
+     * {@link #updateFocusedCaseSwayOnly()} so starting or stopping the 3D sway animation
+     * never causes a single-pixel vertical jump.
+     */
+    public static float computeCaseTranslationY(int shelfH, int caseH, float bowPx, float restSeatY,
+                                                float lift, float pullArcY, float hoverSlideY, float swayLiftY,
+                                                float baseOffsetPx, float liftOffsetPx, float minSwayLiftPx) {
+        return (shelfH - caseH) / 2f + (baseOffsetPx - bowPx) + restSeatY
+                - liftOffsetPx * lift + pullArcY + hoverSlideY + Math.max(minSwayLiftPx, swayLiftY);
+    }
+
     private void updateFocusedCaseSwayOnly() {
         if (index < 0 || index >= cases.size()) return;
         int w = getWidth(), h = getHeight();
         DvdCaseView v = cases.get(index);
         boolean focused = hasFocus();
-        float focusScale = focused ? layoutFocusScale : 0.91f;
-        float centerYaw = focused ? PROFILE_ANGLE : -44f;
-        float dim = focused ? 1f : 0.93f;
-        float lift = focused ? 1f : 0f;
+        float fb = Math.max(0f, Math.min(1f, focusBlend));
+        float focusScale = 0.91f + (layoutFocusScale - 0.91f) * fb;
+        float centerYaw = -54f + (PROFILE_ANGLE - (-54f)) * fb;
+        float dim = 0.93f + 0.07f * fb;
+        float lift = fb;
         float baseTilt = spatial ? (7.0f - 1.2f * lift) : 0f;
         compute3dSway(swayState);
         if (w > 0 && h > 0) {
@@ -1182,9 +1228,10 @@ public class PosterShelf extends FrameLayout {
             int vh = v.getHeight() > 0 ? v.getHeight() : v.viewHeight();
             float anchor = w * 0.5f;
             float bow = spatial ? UiKit.pxf(5f) : 0f;
-            float restSeatY = focused ? 0f : UiKit.pxf(2.5f);
+            float restSeatY = UiKit.pxf(2.5f) * (1f - fb);
             v.setTranslationX(anchor + swayState[4] - vw / 2f);
-            v.setTranslationY((h - vh) / 2f + (UiKit.pxf(5f) - bow) + restSeatY - UiKit.pxf(18f) * lift + swayState[5]);
+            v.setTranslationY(computeCaseTranslationY(h, vh, bow, restSeatY, lift, 0f, 0f, swayState[5],
+                    UiKit.pxf(7f), UiKit.pxf(8f), -UiKit.pxf(3f)));
         }
         v.setGlint(swayState[6]);
         v.setRoll(swayState[2]);
@@ -1411,7 +1458,7 @@ public class PosterShelf extends FrameLayout {
             v.setTranslationX(x + neighborPartX + swayShiftX - vw / 2f);
             float hoverSlideY = -UiKit.pxf(10f) * hv;
             float restSeatY = UiKit.pxf(2.5f) * (1f - Math.max(fbClamped, hv));
-            v.setTranslationY((h - vh) / 2f + (UiKit.pxf(7f) - bow) + restSeatY - UiKit.pxf(8f) * lift + pullArcY + hoverSlideY + Math.max(-UiKit.pxf(3f), swayLiftY));
+            v.setTranslationY(computeCaseTranslationY(h, vh, bow, restSeatY, lift, pullArcY, hoverSlideY, swayLiftY, UiKit.pxf(7f), UiKit.pxf(8f), -UiKit.pxf(3f)));
             float centerRestBump = 10f * Math.max(0f, 1f - ad) * fbClamped;
             v.setTranslationZ(100f - ad * 10f + centerRestBump + 48f * lift + 25f * hv);
             v.setDepthBlur(blur);

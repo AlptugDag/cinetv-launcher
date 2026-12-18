@@ -109,6 +109,8 @@ public class DvdOpeningView extends View {
     private ValueAnimator anim;
     private ValueAnimator hoverAnim;
     private float hoverPhase;
+    private long hoverStartedMs;
+    private static Bitmap softShadowBitmap;
     private Callback callback;
     private float spin;
     private Shader roomGlow, anamorphicWideGlow, anamorphicCoreGlow, discGlow, sheen, mirrorSheen, trayShade;
@@ -413,15 +415,18 @@ public class DvdOpeningView extends View {
         int discSize = Math.round(Math.min(caseW, caseH) * 0.88f);
         disc = bakeDisc(getContext(), dvd.cover, movie.coverTitle(), discSize);
         int vividGlow = vividFilmAccent(accent);
-        roomGlow = new RadialGradient(w / 2f, h / 2f, h * 0.72f,
-                new int[]{UiKit.withAlpha(vividGlow, 68), Color.argb(42, 14, 165, 245), Color.TRANSPARENT},
-                new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP);
-        anamorphicWideGlow = new LinearGradient(w * 0.04f, h * 0.5f, w * 0.96f, h * 0.5f,
-                new int[]{Color.TRANSPARENT, Color.argb(42, 14, 165, 233), Color.argb(96, 56, 189, 248), Color.argb(42, 14, 165, 233), Color.TRANSPARENT},
-                new float[]{0f, 0.24f, 0.50f, 0.76f, 1f}, Shader.TileMode.CLAMP);
-        anamorphicCoreGlow = new LinearGradient(w * 0.16f, h * 0.5f, w * 0.84f, h * 0.5f,
-                new int[]{Color.TRANSPARENT, Color.argb(48, 125, 211, 252), Color.argb(115, 224, 242, 254), Color.argb(48, 125, 211, 252), Color.TRANSPARENT},
+        int softFilmHalo = SpatialOptics.blendArgb(vividGlow, 0xFF1E293B, 0.45f);
+        roomGlow = new RadialGradient(w / 2f, h / 2f, h * 0.68f,
+                new int[]{UiKit.withAlpha(softFilmHalo, 44), UiKit.withAlpha(softFilmHalo, 16), Color.TRANSPARENT},
+                new float[]{0f, 0.46f, 1f}, Shader.TileMode.CLAMP);
+        // Physically restrained optical rim streak harmonized with the film's own color (zero synthetic cyan oval)
+        int streakTint = SpatialOptics.blendArgb(vividGlow, Color.WHITE, 0.42f);
+        anamorphicWideGlow = new LinearGradient(w * 0.12f, h * 0.5f, w * 0.88f, h * 0.5f,
+                new int[]{Color.TRANSPARENT, UiKit.withAlpha(streakTint, 12), UiKit.withAlpha(streakTint, 22), UiKit.withAlpha(streakTint, 12), Color.TRANSPARENT},
                 new float[]{0f, 0.28f, 0.50f, 0.72f, 1f}, Shader.TileMode.CLAMP);
+        anamorphicCoreGlow = new LinearGradient(w * 0.28f, h * 0.5f, w * 0.72f, h * 0.5f,
+                new int[]{Color.TRANSPARENT, UiKit.withAlpha(Color.WHITE, 14), UiKit.withAlpha(Color.WHITE, 26), UiKit.withAlpha(Color.WHITE, 14), Color.TRANSPARENT},
+                new float[]{0f, 0.30f, 0.50f, 0.70f, 1f}, Shader.TileMode.CLAMP);
         discGlowR = discSize * 1.06f * 0.62f;
         discGlow = new RadialGradient(0, 0, discGlowR, new int[]{UiKit.withAlpha(vividGlow, 155), Color.TRANSPARENT}, null, Shader.TileMode.CLAMP);
         // Subtle satin metallic under-sheen across the silkscreened disc label (never loud/cartoonish)
@@ -485,12 +490,28 @@ public class DvdOpeningView extends View {
         return new float[]{dx, dy, tilt};
     }
 
+    /** Pre-baked feathered Gaussian drop-shadow 9-style sprite for photorealistic soft penumbra on all TV GPUs. */
+    private static synchronized Bitmap ensureSoftShadowBitmap() {
+        if (softShadowBitmap != null && !softShadowBitmap.isRecycled()) return softShadowBitmap;
+        int sw = 160, sh = 120;
+        Bitmap bmp = Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(bmp);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        // Core shadow body inset 36x32px inside 160x120 so 3-pass radius-10 Gaussian bokeh reaches pure 0 alpha before edges
+        p.setColor(Color.argb(230, 1, 2, 5));
+        c.drawRoundRect(new RectF(36f, 32f, sw - 36f, sh - 32f), 8f, 8f, p);
+        Blur.opticalBokeh(bmp, 10, 3);
+        softShadowBitmap = bmp;
+        return bmp;
+    }
+
     private void startHoverFloat() {
         stopHoverFloat();
         if (MotionChoreographer.reduced(getContext())) return;
         hoverPhase = 0f;
+        hoverStartedMs = android.os.SystemClock.uptimeMillis();
         hoverAnim = ValueAnimator.ofFloat(0f, (float) (Math.PI * 2.0));
-        hoverAnim.setDuration(8200L);
+        hoverAnim.setDuration(9600L);
         hoverAnim.setRepeatCount(ValueAnimator.INFINITE);
         hoverAnim.setRepeatMode(ValueAnimator.RESTART);
         hoverAnim.setInterpolator(new LinearInterpolator());
@@ -791,30 +812,21 @@ public class DvdOpeningView extends View {
             fill.setAlpha(Math.round(255f * roomDim));
             canvas.drawRect(0, 0, w, h, fill);
 
-            if (anamorphicWideGlow != null) {
-                float flMidY = h * 0.50f;
-                float wideHalfH = h * 0.030f;
-                anamorphicRect.set(w * 0.04f, flMidY - wideHalfH, w * 0.96f, flMidY + wideHalfH);
-                fill.setShader(anamorphicWideGlow);
-                fill.setAlpha(Math.round(220f * roomDim));
-                canvas.drawOval(anamorphicRect, fill);
-
-                float coreHalfH = h * 0.0065f;
-                anamorphicRect.set(w * 0.16f, flMidY - coreHalfH, w * 0.84f, flMidY + coreHalfH);
-                fill.setShader(anamorphicCoreGlow);
-                fill.setAlpha(Math.round(215f * roomDim));
-                canvas.drawOval(anamorphicRect, fill);
-            }
+            // Physically grounded room bloom only (no artificial horizontal oval lens-flare bars behind the case)
             fill.setShader(null);
             fill.setAlpha(255);
         }
 
         float caseH = this.caseH, caseW = this.caseW;
-        // Single smooth horizontal trajectory from shelf center to open-centered position + gentle weightless hover float
-        float hoverWeight = (play < 0 && !closing && hoverAnim != null && hoverAnim.isRunning()) ? open : 0f;
-        float floatX = (float) Math.sin(hoverPhase * 0.5f) * UiKit.pxf(0.8f) * hoverWeight;
-        float floatY = (float) Math.sin(hoverPhase) * UiKit.pxf(2.0f) * hoverWeight;
-        float floatTilt = (landscape ? 0f : (float) Math.cos(hoverPhase + 0.55f) * 0.16f * hoverWeight);
+        // Whisper-subtle, barely-perceptible breathing oscillation while open, with smooth C2 ramp-in (zero jump)
+        float hoverRamp = hoverStartedMs > 0
+                ? clamp((android.os.SystemClock.uptimeMillis() - hoverStartedMs) / 1400f) : 0f;
+        float smoothRamp = hoverRamp * hoverRamp * (3f - 2f * hoverRamp);
+        float hoverWeight = (play < 0 && !closing && hoverAnim != null && hoverAnim.isRunning())
+                ? (open * smoothRamp) : 0f;
+        float floatX = (float) Math.sin(hoverPhase) * UiKit.pxf(0.65f) * hoverWeight;
+        float floatY = (float) Math.sin(hoverPhase) * UiKit.pxf(1.45f) * hoverWeight;
+        float floatTilt = (landscape ? 0f : (float) Math.sin(hoverPhase + 0.65f) * 0.24f * hoverWeight);
         float tx = w / 2f + caseW / 2f * open;
         float cx = from.centerX() + (w / 2f - from.centerX()) * fly + (tx - w / 2f) + floatX;
         float arcLiftY = -UiKit.pxf(16) * (float) Math.sin(fly * Math.PI);
@@ -848,16 +860,31 @@ public class DvdOpeningView extends View {
             }
             if (open > 0.004f) {
                 float spineW = cw * 0.054f * open;
-                // Dynamic breathing drop shadow under both leaves and central spine of the gently hovering open case
-                float liftNorm = -floatY / Math.max(1f, UiKit.pxf(2.0f)); // +1 when floating higher
-                float shSpread = UiKit.pxf(5.5f) * liftNorm;
-                int shAlpha = Math.max(85, Math.min(165, Math.round((135f - liftNorm * 22f) * open * (caseAlpha / 255f))));
-                caseShadowPaint.setColor(Color.argb(shAlpha, 0, 0, 0));
-                caseShadowRect.set(left - spineW - cw * open * 0.96f - shSpread,
-                        top + ch * 0.042f - floatY * 0.45f,
-                        left + cw + cw * 0.015f + shSpread,
-                        top + ch + ch * 0.062f - floatY * 0.35f + Math.max(0f, shSpread));
-                canvas.drawRoundRect(caseShadowRect, cw * 0.04f, cw * 0.04f, caseShadowPaint);
+                // Photorealistic 2-layer feathered Gaussian drop shadow (wide soft ambient penumbra + tight grounded umbra)
+                Bitmap shadowBmp = ensureSoftShadowBitmap();
+                float liftNorm = -floatY / Math.max(1f, UiKit.pxf(1.5f));
+                float alphaFactor = open * (caseAlpha / 255f);
+                float caseL = left - spineW - cw * open * 0.98f;
+                float caseR = left + cw;
+                float caseSpanW = Math.max(cw, caseR - caseL);
+                caseShadowPaint.setFilterBitmap(true);
+
+                // Layer 1: Wide diffused ambient occlusion penumbra (feathers seamlessly with zero hard border)
+                float penPadX = caseSpanW * 0.28f + UiKit.pxf(6f) * Math.max(0f, liftNorm);
+                float penPadY = ch * 0.32f + UiKit.pxf(4f) * Math.max(0f, liftNorm);
+                caseShadowPaint.setAlpha(Math.max(0, Math.min(255, Math.round((124f - liftNorm * 10f) * alphaFactor))));
+                caseShadowRect.set(caseL - penPadX, top - penPadY * 0.65f + ch * 0.065f,
+                        caseR + penPadX + caseSpanW * 0.015f, top + ch + penPadY + ch * 0.085f);
+                canvas.drawBitmap(shadowBmp, null, caseShadowRect, caseShadowPaint);
+
+                // Layer 2: Grounded directional umbra directly behind both open leaves and spine crease
+                float umbPadX = caseSpanW * 0.16f;
+                float umbPadY = ch * 0.21f;
+                caseShadowPaint.setAlpha(Math.max(0, Math.min(255, Math.round((148f - liftNorm * 12f) * alphaFactor))));
+                caseShadowRect.set(caseL - umbPadX, top - umbPadY * 0.72f + ch * 0.028f,
+                        caseR + umbPadX + caseSpanW * 0.008f, top + ch + umbPadY * 0.85f + ch * 0.038f);
+                canvas.drawBitmap(shadowBmp, null, caseShadowRect, caseShadowPaint);
+                caseShadowPaint.setAlpha(255);
                 drawTray(canvas, left, top, cw, ch, open);
                 if (play < 0 && disc != null && !landscape) drawDisc(canvas, x, y, size, rise);
                 drawSpineGutter(canvas, left - spineW, top, spineW, ch, open);

@@ -1,17 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The window Android shows while CineTV starts: exactly the opening's first frame (black, the red glow at the
-     heartbeat's rest size and strength, the logo), so the animated opening runs on from it without a jump. -->
+<!-- Matches HomeScreen.buildSplash exactly (#050608 obsidian + subtle cinema radial aura + CineTV mark)
+     so cold-start and in-app loading screen are visually unified without any flash or jump. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@android:color/black" />
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#050608" />
+        </shape>
+    </item>
     <item>
         <shape android:shape="rectangle">
             <gradient
                 android:type="radial"
-                android:gradientRadius="44%p"
+                android:gradientRadius="48%p"
                 android:centerX="0.5"
                 android:centerY="0.5"
-                android:startColor="#52EB1223"
-                android:centerColor="#1EB40019"
+                android:startColor="#22DC2036"
+                android:centerColor="#122A2E3E"
                 android:endColor="#00000000" />
         </shape>
     </item>

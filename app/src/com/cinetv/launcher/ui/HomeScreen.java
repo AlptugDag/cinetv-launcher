@@ -494,10 +494,10 @@ public class HomeScreen {
         shelfHeaderRow = new FrameLayout(ctx);
         shelfHeaderRow.setClipChildren(false);
         shelfHeaderRow.setClipToPadding(false);
-        shelfHeaderRow.setTranslationZ(220f);
-        shelfHeaderRow.setMinimumHeight(UiKit.px(44));
+        shelfHeaderRow.setTranslationZ(320f);
+        shelfHeaderRow.setMinimumHeight(UiKit.px(46));
         shelfHeaderRow.addView(shelfLabel, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.START | Gravity.CENTER_VERTICAL));
         FrameLayout.LayoutParams nblp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END | Gravity.CENTER_VERTICAL);
         nblp.rightMargin = UiKit.px(12);
@@ -1842,9 +1842,11 @@ public class HomeScreen {
         }
 
         if (held) {
-            splash.postDelayed(splashSheenAgain, 2100L);
+            splash.postDelayed(splashSheenAgain, 2000L);
+            splash.postDelayed(splashSheenAgain, 4000L);
         }
-        long maxHold = held ? 3200L : 1950L;
+        // Hold longer during cold boot / full load so all visible DVD cases & dock cards are ready when revealed
+        long maxHold = held ? 6200L : 2100L;
         splash.postDelayed(autoReleaseSplash, maxHold);
     }
 
@@ -2187,10 +2189,10 @@ public class HomeScreen {
             headerBar.setPadding(UiKit.px(10), UiKit.px(8), UiKit.px(10), UiKit.px(6));
         }
 
-        // Keep the 3D showcase title proudly clear below the header and above the DVD shelf in every room.
+        // Keep the 3D showcase title left-aligned and proudly clear above the DVD shelf in every room.
         if (shelfHeaderLp != null && shelfHeaderRow != null) {
-            shelfHeaderLp.gravity = Gravity.CENTER_HORIZONTAL;
-            shelfHeaderLp.setMargins(0, UiKit.px(2), 0, UiKit.px(20));
+            shelfHeaderLp.gravity = Gravity.START;
+            shelfHeaderLp.setMargins(0, UiKit.px(2), 0, UiKit.px(16));
             shelfHeaderRow.setLayoutParams(shelfHeaderLp);
         }
 
@@ -2302,77 +2304,109 @@ public class HomeScreen {
         showBubble(ctx.getString(R.string.assistant_thinking), true, 30000);
     }
 
-    /** Docks aiCard cleanly on the upper-right below the header buttons so the center showcase title never gets obscured. */
+    /** Docks aiCard cleanly as a cinema-subtitle capsule centered at the bottom edge (never overlapping shelf or title). */
     public void updateAiCardPosition() {
         if (aiCard == null || root == null) return;
-        View anchor = rightGroup != null && rightGroup.getWidth() > 0 ? rightGroup : searchBox;
-        if (anchor == null) return;
-        int[] rootLoc = new int[2];
-        int[] ancLoc = new int[2];
-        root.getLocationInWindow(rootLoc);
-        anchor.getLocationInWindow(ancLoc);
-        int rootW = root.getWidth();
-        int rightEdge = ancLoc[0] - rootLoc[0] + anchor.getWidth();
-        int targetRight = (rootW > 0 && rightEdge > 0) ? Math.max(UiKit.px(32), rootW - rightEdge) : UiKit.px(74);
-        int targetTop = Math.max(UiKit.px(96), ancLoc[1] - rootLoc[1] + anchor.getHeight() + UiKit.px(12));
-        int availW = anchor.getWidth() > 0 ? anchor.getWidth() : UiKit.px(440);
-        int targetWidth = Math.max(UiKit.px(340), Math.min(UiKit.px(480), availW + UiKit.px(48)));
         ViewGroup.LayoutParams vlp = aiCard.getLayoutParams();
         if (vlp instanceof FrameLayout.LayoutParams) {
             FrameLayout.LayoutParams flp = (FrameLayout.LayoutParams) vlp;
-            flp.gravity = Gravity.TOP | Gravity.END;
-            flp.leftMargin = 0;
-            flp.rightMargin = targetRight;
-            flp.topMargin = targetTop;
-            flp.width = targetWidth;
+            flp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+            flp.leftMargin = UiKit.px(48);
+            flp.rightMargin = UiKit.px(48);
+            flp.topMargin = 0;
+            flp.bottomMargin = UiKit.px(26);
+            flp.width = ViewGroup.LayoutParams.WRAP_CONTENT;
             aiCard.setLayoutParams(flp);
         }
     }
 
-    /** Shows an answer; {@code staysMs} after which it leaves unless {@link #hideAiCardSoon} is called first. */
+    /** Shows an interactive AI/search subtitle pill harmonized with the active room theme. */
     public void showBubble(CharSequence text, boolean thinking, long staysMs) {
         updateAiCardPosition();
-        if (rightGroup != null && rightGroup.getWidth() <= 0) {
-            rightGroup.post(this::updateAiCardPosition);
-        } else if (searchBox != null && searchBox.getWidth() <= 0) {
-            searchBox.post(this::updateAiCardPosition);
-        }
         aiCard.removeAllViews();
+        String tid = currentTheme != null && currentTheme.id != null ? currentTheme.id : "glass";
+        boolean isCloset = "closet".equalsIgnoreCase(tid);
+        int bgCol, borderCol, inkCol, orbA, orbB;
+        if (isCloset) {
+            bgCol = Color.argb(238, 248, 245, 238);
+            borderCol = Color.argb(140, 140, 90, 60);
+            inkCol = thinking ? Color.parseColor("#57534E") : Color.parseColor("#1C1917");
+            orbA = Color.parseColor("#B45309");
+            orbB = Color.parseColor("#8C5A3C");
+        } else if ("cinema".equalsIgnoreCase(tid)) {
+            bgCol = Color.argb(232, 34, 10, 16);
+            borderCol = Color.argb(150, 234, 179, 8);
+            inkCol = thinking ? Color.parseColor("#E5D5B5") : Color.parseColor("#FFF8E7");
+            orbA = Color.parseColor("#F59E0B");
+            orbB = Color.parseColor("#DC2626");
+        } else if ("redcarpet".equalsIgnoreCase(tid)) {
+            bgCol = Color.argb(234, 42, 8, 16);
+            borderCol = Color.argb(165, 245, 158, 11);
+            inkCol = thinking ? Color.parseColor("#FDE68A") : Color.parseColor("#FFFBEB");
+            orbA = Color.parseColor("#FBBF24");
+            orbB = Color.parseColor("#E11D48");
+        } else if ("neon".equalsIgnoreCase(tid)) {
+            bgCol = Color.argb(228, 10, 12, 28);
+            borderCol = Color.argb(175, 34, 211, 238);
+            inkCol = thinking ? Color.parseColor("#A5F3FC") : Color.parseColor("#F0FDFA");
+            orbA = Color.parseColor("#22D3EE");
+            orbB = Color.parseColor("#EC4899");
+        } else if ("metal".equalsIgnoreCase(tid)) {
+            bgCol = Color.argb(232, 22, 26, 34);
+            borderCol = Color.argb(145, 203, 213, 225);
+            inkCol = thinking ? Color.parseColor("#CBD5E1") : Color.parseColor("#F8FAFC");
+            orbA = Color.parseColor("#E2E8F0");
+            orbB = Color.parseColor("#64748B");
+        } else {
+            bgCol = Color.argb(226, 12, 20, 36);
+            borderCol = Color.argb(140, 125, 211, 252);
+            inkCol = thinking ? Color.parseColor("#BAE6FD") : Color.parseColor("#F8FAFC");
+            orbA = Color.parseColor("#38BDF8");
+            orbB = Color.parseColor("#818CF8");
+        }
+
         LinearLayout card = new LinearLayout(ctx);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding(UiKit.px(24), UiKit.px(14), UiKit.px(28), UiKit.px(16));
-        card.setBackground(new Glass(card, UiKit.pxf(24), Glass.Style.PANEL));
+        card.setPadding(UiKit.px(22), UiKit.px(12), UiKit.px(26), UiKit.px(12));
+        android.graphics.drawable.GradientDrawable pillBg = new android.graphics.drawable.GradientDrawable();
+        pillBg.setCornerRadius(UiKit.pxf(28));
+        pillBg.setColor(bgCol);
+        pillBg.setStroke(Math.max(1, UiKit.px(1.5f)), borderCol);
+        card.setBackground(pillBg);
+        card.setElevation(UiKit.pxf(18));
+
         View orb = new View(ctx);
         android.graphics.drawable.GradientDrawable od = new android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                new int[]{Color.parseColor("#F472B6"), Color.parseColor("#A78BFA"), Color.parseColor("#22D3EE")});
+                new int[]{orbA, orbB});
         od.setShape(android.graphics.drawable.GradientDrawable.OVAL);
         orb.setBackground(od);
-        int orbSize = UiKit.px(24);
+        int orbSize = UiKit.px(16);
         LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(orbSize, orbSize);
-        olp.setMargins(0, 0, UiKit.px(16), 0);
+        olp.setMargins(0, 0, UiKit.px(14), 0);
         card.addView(orb, olp);
         if (thinking) {
-            orb.animate().scaleX(0.7f).scaleY(0.7f).setDuration(600).withEndAction(new Runnable() {
+            orb.animate().scaleX(0.68f).scaleY(0.68f).setDuration(600).withEndAction(new Runnable() {
                 boolean in = true;
                 @Override public void run() {
                     if (aiCard.getVisibility() != View.VISIBLE || orb.getParent() == null) return;
                     in = !in;
-                    orb.animate().scaleX(in ? 0.7f : 1f).scaleY(in ? 0.7f : 1f).setDuration(600).withEndAction(this).start();
+                    orb.animate().scaleX(in ? 0.68f : 1f).scaleY(in ? 0.68f : 1f).setDuration(600).withEndAction(this).start();
                 }
             }).start();
         }
-        TextView a = UiKit.label(ctx, 16, thinking ? UiKit.INK_DIM : UiKit.INK);
+        TextView a = UiKit.label(ctx, 16, inkCol);
         a.setText(text);
-        a.setLineSpacing(UiKit.pxf(4), 1f);
-        card.addView(a, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        aiCard.addView(card, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        a.setMaxWidth(UiKit.px(740));
+        a.setLineSpacing(UiKit.pxf(3), 1f);
+        card.addView(a, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        aiCard.addView(card, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL));
         aiCard.setTranslationZ(900f);
         if (aiCard.getVisibility() != View.VISIBLE) {
             aiCard.setVisibility(View.VISIBLE);
             aiCard.setAlpha(0f);
-            aiCard.setTranslationY(-UiKit.pxf(14));
+            aiCard.setTranslationY(UiKit.pxf(14));
             aiCard.animate().alpha(1f).translationY(0).setDuration(220).start();
         }
         aiCard.removeCallbacks(hideAi);

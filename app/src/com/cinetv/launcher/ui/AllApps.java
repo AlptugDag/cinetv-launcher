@@ -312,15 +312,23 @@ public final class AllApps {
         frame.setRotationY(restRotY);
         frame.setRotationX(restRotX);
 
+        int bp = UiKit.px(BLOOM_PAD);
+        final FrameLayout face = new FrameLayout(ctx);
+        face.setClipChildren(true);
+        face.setClipToPadding(true);
+        face.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, android.graphics.Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), UiKit.pxf(20));
+            }
+        });
+        face.setClipToOutline(true);
+
         final ImageView bloom = new ImageView(ctx);
         bloom.setScaleType(ImageView.ScaleType.FIT_XY);
         bloom.setAlpha(0f);
-        int bp = UiKit.px(BLOOM_PAD), bph = Glow.padH(bp);
-        FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(UiKit.px(TILE_W) + bph * 2, UiKit.px(TILE_H) + bp * 2, Gravity.CENTER);
-        blp.setMargins(-bph, -bp, -bph, -bp);
-        frame.addView(bloom, blp);
+        face.addView(bloom, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        final FrameLayout face = new FrameLayout(ctx);
         ImageView art = new ImageView(ctx);
         art.setScaleType(ImageView.ScaleType.FIT_XY);
         face.addView(art, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));

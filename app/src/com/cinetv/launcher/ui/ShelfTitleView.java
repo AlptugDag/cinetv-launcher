@@ -73,11 +73,11 @@ public final class ShelfTitleView extends TextView {
 
     public ShelfTitleView(Context ctx) {
         super(ctx);
-        setGravity(Gravity.CENTER);
+        setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         setSingleLine(true);
         setIncludeFontPadding(false);
-        setTextSize(TypedValue.COMPLEX_UNIT_PX, UiKit.pxf(23));
-        setPadding(UiKit.px(28), UiKit.px(6), UiKit.px(28), UiKit.px(8));
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, UiKit.pxf(24));
+        setPadding(UiKit.px(6), UiKit.px(6), UiKit.px(28), UiKit.px(8));
         setTextColor(Color.WHITE);
         setTypeface(FontManager.getThemeShowcaseTitleTypeface(themeId, ctx));
         setLetterSpacing(FontManager.getThemeShowcaseLetterSpacing(themeId));
@@ -176,12 +176,12 @@ public final class ShelfTitleView extends TextView {
 
         int top, mid, bot, extrude, glow;
         if ("closet".equals(tid)) {
-            // Off-white ("kirli beyaz") gallery room: keep luminous jewel highlight + rich sculpted contrast
-            top = blendRgb(0xFFFFFFFF, primary, 0.24f);
-            mid = blendRgb(primary, 0xFFFFFFFF, 0.22f);
-            bot = blendRgb(secondary, 0xFF1F2430, 0.22f);
-            extrude = blendRgb(darkenRgb(primary, 0.32f), 0xFF141820, 0.45f);
-            glow = blendRgb(primary, secondary, 0.35f);
+            // Off-white ("kirli beyaz") gallery room: crisp archival dark obsidian & walnut ink for museum-grade contrast
+            top = blendRgb(0xFF2B2623, primary, 0.16f);
+            mid = blendRgb(0xFF1C1A19, primary, 0.14f);
+            bot = blendRgb(0xFF111010, secondary, 0.12f);
+            extrude = blendRgb(0xFF3A2F28, darkenRgb(primary, 0.35f), 0.35f);
+            glow = blendRgb(0xFF8C5A3C, primary, 0.30f);
         } else if ("neon".equals(tid)) {
             top = blendRgb(0xFFFFFFFF, primary, 0.28f);
             mid = primary;
@@ -304,11 +304,41 @@ public final class ShelfTitleView extends TextView {
             tw = facePaint.measureText(text);
         }
 
-        float tx = (w - tw) * 0.5f;
+        // Left-aligned with a theme-distinct architectural accent ornament bar so each room has its own signature heading
+        float barW = UiKit.pxf(4.2f);
+        float barGap = UiKit.pxf(14f);
+        float barX = getPaddingLeft();
+        float tx = barX + barW + barGap;
         Paint.FontMetrics fm = facePaint.getFontMetrics();
         float textH = fm.descent - fm.ascent;
         float baseline = (h - textH) * 0.5f - fm.ascent - UiKit.pxf(1.5f);
         float centerY = baseline + (fm.ascent + fm.descent) * 0.5f;
+
+        // Draw theme-unique left accent bar (distinct shape & color language per room)
+        float barH = Math.max(UiKit.pxf(20f), textH * 0.88f);
+        float barTop = centerY - barH * 0.5f;
+        int barCol;
+        float barRadius = barW * 0.5f;
+        if ("closet".equalsIgnoreCase(themeId)) {
+            barCol = Color.parseColor("#8C5A3C"); // archival museum terracotta/walnut rule
+            barRadius = UiKit.pxf(1.2f);
+        } else if ("cinema".equalsIgnoreCase(themeId)) {
+            barCol = Color.parseColor("#EAB308"); // gilded theatre brass bar
+            barRadius = UiKit.pxf(1.5f);
+        } else if ("redcarpet".equalsIgnoreCase(themeId)) {
+            barCol = Color.parseColor("#F59E0B"); // 24k gala gold bar
+            barRadius = UiKit.pxf(1.5f);
+        } else if ("neon".equalsIgnoreCase(themeId)) {
+            barCol = Color.parseColor("#22D3EE"); // cyber cyan-neon tube
+            barRadius = barW * 0.5f;
+        } else if ("metal".equalsIgnoreCase(themeId)) {
+            barCol = Color.parseColor("#CBD5E1"); // machined brushed titanium bar
+            barRadius = UiKit.pxf(1.0f);
+        } else {
+            barCol = curMid; // optical sapphire liquid-glass capsule
+        }
+        rimPaint.setColor(barCol);
+        c.drawRoundRect(barX, barTop, barX + barW, barTop + barH, barRadius, barRadius, rimPaint);
 
         // 1. Tight, localized optical glow behind the title (pre-baked bitmap, zero HWUI blur cost)
         Bitmap sprite = ensureGlowSprite();
@@ -326,13 +356,13 @@ public final class ShelfTitleView extends TextView {
         glowDst.set(tx - gxPad, centerY - gyRad, tx + tw + gxPad, centerY + gyRad);
         c.drawBitmap(sprite, null, glowDst, glowPaint);
 
-        // 2. Deep grounded drop shadow using pure offset passes (safe across all Mali/MediaTek Android TV GPUs)
+        // 2. Deep grounded drop shadow using pure offset passes (light gallery shadow on closet, cinema depth on dark rooms)
         boolean isCloset = "closet".equalsIgnoreCase(themeId);
         shadowPaint.clearShadowLayer();
-        shadowPaint.setColor(Color.argb(isCloset ? 110 : 95, 2, 4, 10));
-        c.drawText(text, tx + UiKit.pxf(2.0f), baseline + UiKit.pxf(6.2f), shadowPaint);
-        shadowPaint.setColor(Color.argb(isCloset ? 185 : 165, 4, 6, 12));
-        c.drawText(text, tx + UiKit.pxf(1.2f), baseline + UiKit.pxf(4.4f), shadowPaint);
+        shadowPaint.setColor(Color.argb(isCloset ? 38 : 95, 2, 4, 10));
+        c.drawText(text, tx + UiKit.pxf(1.6f), baseline + UiKit.pxf(isCloset ? 3.2f : 6.2f), shadowPaint);
+        shadowPaint.setColor(Color.argb(isCloset ? 58 : 165, 4, 6, 12));
+        c.drawText(text, tx + UiKit.pxf(0.9f), baseline + UiKit.pxf(isCloset ? 2.0f : 4.4f), shadowPaint);
 
         // 3. True sculpted 3D stepped extrusion layers (back-to-front physical bevel depth)
         final int steps = 5;
@@ -371,8 +401,8 @@ public final class ShelfTitleView extends TextView {
         facePaint.setShader(faceShader);
         c.drawText(text, tx, baseline, facePaint);
 
-        // 5. Crisp upper specular rim highlight for machined 3D acrylic/metal gleam
-        rimPaint.setColor(Color.argb(135, 255, 255, 255));
+        // 5. Crisp upper specular rim highlight for machined 3D acrylic/metal gleam (restrained on light gallery room)
+        rimPaint.setColor(Color.argb(isCloset ? 42 : 125, 255, 255, 255));
         c.drawText(text, tx - UiKit.pxf(0.4f), baseline - UiKit.pxf(0.85f), rimPaint);
     }
 
