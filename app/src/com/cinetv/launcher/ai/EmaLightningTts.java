@@ -69,10 +69,44 @@ public final class EmaLightningTts {
     private static final String MIRROR_CPU_SPACE = "https://mrfakename-ema-lightning.hf.space/gradio_api/call/speak";
     /** Secondary ZeroGPU backup mirror (48 kHz). */
     private static final String MIRROR_BACKUP_SPACE = "https://yavuzmtr-ema-lightning.hf.space/gradio_api/call/speak";
-    private static final long SKIP_FAILED_MS = 60_000L;
-    private static volatile long officialFailedAt = -SKIP_FAILED_MS;
-    private static volatile long mirrorCpuFailedAt = -SKIP_FAILED_MS;
-    private static volatile long mirrorBackupFailedAt = -SKIP_FAILED_MS;
+
+    private static final String[] SPACE_URLS = {MIRROR_CPU_SPACE, OFFICIAL_SPACE, MIRROR_BACKUP_SPACE};
+    private static final boolean[] SPACE_OFFICIAL = {false, true, false};
+    /** Short cooldown so a transient HF Space hiccup never locks out EMA-Lightning for a full minute. */
+    public static final long SKIP_FAILED_MS = 15_000L;
+    private static final long[] SPACE_FAILED_AT = {-SKIP_FAILED_MS, -SKIP_FAILED_MS, -SKIP_FAILED_MS};
+    /** Dedicated thread pool for hedged parallel Space racing so synthesis never stalls behind a slow Space. */
+    private static final ExecutorService SPACE_RACE = Executors.newCachedThreadPool(r -> {
+        Thread t = new Thread(r, "cinetv-ema-race");
+        t.setDaemon(true);
+        return t;
+    });
+
+    /**
+     * Pure deterministic Space ordering helper: returns healthy Spaces first (in priority order),
+     * followed by cooled-down Spaces sorted by oldest failure first. Never returns empty so live speech
+     * always gives EMA-Lightning a fresh attempt instead of immediately dropping to Android default TTS.
+     */
+    public static int[] selectCandidateSpaceIndices(long[] failedAtMs, long nowMs, long cooldownMs) {
+        if (failedAtMs == null || failedAtMs.length == 0) return new int[0];
+        int n = failedAtMs.length;
+        int[] order = new int[n];
+        int pos = 0;
+        List<Integer> cooled = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            long age = nowMs - failedAtMs[i];
+            if (age >= cooldownMs) {
+                order[pos++] = i;
+            } else {
+                cooled.add(i);
+            }
+        }
+        cooled.sort(Comparator.comparingLong(idx -> failedAtMs[idx]));
+        for (int idx : cooled) {
+            order[pos++] = idx;
+        }
+        return order;
+    }
 
     public static final int SAMPLE_RATE = 48000;
     private static final int MAX_CACHE_FILES = 128;
@@ -265,7 +299,7 @@ public final class EmaLightningTts {
             try {
                 for (String part : sentences(clean)) {
                     if (speaking) return;
-                    getOrSynthesizeWav(app, part, GENERATION.get());
+                    getOrSynthesizeWav(app, part, GENERATION.get(), true);
                 }
             } catch (Throwable ignored) {
             }
@@ -315,9 +349,10 @@ public final class EmaLightningTts {
                 }
                 List<Future<File>> futures = new ArrayList<>(parts.size());
                 for (final String part : parts) {
-                    futures.add(SYNTH.submit(() -> getOrSynthesizeWav(app, part, gen)));
+                    futures.add(SYNTH.submit(() -> getOrSynthesizeWav(app, part, gen, false)));
                 }
                 CountDownLatch previous = null;
+                boolean anyEmaSpoken = false;
                 for (int i = 0; i < futures.size(); i++) {
                     if (gen != GENERATION.get() || isSpeechSuppressedByScreenState(app)) {
                         cancelRemainingFutures(futures, i);
@@ -325,7 +360,7 @@ public final class EmaLightningTts {
                     }
                     File wav = null;
                     try {
-                        wav = futures.get(i).get(11, TimeUnit.SECONDS);
+                        wav = futures.get(i).get(26, TimeUnit.SECONDS);
                     } catch (Throwable ignored) {
                         futures.get(i).cancel(true);
                     }
@@ -338,11 +373,15 @@ public final class EmaLightningTts {
                         cancelRemainingFutures(futures, i + 1);
                         return;
                     }
+                    if (wav == null && gen == GENERATION.get() && online(app)) {
+                        // One final direct EMA retry before ever considering offline fallback
+                        wav = getOrSynthesizeWav(app, parts.get(i), gen, false);
+                    }
                     if (wav != null && wav.exists() && wav.length() > 512) {
+                        anyEmaSpoken = true;
                         previous = playWavFile(app, wav, gen);
-                    } else {
-                        // Seamless per-sentence fallback: if sentence 0 or ANY later sentence fails/times out,
-                        // speak all remaining sentences via Android native TTS so no phrase is ever dropped!
+                    } else if (!anyEmaSpoken) {
+                        // Only fall back to Android native TTS when EMA is genuinely unreachable on sentence 0 (offline)
                         cancelRemainingFutures(futures, i + 1);
                         StringBuilder remaining = new StringBuilder();
                         for (int j = i; j < parts.size(); j++) {
@@ -471,7 +510,7 @@ public final class EmaLightningTts {
      */
     public static String normalizeForSpeech(String text) {
         if (text == null) return "";
-        String s = text
+        String s = transliterateAndSanitizeNonLatin(text)
                 .replace("“", "")
                 .replace("”", "")
                 .replace("\"", "")
@@ -485,6 +524,8 @@ public final class EmaLightningTts {
                 .replace("✓", "")
                 .replace("%", "yüzde ")
                 .replaceAll("<[^>]+>", " ")
+                // Drop empty parentheses left after non-Latin script cleanup (e.g. "Parazit (기생충)" -> "Parazit")
+                .replaceAll("\\(\\s*\\)", " ")
                 // Turn parenthetical remarks into smooth comma pauses instead of raw brackets
                 .replaceAll("\\(\\s*([^()]+?)\\s*\\)", ", $1, ")
                 .replace("[", ", ")
@@ -569,6 +610,23 @@ public final class EmaLightningTts {
                 .replaceAll("(?i)\\bThe Matrix\\b", "Metriks")
                 .replaceAll("(?i)\\bMatrix\\b", "Metriks")
                 .replaceAll("(?i)\\bGame of Thrones\\b", "Taht Oyunları")
+                .replaceAll("(?i)\\bThe Shawshank Redemption\\b", "Esaretin Bedeli")
+                .replaceAll("(?i)\\bSchindler'?s List\\b", "Şindlerin Listesi")
+                .replaceAll("(?i)\\bForrest Gump\\b", "Forıst Gamp")
+                .replaceAll("(?i)\\bThe Silence of the Lambs\\b", "Kuzuların Sessizliği")
+                .replaceAll("(?i)\\bSaving Private Ryan\\b", "Er Rayını Kurtarmak")
+                .replaceAll("(?i)\\bShutter Island\\b", "Zindan Adası")
+                .replaceAll("(?i)\\bNo Country for Old Men\\b", "İhtiyarlara Yer Yok")
+                .replaceAll("(?i)\\bDead Poets Society\\b", "Ölü Ozanlar Derneği")
+                .replaceAll("(?i)\\bThe Truman Show\\b", "Trumın Şov")
+                .replaceAll("(?i)\\bSpider-?Man\\b", "Spaydır Men")
+                .replaceAll("(?i)\\bIron\\s*Man\\b", "Ayırn Men")
+                .replaceAll("(?i)\\bJohn Wick\\b", "Con Vik")
+                .replaceAll("(?i)\\bMad Max\\b", "Med Meks")
+                .replaceAll("(?i)\\bLa La Land\\b", "La La Lend")
+                .replaceAll("(?i)\\bStranger Things\\b", "Streyncır Tings")
+                .replaceAll("(?i)\\bPeaky Blinders\\b", "Piki Blayndırs")
+                .replaceAll("(?i)\\bBlack Mirror\\b", "Blek Mirır")
                 .replaceAll("(?i)\\bthe\\b", "dı");
         s = expandNumbersToTurkishWords(s);
         s = turkishPhonetics(s);
@@ -810,6 +868,10 @@ public final class EmaLightningTts {
     }
 
     private static File getOrSynthesizeWav(Context ctx, String text, int gen) {
+        return getOrSynthesizeWav(ctx, text, gen, false);
+    }
+
+    private static File getOrSynthesizeWav(Context ctx, String text, int gen, boolean prewarm) {
         File dir = new File(ctx.getCacheDir(), "ema_tts");
         if (!dir.exists()) //noinspection ResultOfMethodCallIgnored
             dir.mkdirs();
@@ -825,19 +887,10 @@ public final class EmaLightningTts {
 
         // Primary & exclusive neural TTS source: canberk7/ema-lightning (48 kHz flow matching)
         long now = SystemClock.elapsedRealtime();
-        byte[] wavBytes = null;
-        if (now - officialFailedAt > SKIP_FAILED_MS) {
-            wavBytes = trySpaceAudio(OFFICIAL_SPACE, payload(text, true), gen);
-            if (wavBytes == null && gen == GENERATION.get()) officialFailedAt = SystemClock.elapsedRealtime();
-        }
-        if (wavBytes == null && gen == GENERATION.get() && now - mirrorCpuFailedAt > SKIP_FAILED_MS) {
-            wavBytes = trySpaceAudio(MIRROR_CPU_SPACE, payload(text, false), gen);
-            if (wavBytes == null && gen == GENERATION.get()) mirrorCpuFailedAt = SystemClock.elapsedRealtime();
-        }
-        if (wavBytes == null && gen == GENERATION.get() && now - mirrorBackupFailedAt > SKIP_FAILED_MS) {
-            wavBytes = trySpaceAudio(MIRROR_BACKUP_SPACE, payload(text, false), gen);
-            if (wavBytes == null && gen == GENERATION.get()) mirrorBackupFailedAt = SystemClock.elapsedRealtime();
-        }
+        int[] order = selectCandidateSpaceIndices(SPACE_FAILED_AT, now, SKIP_FAILED_MS);
+        byte[] wavBytes = prewarm
+                ? synthesizeSequential(text, order, gen, false)
+                : synthesizeHedged(text, order, gen);
 
         if (!isValidWaveAudio(wavBytes) || gen != GENERATION.get()) return null;
         File tmp = new File(dir, cached.getName() + ".tmp");
@@ -853,10 +906,75 @@ public final class EmaLightningTts {
         return cached;
     }
 
+    private static byte[] synthesizeSequential(String text, int[] order, int gen, boolean recordFailure) {
+        for (int idx : order) {
+            if (gen != GENERATION.get() || Thread.currentThread().isInterrupted()) return null;
+            byte[] wav = trySpaceAudio(SPACE_URLS[idx], payload(text, SPACE_OFFICIAL[idx]), gen);
+            if (isValidWaveAudio(wav)) {
+                SPACE_FAILED_AT[idx] = -SKIP_FAILED_MS;
+                return wav;
+            }
+            if (recordFailure && gen == GENERATION.get()) {
+                SPACE_FAILED_AT[idx] = SystemClock.elapsedRealtime();
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Hedged parallel Space racing: fires the fastest healthy Space first, hedges to the 2nd Space
+     * after 750ms and 3rd Space after 2200ms if still pending, and returns the first valid 48 kHz WAV.
+     */
+    private static byte[] synthesizeHedged(final String text, final int[] order, final int gen) {
+        if (order == null || order.length == 0) return null;
+        final java.util.concurrent.atomic.AtomicReference<byte[]> winner = new java.util.concurrent.atomic.AtomicReference<>(null);
+        final CountDownLatch anyWin = new CountDownLatch(1);
+        final java.util.concurrent.atomic.AtomicInteger remaining = new java.util.concurrent.atomic.AtomicInteger(order.length);
+        final List<Future<?>> jobs = new ArrayList<>(order.length);
+        final long[] hedgeDelaysMs = {0L, 750L, 2200L};
+
+        for (int k = 0; k < order.length; k++) {
+            final int spaceIdx = order[k];
+            final long delay = k < hedgeDelaysMs.length ? hedgeDelaysMs[k] : 2200L;
+            jobs.add(SPACE_RACE.submit(() -> {
+                try {
+                    if (delay > 0L) {
+                        if (anyWin.await(delay, TimeUnit.MILLISECONDS)) return;
+                    }
+                    if (winner.get() != null || gen != GENERATION.get() || Thread.currentThread().isInterrupted()) return;
+                    byte[] wav = trySpaceAudio(SPACE_URLS[spaceIdx], payload(text, SPACE_OFFICIAL[spaceIdx]), gen);
+                    if (isValidWaveAudio(wav)) {
+                        SPACE_FAILED_AT[spaceIdx] = -SKIP_FAILED_MS;
+                        if (winner.compareAndSet(null, wav)) {
+                            anyWin.countDown();
+                        }
+                    } else if (winner.get() == null && gen == GENERATION.get()) {
+                        SPACE_FAILED_AT[spaceIdx] = SystemClock.elapsedRealtime();
+                    }
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                } finally {
+                    if (remaining.decrementAndGet() == 0) anyWin.countDown();
+                }
+            }));
+        }
+
+        try {
+            anyWin.await(23, TimeUnit.SECONDS);
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
+        } finally {
+            for (Future<?> f : jobs) {
+                try { f.cancel(true); } catch (Throwable ignored) {}
+            }
+        }
+        return winner.get();
+    }
+
     private static byte[] trySpaceAudio(String callUrl, String jsonPayload, int gen) {
         String wavUrl = callGradioSpace(callUrl, jsonPayload, gen);
         if (wavUrl == null || gen != GENERATION.get() || Thread.currentThread().isInterrupted()) return null;
-        byte[] wavBytes = downloadBytes(wavUrl, 4_500, gen);
+        byte[] wavBytes = downloadBytes(wavUrl, 12_000, gen);
         return isValidWaveAudio(wavBytes) ? wavBytes : null;
     }
 
@@ -894,7 +1012,7 @@ public final class EmaLightningTts {
         PREWARM.execute(() -> {
             for (String f : FILLERS_TR) {
                 if (speaking) return;
-                getOrSynthesizeWav(app, normalizeForSpeech(f), GENERATION.get());
+                getOrSynthesizeWav(app, normalizeForSpeech(f), GENERATION.get(), true);
             }
         });
     }
@@ -913,8 +1031,8 @@ public final class EmaLightningTts {
             URL url = new URL(callUrl);
             postConn = (HttpURLConnection) url.openConnection();
             postConn.setRequestMethod("POST");
-            postConn.setConnectTimeout(1500);
-            postConn.setReadTimeout(2200);
+            postConn.setConnectTimeout(5000);
+            postConn.setReadTimeout(8000);
             postConn.setDoOutput(true);
             postConn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
             postConn.setRequestProperty("Accept", "application/json");
@@ -935,8 +1053,8 @@ public final class EmaLightningTts {
             URL streamUrl = new URL(callUrl + "/" + eventId);
             sseConn = (HttpURLConnection) streamUrl.openConnection();
             sseConn.setRequestMethod("GET");
-            sseConn.setConnectTimeout(1500);
-            sseConn.setReadTimeout(3200);
+            sseConn.setConnectTimeout(5000);
+            sseConn.setReadTimeout(18000);
             sseConn.setRequestProperty("Accept", "text/event-stream");
             sseConn.setRequestProperty("User-Agent", "CineTV-EMA-Lightning/1.0 (" + MODEL_ID + ")");
 
@@ -1415,15 +1533,160 @@ public final class EmaLightningTts {
                 "trailer", "treylır", "series", "siiriz", "season", "siizın", "episode", "epizod", "show", "şov",
                 "dolby", "dolbi", "atmos", "atmos", "vision", "vijın", "prime", "praym", "max", "meks", "plus", "plas",
                 "gemini", "ceminay", "bluetooth", "bluutut", "android", "android",
+                "shawshank", "şovşenk", "redemption", "ridempşın", "inception", "insepşın", "interstellar", "interstelar",
+                "avengers", "evencırs", "guardians", "gardiyıns", "guardian", "gardiyın", "galaxy", "galaksi",
+                "black", "blek", "white", "vayt", "blood", "blad", "shadow", "şedov", "shadows", "şedovs",
+                "ghost", "gost", "beauty", "byuti", "beast", "biist", "dream", "driim", "dreams", "driims",
+                "midnight", "midnayt", "moonlight", "munlayt", "sunshine", "sanşayn", "forever", "forevır", "beyond", "biyond",
+                "empire", "empayır", "strikes", "strayks", "returns", "ritörns", "awakens", "eveykıns", "rising", "rayzing",
+                "legacy", "legısi", "kingdom", "kingdım", "heaven", "hevın", "angel", "eyncıl", "angels", "eyncıls",
+                "secret", "siikrıt", "secrets", "siikrıts", "island", "aylınd", "shutter", "şatır", "whisper", "vispır",
+                "silence", "saylıns", "lambs", "lembs", "country", "kantri", "blade", "bleyd", "runner", "ranır",
+                "stranger", "streyncır", "things", "tings", "mirror", "mirır", "wick", "vik", "furious", "fyuriyıs",
+                "mission", "mişın", "impossible", "impasıbıl", "dead", "ded", "alive", "elayv", "winter", "vintır",
+                "summer", "samır", "autumn", "otım", "soldier", "solcır", "thunder", "tandır", "lightning", "laytning",
+                "fire", "fayır", "water", "votır", "earth", "ört", "river", "rivır", "mountain", "mauntın",
+                "forest", "forıst", "heart", "hart", "mind", "maynd", "eyes", "ays", "wide", "vayd",
+                "escape", "eskeyp", "prison", "prizın", "break", "breyk", "breaking", "breyking", "club", "klab",
+                "fight", "fayt", "pulp", "palp", "fiction", "fikşın", "true", "tru", "lies", "lays",
+                "detective", "detektiv", "mystery", "mistıri", "murder", "mördır", "chronicles", "kronikıls", "legend", "lecınd",
+                "hunter", "hantır", "hunters", "hantırs", "reckoning", "rekıning", "judgment", "cacmınt", "terminator", "törmineytır",
+                "predator", "predatır", "jurassic", "curasik", "spider", "spaydır", "iron", "ayırn", "captain", "keptın",
+                "strange", "streync", "deadpool", "dedpul", "wolverine", "vulvırin", "harry", "heri", "potter", "patır",
+                "hobbit", "habit", "fellowship", "felovşip", "towers", "tavırs", "king", "king", "queen", "kviin",
+                "princess", "prinses", "prince", "prins", "warrior", "voriyır", "warriors", "voriyırs", "dragon", "dregın",
+                "wolf", "vulf", "wall", "vol", "street", "striit", "green", "griin", "mile", "mayl", "blue", "blu",
+                "velvet", "velvıt", "orange", "orınc", "clockwork", "klakvörk", "django", "cango", "unchained", "ançeynd",
+                "inglourious", "ingloriyıs", "reservoir", "rezervuar", "scarface", "skarfeys", "godfather", "gadfadır",
+                "goodfellas", "gudfelas", "departed", "dipartıd", "prestige", "prestij", "dunkirk", "dankörk",
+                "arrival", "erayvıl", "prisoners", "prizınırs", "zodiac", "zodyak", "social", "soşıl", "network", "netvörk",
+                "birdman", "bördmen", "revenant", "revınınt", "spotlight", "sıpotlayt", "handmaiden", "hendmeydın",
+                "spirited", "spiritıd", "away", "evey", "castle", "kasıl", "grave", "greyv", "fireflies", "fayırflays",
+                "your", "yor", "name", "neym", "weathering", "vedıring", "perfect", "pörfekt", "drive", "drayv",
+                "lighthouse", "laythaus", "everything", "evriting", "everywhere", "evriver", "once", "vans",
+                "lives", "layvs", "killers", "kilırs", "flower", "flavır", "moon", "mun",
+                "wicked", "vikıd", "challengers", "çelıncırs", "substance", "sabstıns", "conclave", "konkleyv",
                 "cuma", "cumaa"
         };
         for (int i = 0; i + 1 < pairs.length; i += 2) SAYS.put(pairs[i], pairs[i + 1]);
     }
 
+    /**
+     * Pure script sanitizer for Turkish neural TTS: transliterates Cyrillic and Greek titles into
+     * Turkish-readable Latin letters and removes unsupported scripts (Hangul, CJK, Arabic, Hebrew,
+     * Devanagari, Thai, etc.) that otherwise cause garbled speech or remote Gradio errors.
+     */
+    public static String transliterateAndSanitizeNonLatin(String text) {
+        if (text == null || text.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder(text.length());
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            String cyr = transliterateCyrillic(c);
+            if (cyr != null) {
+                sb.append(cyr);
+                continue;
+            }
+            String grk = transliterateGreek(c);
+            if (grk != null) {
+                sb.append(grk);
+                continue;
+            }
+            // Keep ASCII, Latin-1/Latin Extended (incl. Turkish ÇĞİÖŞÜ), digits, punctuation, and whitespace
+            if (c <= 0x024F || (c >= 0x2000 && c <= 0x206F) || c == '★' || c == '✓') {
+                sb.append(c);
+            } else {
+                // Drop unsupported non-Latin glyphs (CJK/Hangul/Arabic/Hebrew/etc.) as soft whitespace
+                sb.append(' ');
+            }
+        }
+        return sb.toString();
+    }
+
+    private static String transliterateCyrillic(char c) {
+        boolean upper = Character.isUpperCase(c);
+        char lo = Character.toLowerCase(c);
+        String out;
+        switch (lo) {
+            case 'а': out = "a"; break;
+            case 'б': out = "b"; break;
+            case 'в': out = "v"; break;
+            case 'г': out = "g"; break;
+            case 'д': out = "d"; break;
+            case 'е': out = "e"; break;
+            case 'ё': out = "yo"; break;
+            case 'ж': out = "j"; break;
+            case 'з': out = "z"; break;
+            case 'и': case 'і': out = "i"; break;
+            case 'й': out = "y"; break;
+            case 'к': out = "k"; break;
+            case 'л': out = "l"; break;
+            case 'м': out = "m"; break;
+            case 'н': out = "n"; break;
+            case 'о': out = "o"; break;
+            case 'п': out = "p"; break;
+            case 'р': out = "r"; break;
+            case 'с': out = "s"; break;
+            case 'т': out = "t"; break;
+            case 'у': out = "u"; break;
+            case 'ф': out = "f"; break;
+            case 'х': out = "h"; break;
+            case 'ц': out = "ts"; break;
+            case 'ч': out = "ç"; break;
+            case 'ш': case 'щ': out = "ş"; break;
+            case 'ъ': case 'ь': out = ""; break;
+            case 'ы': out = "ı"; break;
+            case 'э': out = "e"; break;
+            case 'ю': out = "yu"; break;
+            case 'я': out = "ya"; break;
+            case 'ї': out = "yi"; break;
+            case 'є': out = "ye"; break;
+            default: return null;
+        }
+        if (upper && !out.isEmpty()) {
+            return out.substring(0, 1).toUpperCase(new Locale("tr")) + out.substring(1);
+        }
+        return out;
+    }
+
+    private static String transliterateGreek(char c) {
+        boolean upper = Character.isUpperCase(c);
+        char lo = Character.toLowerCase(c);
+        String out;
+        switch (lo) {
+            case 'α': case 'ά': out = "a"; break;
+            case 'β': out = "v"; break;
+            case 'γ': out = "g"; break;
+            case 'δ': out = "d"; break;
+            case 'ε': case 'έ': out = "e"; break;
+            case 'ζ': out = "z"; break;
+            case 'η': case 'ή': case 'ι': case 'ί': case 'ϊ': out = "i"; break;
+            case 'θ': out = "t"; break;
+            case 'κ': out = "k"; break;
+            case 'λ': out = "l"; break;
+            case 'μ': out = "m"; break;
+            case 'ν': out = "n"; break;
+            case 'ξ': out = "ks"; break;
+            case 'ο': case 'ό': case 'ω': case 'ώ': out = "o"; break;
+            case 'π': out = "p"; break;
+            case 'ρ': out = "r"; break;
+            case 'σ': case 'ς': out = "s"; break;
+            case 'τ': out = "t"; break;
+            case 'υ': case 'ύ': case 'ϋ': out = "u"; break;
+            case 'φ': out = "f"; break;
+            case 'χ': out = "h"; break;
+            case 'ψ': out = "ps"; break;
+            default: return null;
+        }
+        if (upper && !out.isEmpty()) {
+            return out.substring(0, 1).toUpperCase(new Locale("tr")) + out.substring(1);
+        }
+        return out;
+    }
+
     /** Matches Latin words (or the stem before an apostrophe like "Nolan'ın" -> "Nolan"). */
     private static final java.util.regex.Pattern WORD = java.util.regex.Pattern.compile("(?<![\\p{L}])[A-Za-zÀ-ÖØ-öø-ÿ]+(?='[\\p{L}]+|(?![\\p{L}]))");
     /** Letters and pairs Turkish never writes: a word with one of them is English (or another foreign tongue). */
-    private static final java.util.regex.Pattern FOREIGN = java.util.regex.Pattern.compile("(?i)[wxq]|th|sh|ch|ph|ck|ee|oo|ea|gh|ou|sch|tch|tion|sion");
+    private static final java.util.regex.Pattern FOREIGN = java.util.regex.Pattern.compile("(?i)[wxq]|th|sh|ch|ph|ck|ee|oo|ea|gh|ou|sch|tch|tion|sion|dge|ight|ture|cious|tious|^kn|^wr");
 
     /** Respells English/foreign words and stems in Turkish letters so the Turkish voice says them naturally. */
     static String turkishPhonetics(String text) {
@@ -1444,8 +1707,11 @@ public final class EmaLightningTts {
 
     private static String respell(String w) {
         String s = w.replace("'", "");
+        if (s.startsWith("kn") && s.length() > 2) s = s.substring(1);
+        if (s.startsWith("wr") && s.length() > 2) s = s.substring(1);
         String[][] rules = {
-                {"tion", "şın"}, {"sion", "jın"}, {"ough", "of"}, {"augh", "of"}, {"igh", "ay"}, {"tch", "ç"}, {"sch", "ş"},
+                {"cious", "şıs"}, {"tious", "şıs"}, {"tion", "şın"}, {"sion", "jın"}, {"ture", "çır"},
+                {"ight", "ayt"}, {"ough", "of"}, {"augh", "of"}, {"igh", "ay"}, {"dge", "c"}, {"tch", "ç"}, {"sch", "ş"},
                 {"sh", "ş"}, {"ch", "ç"}, {"th", "t"}, {"ph", "f"}, {"ck", "k"}, {"qu", "kv"}, {"wh", "v"}, {"gh", "g"},
                 {"ee", "i"}, {"ea", "i"}, {"oo", "u"}, {"ou", "au"}, {"ow", "ov"}, {"ai", "ey"}, {"ay", "ey"}, {"ey", "ey"},
                 {"oa", "o"}, {"ie", "i"}, {"x", "ks"}, {"q", "k"}, {"w", "v"}, {"j", "c"}

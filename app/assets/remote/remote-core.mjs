@@ -291,6 +291,7 @@ export function classifyCacheRequest(reqInfo) {
     pathname === "/remote/" ||
     pathname.endsWith("/manifest.webmanifest") ||
     pathname.endsWith("/remote-core.mjs") ||
+    pathname.endsWith("/jsqr.min.js") ||
     /\.(png|svg|ico|css|woff2?)(\?.*)?$/i.test(pathname)
   ) {
     return "shell";
@@ -765,6 +766,35 @@ export function mergeDiscoveredTvs({
 }
 
 /**
+ * Pure helper: removes a TV (matched by canonical identity key, URL, LAN IP, or Relay peer ID)
+ * from the saved TVs list without mutating the input array.
+ */
+export function forgetTvFromSavedList(savedTvs = [], target = {}) {
+  if (!Array.isArray(savedTvs)) return [];
+  const dropKeys = new Set();
+  const rawUrl = String(target.url || "").replace(/\/+$/, "").toLowerCase();
+  if (rawUrl) dropKeys.add(rawUrl);
+  const idKey = normalizeTvIdentityKey(target.url || "", target.ip || "");
+  if (idKey) dropKeys.add(idKey);
+  if (target.ip) dropKeys.add(String(target.ip).trim());
+  if (target.relayPeerId) dropKeys.add("relay:" + String(target.relayPeerId).trim().toLowerCase());
+  if (!dropKeys.size) return savedTvs.slice();
+
+  return savedTvs.filter(item => {
+    if (!item || typeof item !== "object") return false;
+    const itemUrl = String(item.url || "").replace(/\/+$/, "").toLowerCase();
+    const itemId = normalizeTvIdentityKey(item.url || "", item.ip || "");
+    const itemIp = item.ip ? String(item.ip).trim() : "";
+    const itemRelay = item.relayPeerId ? ("relay:" + String(item.relayPeerId).trim().toLowerCase()) : "";
+    if (itemUrl && dropKeys.has(itemUrl)) return false;
+    if (itemId && dropKeys.has(itemId)) return false;
+    if (itemIp && dropKeys.has(itemIp)) return false;
+    if (itemRelay && dropKeys.has(itemRelay)) return false;
+    return true;
+  });
+}
+
+/**
  * Parses a scanned QR code payload into a safe CineTV navigation target.
  * Accepts CineTV LAN URLs, local-ip.sh HTTPS URLs, Relay URLs (#p=...), bare LAN IPv4,
  * cinetv:// links, or JSON {url, name}. Rejects non-TV or unsafe payloads (e.g. javascript:).
@@ -835,8 +865,8 @@ export function parseQrTvTarget(rawPayload, currentOrigin = "http://localhost:80
     return { ok: false, reason: "not_cinetv", url: "", label: "" };
   }
 
-  // Bare CineTV Relay peer token (e.g., "ctv_8f9a2b...")
-  if (/^ctv[_-][a-z0-9_-]{4,64}$/i.test(s)) {
+  // Bare CineTV Relay peer token (e.g., "ctv_8f9a2b..." or "cinetv-preview-salon01")
+  if (/^(?:ctv|cinetv)[_-][a-z0-9_-]{4,64}$/i.test(s)) {
     const base = `${String(currentOrigin || "").replace(/\/+$/, "")}${currentPathname || "/"}`;
     return { ok: true, kind: "relay", url: `${base}#p=${encodeURIComponent(s)}`, label: s };
   }

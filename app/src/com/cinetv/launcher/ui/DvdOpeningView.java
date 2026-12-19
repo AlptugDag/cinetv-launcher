@@ -356,8 +356,8 @@ public class DvdOpeningView extends View {
      * With {@code autoPlayAfterMs} > 0 the disc comes out by itself after the case has opened.
      */
     public void play(DvdCase dvd, Movie movie, RectF fromScreen, long autoPlayAfterMs, Callback cb) {
-        if (getHeight() == 0) {
-            cb.onLaunch();
+        if (dvd == null || movie == null || dvd.cover == null || dvd.cover.isRecycled() || getHeight() == 0) {
+            if (cb != null) cb.onLaunch();
             return;
         }
         closing = false;
@@ -392,14 +392,19 @@ public class DvdOpeningView extends View {
 
             Matrix rot = new Matrix();
             rot.postRotate(90);
-            coverL = Bitmap.createBitmap(dvd.cover, 0, 0, dvd.cover.getWidth(), dvd.cover.getHeight(), rot, true);
+            try {
+                coverL = Bitmap.createBitmap(dvd.cover, 0, 0, dvd.cover.getWidth(), dvd.cover.getHeight(), rot, true);
+            } catch (Throwable oom) {
+                if (cb != null) cb.onLaunch();
+                return;
+            }
         } else {
             float maxW = (w * 0.88f) / 2f;
             float maxH = h * 0.74f;
             float targetH = h * 0.68f;
             float targetW = targetH * DvdCase.ASPECT;
-            if (targetW > maxW) { targetW = maxW; targetH = targetW / DvdCase.ASPECT; }
-            if (targetH > maxH) { targetH = maxH; targetW = targetH * DvdCase.ASPECT; }
+            if (targetW > maxW) { targetW = maxW; targetH = targetW * DvdCase.ASPECT; }
+            if (targetH > maxH) { targetH = maxH; targetW = targetH / DvdCase.ASPECT; }
             caseH = Math.max(2, Math.round(targetH));
             caseW = Math.max(2, Math.round(targetW));
 
@@ -411,9 +416,15 @@ public class DvdOpeningView extends View {
         }
         if (sourceView != null) sourceView.setAlpha(0f);
         captureOpticalBackdrop();
-        inner = bakeInner(getContext(), caseW, caseH, dvd.cover, still, movie, accent);
-        int discSize = Math.round(Math.min(caseW, caseH) * 0.88f);
-        disc = bakeDisc(getContext(), dvd.cover, movie.coverTitle(), discSize);
+        try {
+            inner = bakeInner(getContext(), caseW, caseH, dvd.cover, still, movie, accent);
+            int discSize = Math.round(Math.min(caseW, caseH) * 0.88f);
+            disc = bakeDisc(getContext(), dvd.cover, movie.coverTitle(), discSize);
+        } catch (Throwable oom) {
+            if (sourceView != null) sourceView.setAlpha(1f);
+            if (cb != null) cb.onLaunch();
+            return;
+        }
         int vividGlow = vividFilmAccent(accent);
         int softFilmHalo = SpatialOptics.blendArgb(vividGlow, 0xFF1E293B, 0.45f);
         roomGlow = new RadialGradient(w / 2f, h / 2f, h * 0.68f,

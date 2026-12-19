@@ -44,8 +44,8 @@ public final class ExoPlayerTrailerBackend implements TrailerBackend {
     private static final String TAG = "CineTvExoTrailer";
     private static final int MAX_LOOPS = 5;
     private static final long CIRCUIT_BREAKER_WINDOW_MS = 60_000L;
-    private static final int CIRCUIT_BREAKER_MAX_ERRORS = 2;
-    private static final long CIRCUIT_BREAKER_COOLDOWN_MS = 120_000L;
+    private static final int CIRCUIT_BREAKER_MAX_ERRORS = 4;
+    private static final long CIRCUIT_BREAKER_COOLDOWN_MS = 45_000L;
 
     private static int consecutiveErrors = 0;
     private static long lastErrorTime = 0L;
@@ -369,7 +369,7 @@ public final class ExoPlayerTrailerBackend implements TrailerBackend {
 
         if (consecutiveErrors >= CIRCUIT_BREAKER_MAX_ERRORS) {
             circuitBreakerTripUntil = now + CIRCUIT_BREAKER_COOLDOWN_MS;
-            Log.e(TAG, "Circuit breaker tripped for 120s due to consecutive errors!");
+            Log.e(TAG, "Circuit breaker tripped for 45s due to consecutive errors!");
         }
 
         triggerFallback();

@@ -23,6 +23,7 @@ import {
   selectPreferredPeerUrl,
   clearPairingStateUrl,
   mergeDiscoveredTvs,
+  forgetTvFromSavedList,
   parseQrTvTarget,
   TV_THEMES,
   normalizeThemeId,
@@ -603,3 +604,39 @@ test("Multi-TV Relay Discovery & Pairing Reset URL Cleanup", () => {
     "/"
   );
 });
+
+test("Forget TV, cinetv- QR Payloads, and Local jsQR Shell Caching", () => {
+  const saved = [
+    { name: "Salon TV", url: "https://192-168-1-50.local-ip.sh:9443", ip: "192.168.1.50", relayPeerId: "cinetv-salon-01" },
+    { name: "Yatak Odası TV", url: "http://192.168.1.64:8080", ip: "192.168.1.64", relayPeerId: "cinetv-bedroom-02" },
+    { name: "Çalışma Odası TV", url: "https://alptugdag.github.io/cinetv-launcher/remote/#p=cinetv-office-03", ip: "", relayPeerId: "cinetv-office-03" }
+  ];
+
+  // Removing by IP/URL drops Salon TV even when accessed via plain LAN IP
+  const afterDropSalon = forgetTvFromSavedList(saved, { url: "http://192.168.1.50:8080/", ip: "192.168.1.50" });
+  assert.equal(afterDropSalon.length, 2);
+  assert.deepEqual(afterDropSalon.map(x => x.name), ["Yatak Odası TV", "Çalışma Odası TV"]);
+
+  // Removing by relayPeerId drops Çalışma Odası TV
+  const afterDropOffice = forgetTvFromSavedList(afterDropSalon, { relayPeerId: "cinetv-office-03" });
+  assert.equal(afterDropOffice.length, 1);
+  assert.equal(afterDropOffice[0].name, "Yatak Odası TV");
+
+  // parseQrTvTarget supports both ctv_ and cinetv- raw peer IDs as well as GitHub Relay URLs
+  const rawCinetv = parseQrTvTarget("cinetv-salon-99ab", "https://alptugdag.github.io", "/cinetv-launcher/remote/");
+  assert.equal(rawCinetv.ok, true);
+  assert.equal(rawCinetv.kind, "relay");
+  assert.equal(rawCinetv.url, "https://alptugdag.github.io/cinetv-launcher/remote/#p=cinetv-salon-99ab");
+
+  const relayUrl = parseQrTvTarget("https://alptugdag.github.io/cinetv-launcher/remote/#p=cinetv-salon-99ab&k=tok123");
+  assert.equal(relayUrl.ok, true);
+  assert.equal(relayUrl.kind, "relay");
+
+  const unsafe = parseQrTvTarget("javascript:alert(1)");
+  assert.equal(unsafe.ok, false);
+
+  // Local jsqr.min.js is cached as shell asset for offline QR decoding
+  assert.equal(classifyCacheRequest({ url: "https://192-168-1-50.local-ip.sh:9443/jsqr.min.js", method: "GET" }), "shell");
+  assert.equal(classifyCacheRequest({ url: "https://alptugdag.github.io/cinetv-launcher/remote/jsqr.min.js", method: "GET" }), "shell");
+});
+

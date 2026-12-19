@@ -51,19 +51,35 @@ public final class TrailerPlayer extends FrameLayout {
     private final android.widget.TextView loading;
     private MovieCatalog.Movie showing;
 
-    /** Lifts the still once the trailer plays; the label appears only if it is still loading after a moment. */
+    private boolean wasPlaying = false;
+
+    /** Lifts the still once the trailer plays, and instantly masks it again if the backend buffers or loops. */
     private final Runnable watch = new Runnable() {
         @Override
         public void run() {
             if (getVisibility() != VISIBLE || showing == null) return;
-            if (backendManager.isPlaying()) {
+            boolean playing = backendManager.isPlaying();
+            if (playing) {
+                wasPlaying = true;
                 setAlpha(1f);
                 loading.setVisibility(GONE);
-                cover.animate().alpha(0f).setDuration(260).withEndAction(() -> cover.setVisibility(GONE)).start();
-                return;
+                if (cover.getVisibility() == VISIBLE) {
+                    cover.animate().cancel();
+                    cover.animate().alpha(0f).setDuration(260).withEndAction(() -> {
+                        if (backendManager.isPlaying()) cover.setVisibility(GONE);
+                    }).start();
+                }
+            } else {
+                if (wasPlaying) {
+                    // Re-cover immediately on rebuffer/loop so no YouTube spinner or pause chrome ever leaks
+                    cover.animate().cancel();
+                    cover.setAlpha(1f);
+                    cover.setVisibility(VISIBLE);
+                } else if (cover.getDrawable() != null) {
+                    loading.setVisibility(VISIBLE);
+                }
             }
-            if (cover.getDrawable() != null) loading.setVisibility(VISIBLE);
-            postDelayed(this, 200);
+            postDelayed(this, 240);
         }
     };
 
@@ -147,6 +163,7 @@ public final class TrailerPlayer extends FrameLayout {
         lp.topMargin = Math.round(screen.top);
         setLayoutParams(lp);
         showing = m;
+        wasPlaying = false;
         showStill(m);
         setVisibility(VISIBLE);
 
@@ -157,6 +174,7 @@ public final class TrailerPlayer extends FrameLayout {
 
     public void stop() {
         showing = null;
+        wasPlaying = false;
         removeCallbacks(watch);
         setVisibility(GONE);
         backendManager.stop();

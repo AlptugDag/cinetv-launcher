@@ -1,21 +1,57 @@
 <!doctype html>
 <html><head><meta charset="utf-8"></head><body>
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
 // CineTV's end of the phone link that does not depend on the home network: the phone page (served from
 // GitHub, https) and this page find each other through PeerJS's public broker, then talk directly over a
 // WebRTC data channel. Every message is a request to the TV's phone API; the answer goes back on it.
 (function () {
-  var conns = {}, seq = 0;
+  var PEER_CDNS = [
+    "https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js",
+    "https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"
+  ];
+  var conns = {}, seq = 0, activePeer = null, restartTimer = 0;
+
+  function loadPeerScript(idx, cb) {
+    if (window.Peer) return cb(true);
+    if (idx >= PEER_CDNS.length) return cb(false);
+    var sc = document.createElement("script");
+    sc.src = PEER_CDNS[idx];
+    sc.onload = function () { cb(!!window.Peer); };
+    sc.onerror = function () { loadPeerScript(idx + 1, cb); };
+    document.head.appendChild(sc);
+  }
+
+  function cleanupConnEntries(targetConn) {
+    Object.keys(conns).forEach(function (id) {
+      if (conns[id] && conns[id].conn === targetConn) delete conns[id];
+    });
+  }
+
   window.reply = function (id, body) {
     var c = conns[id];
     if (!c) return;
     delete conns[id];
-    try { c.conn.send({i: c.i, r: body}); } catch (e) {}
+    try {
+      if (c.conn && c.conn.open) c.conn.send({i: c.i, r: body});
+    } catch (e) {}
   };
+
+  function scheduleRestart(delayMs) {
+    if (restartTimer) clearTimeout(restartTimer);
+    restartTimer = setTimeout(function () {
+      restartTimer = 0;
+      start();
+    }, delayMs || 6000);
+  }
+
   function start() {
+    if (activePeer) {
+      try { activePeer.destroy(); } catch (x) {}
+      activePeer = null;
+    }
     var peer = new Peer(Cine.peerId(), {debug: 0, config: {iceServers: [
       {urls: "stun:stun.l.google.com:19302"}, {urls: "stun:stun1.l.google.com:19302"}]}});
+    activePeer = peer;
     peer.on("connection", function (conn) {
       conn.on("data", function (d) {
         if (!d || typeof d !== "object" || typeof d.p !== "string") return;
@@ -23,17 +59,25 @@
         conns[id] = {conn: conn, i: d.i};
         Cine.request(id, d.p, JSON.stringify(d.q || {}), String(conn.peer || ""));
       });
+      conn.on("close", function () { cleanupConnEntries(conn); });
+      conn.on("error", function () { cleanupConnEntries(conn); });
     });
-    peer.on("disconnected", function () { try { peer.reconnect(); } catch (e) {} });
+    peer.on("disconnected", function () {
+      try { if (!peer.destroyed) peer.reconnect(); } catch (e) { scheduleRestart(5000); }
+    });
     peer.on("error", function (e) {
-      // the id is held by an earlier, dying session, or the broker dropped: try again shortly
       if (e && (e.type === "unavailable-id" || e.type === "network" || e.type === "server-error" || e.type === "socket-error")) {
         try { peer.destroy(); } catch (x) {}
-        setTimeout(start, 8000);
+        if (activePeer === peer) activePeer = null;
+        scheduleRestart(6000);
       }
     });
   }
-  if (window.Peer) start(); else setTimeout(function () { location.reload(); }, 15000);
+
+  loadPeerScript(0, function (ok) {
+    if (ok) start();
+    else setTimeout(function () { location.reload(); }, 12000);
+  });
 })();
 </script>
 </body></html>

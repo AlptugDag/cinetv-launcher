@@ -120,6 +120,26 @@ public final class ShelfRail extends HorizontalScrollView {
         if (!cards.isEmpty()) cards.get(0).requestFocus();
     }
 
+    /** Minimum gap between rapid category taps (prevents double-OK focus/load races on TV remotes). */
+    public static final long RAPID_TAP_GUARD_MS = 320L;
+    /** Minimum gap before re-requesting the exact same category card. */
+    public static final long SAME_CATEGORY_GUARD_MS = 650L;
+
+    /**
+     * Pure click gate for bottom category cards. Prevents double-pressing OK on a genre capsule
+     * from launching overlapping network + shelf bake storms or bouncing focus into an unbaked DVD case.
+     */
+    public static boolean shouldAcceptCategoryClick(String lastCategoryName, long lastClickMs,
+                                                    String nextCategoryName, long nowMs,
+                                                    boolean requestInFlight) {
+        if (nextCategoryName == null || nextCategoryName.trim().isEmpty()) return false;
+        long elapsed = nowMs - lastClickMs;
+        if (elapsed >= 0L && elapsed < RAPID_TAP_GUARD_MS) return false;
+        boolean same = lastCategoryName != null && lastCategoryName.equalsIgnoreCase(nextCategoryName.trim());
+        if (same && (requestInFlight || (elapsed >= 0L && elapsed < SAME_CATEGORY_GUARD_MS))) return false;
+        return true;
+    }
+
     /**
      * Pure, deterministic signature color for every TMDB movie genre (and curated showcase shelf).
      * Works seamlessly in both Turkish & English and under plain JVM unit tests.
@@ -314,6 +334,7 @@ public final class ShelfRail extends HorizontalScrollView {
         @Override
         protected void onDraw(Canvas c) {
             float w = getWidth(), h = getHeight();
+            if (w <= 1f || h <= 1f) return;
             boolean focused = isFocused();
             boolean on = isActive();
             int rC = Color.red(signatureColor), gC = Color.green(signatureColor), bC = Color.blue(signatureColor);
@@ -383,23 +404,25 @@ public final class ShelfRail extends HorizontalScrollView {
             // 4. Luminous genre-colored accent rail inside active/focused capsule
             if (on || focused) {
                 float barW = Math.min(w - UiKit.pxf(28), tw * (focused ? 0.78f : 0.62f));
-                float bx = tx + (tw - barW) * 0.5f;
-                int bwInt = Math.round(barW);
-                if (bwInt != lastBarW || activeBarShader == null) {
-                    lastBarW = bwInt;
-                    activeBarShader = new LinearGradient(bx, 0, bx + barW, 0,
-                            new int[]{
-                                    Color.TRANSPARENT,
-                                    Color.argb(245, rC, gC, bC),
-                                    Color.argb(255, Math.min(255, rC + 85), Math.min(255, gC + 85), Math.min(255, bC + 85)),
-                                    Color.argb(245, rC, gC, bC),
-                                    Color.TRANSPARENT
-                            },
-                            new float[]{0f, 0.22f, 0.5f, 0.78f, 1f}, Shader.TileMode.CLAMP);
+                if (barW > 1f) {
+                    float bx = tx + (tw - barW) * 0.5f;
+                    int bwInt = Math.round(barW);
+                    if (bwInt != lastBarW || activeBarShader == null) {
+                        lastBarW = bwInt;
+                        activeBarShader = new LinearGradient(bx, 0, bx + barW, 0,
+                                new int[]{
+                                        Color.TRANSPARENT,
+                                        Color.argb(245, rC, gC, bC),
+                                        Color.argb(255, Math.min(255, rC + 85), Math.min(255, gC + 85), Math.min(255, bC + 85)),
+                                        Color.argb(245, rC, gC, bC),
+                                        Color.TRANSPARENT
+                                },
+                                new float[]{0f, 0.22f, 0.5f, 0.78f, 1f}, Shader.TileMode.CLAMP);
+                    }
+                    barPaint.setShader(activeBarShader);
+                    r.set(bx, h - UiKit.pxf(4.2f), bx + barW, h - UiKit.pxf(1.6f));
+                    c.drawRoundRect(r, UiKit.pxf(2), UiKit.pxf(2), barPaint);
                 }
-                barPaint.setShader(activeBarShader);
-                r.set(bx, h - UiKit.pxf(4.2f), bx + barW, h - UiKit.pxf(1.6f));
-                c.drawRoundRect(r, UiKit.pxf(2), UiKit.pxf(2), barPaint);
             }
         }
     }

@@ -299,10 +299,18 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
             }
         });
 
-        // "Raflar": a card puts its shelf on the DVD row at once
+        // "Raflar": a card puts its shelf on the DVD row at once (debounced to prevent double-OK race/OOM)
         home.rail.setListener(new com.cinetv.launcher.ui.ShelfRail.Listener() {
             @Override
             public void onShelf(String name, MovieCatalog.Category category) {
+                long nowMs = android.os.SystemClock.elapsedRealtime();
+                if (!com.cinetv.launcher.ui.ShelfRail.shouldAcceptCategoryClick(
+                        lastCategoryClickName, lastCategoryClickMs, name, nowMs, categoryRequestInFlight)) {
+                    return;
+                }
+                lastCategoryClickName = name;
+                lastCategoryClickMs = nowMs;
+                categoryRequestInFlight = true;
                 selectedCategory = category;
                 selectedCategoryName = name;
                 selectedCategorySpin = ++shelfSpin;
@@ -818,7 +826,7 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
             double score = m.imdbScore > 0 ? m.imdbScore : m.rating;
             String shelfTitle = home.shelfLabel != null ? home.shelfLabel.getText().toString() : "";
             String remark = com.cinetv.launcher.ai.VoiceCompanion.proactiveShelfRemark(
-                    m.coverTitle(), shelfTitle, score, tr);
+                    m.spokenTitle(), shelfTitle, score, tr);
             if (remark == null || remark.isEmpty()) return;
             com.cinetv.launcher.ai.EmaLightningTts.speakMoment(MainActivity.this,
                     com.cinetv.launcher.ai.EmaLightningTts.ProactiveMoment.PROACTIVE_RECOMMENDATION, remark);
@@ -1527,16 +1535,30 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
     private int categoryPageOffset;
     private int categoryLoadGeneration;
     private boolean categoryExhausted;
+    private boolean categoryRequestInFlight;
+    private long lastCategoryClickMs;
+    private String lastCategoryClickName;
+    private long shelfOkGuardUntilMs;
 
     private void requestGenreShelf(String name, MovieCatalog.Category category, int spin) {
         final int request = ++categoryLoadGeneration;
+        categoryRequestInFlight = true;
         final Context app = getApplicationContext();
         background(() -> {
-            List<Movie> got = MovieCatalog.category(app, category, PerformanceProfile.shelfSize(app), spin);
+            List<Movie> got = null;
+            try {
+                got = MovieCatalog.category(app, category, PerformanceProfile.shelfSize(app), spin);
+            } catch (Throwable t) {
+                android.util.Log.w("CineTV", "Genre fetch failed: " + name + " -> " + t.getMessage());
+            }
+            final List<Movie> result = got;
             ui(() -> {
                 if (request != categoryLoadGeneration || selectedCategory != category) return;
-                if (got != null && !got.isEmpty()) {
-                    setShelf(name, got, true);
+                categoryRequestInFlight = false;
+                if (result != null && !result.isEmpty()) {
+                    setShelf(name, result, true);
+                    // Ignore any trailing second OK keypress from a rapid double-tap on the category rail
+                    shelfOkGuardUntilMs = android.os.SystemClock.elapsedRealtime() + 520L;
                     home.shelf.requestFocus();
                 } else {
                     android.util.Log.w("CineTV", "No films returned for genre: " + name);
@@ -2221,7 +2243,9 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         handler.removeCallbacks(staleRetry);
         needFresh = false;
         JSONArray arr = new JSONArray();
-        for (Movie m : movies) arr.put(m.toJson());
+        for (Movie m : movies) {
+            if (m != null) arr.put(m.toJson());
+        }
         Prefs.get(this).edit().putString(SHELF_CACHE, arr.toString()).putString(SHELF_TITLE, cleanTitle).apply();
         if (!searchResults && movies != null && !movies.isEmpty()) {
             com.cinetv.launcher.service.ShowcaseHistory.record(app, movies);
@@ -2652,6 +2676,9 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
 
     /** Plays the DVD opening (when enabled and the TV can afford it), then opens the title in Nuvio. */
     public void openTitle(final Movie m, DvdCaseView from) {
+        if (m == null || home == null) return;
+        if (home.opening != null && home.opening.isShown()) return;
+        if (android.os.SystemClock.elapsedRealtime() < shelfOkGuardUntilMs) return;
         handler.removeCallbacks(proactiveDwellRunnable);
         com.cinetv.launcher.ai.EmaLightningTts.stop();
         final Context appCtx = getApplicationContext();
@@ -2721,7 +2748,7 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
             if (com.cinetv.launcher.ai.VoiceCompanion.canSpeak("dvd_open", android.os.SystemClock.elapsedRealtime(), 15_000L)) {
                 boolean tr = "tr".equals(Locale.getDefault().getLanguage());
                 double score = m.imdbScore > 0 ? m.imdbScore : m.rating;
-                String line = com.cinetv.launcher.ai.VoiceCompanion.dvdOpened(m.coverTitle(), m.year > 0 ? String.valueOf(m.year) : "", score, tr);
+                String line = com.cinetv.launcher.ai.VoiceCompanion.dvdOpened(m.spokenTitle(), m.year > 0 ? String.valueOf(m.year) : "", score, tr);
                 com.cinetv.launcher.ai.EmaLightningTts.speakMoment(this,
                         com.cinetv.launcher.ai.EmaLightningTts.ProactiveMoment.DVD_OPEN, line);
             }
@@ -2746,7 +2773,7 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
                 if (com.cinetv.launcher.ai.VoiceCompanion.canSpeak("dvd_open", android.os.SystemClock.elapsedRealtime(), 15_000L)) {
                     boolean tr = "tr".equals(Locale.getDefault().getLanguage());
                     double score = m.imdbScore > 0 ? m.imdbScore : m.rating;
-                    String line = com.cinetv.launcher.ai.VoiceCompanion.dvdOpened(m.coverTitle(), m.year > 0 ? String.valueOf(m.year) : "", score, tr);
+                    String line = com.cinetv.launcher.ai.VoiceCompanion.dvdOpened(m.spokenTitle(), m.year > 0 ? String.valueOf(m.year) : "", score, tr);
                     com.cinetv.launcher.ai.EmaLightningTts.speakMoment(MainActivity.this,
                             com.cinetv.launcher.ai.EmaLightningTts.ProactiveMoment.DVD_OPEN, line);
                 }

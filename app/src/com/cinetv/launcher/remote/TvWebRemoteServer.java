@@ -313,6 +313,10 @@ public final class TvWebRemoteServer {
                 asset(out, "remote/remote-core.mjs", "application/javascript; charset=utf-8");
                 return;
             }
+            if (path.equals("/jsqr.min.js") || path.equals("/static/jsqr.min.js") || path.equals("/remote/jsqr.min.js")) {
+                assetCacheable(out, "remote/jsqr.min.js", "application/javascript; charset=utf-8");
+                return;
+            }
             if (path.equals("/companion.apk") || path.equals("/cinetv-companion.apk") || path.equals("/cinetv.apk")) {
                 try {
                     java.io.File apkFile = new java.io.File(app.getApplicationInfo().sourceDir);

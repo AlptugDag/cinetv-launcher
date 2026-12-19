@@ -3,7 +3,7 @@
 // and movie metadata/catalog endpoints (Network-First with fast timeout + Stale-While-Revalidate + Catalog Synthesis)
 // so the CineTV launcher and companion remote remain functional and responsive on unstable connections.
 
-const SW_VERSION = "1.0.0.74";
+const SW_VERSION = "1.0.0.74-r2";
 const SHELL_CACHE = `cinetv-shell-v${SW_VERSION}`;
 const METADATA_CACHE = `cinetv-metadata-v${SW_VERSION}`;
 const POSTER_CACHE = `cinetv-posters-v${SW_VERSION}`;
@@ -19,13 +19,15 @@ const CATALOG_SNAPSHOT_URL = "https://cinetv.local/__catalog_snapshot__";
 const SHELL_PRECACHE_URLS = [
   "./",
   "./index.html",
-  "./manifest.webmanifest?v=21",
+  "./manifest.webmanifest?v=22",
   "./remote-core.mjs",
-  "./icon-192.png?v=21",
-  "./icon.png?v=21",
-  "./apple-touch-icon.png?v=21",
-  "./icon-maskable-192.png?v=21",
-  "./icon-maskable-512.png?v=21"
+  "./jsqr.min.js",
+  "./icon-192.png?v=22",
+  "./icon.png?v=22",
+  "./apple-touch-icon.png?v=22",
+  "./apple-touch-icon-precomposed.png?v=22",
+  "./icon-maskable-192.png?v=22",
+  "./icon-maskable-512.png?v=22"
 ];
 
 const LIVE_BYPASS_PATHS = [
@@ -113,6 +115,7 @@ function classifyRequest(request) {
     pathname === "/remote/" ||
     pathname.endsWith("/manifest.webmanifest") ||
     pathname.endsWith("/remote-core.mjs") ||
+    pathname.endsWith("/jsqr.min.js") ||
     /\.(png|svg|ico|css|woff2?)(\?.*)?$/i.test(pathname)
   ) {
     return "shell";

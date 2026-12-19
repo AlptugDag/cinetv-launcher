@@ -96,6 +96,33 @@ public final class MovieCatalog {
             return originalTitle == null || originalTitle.isEmpty() ? title : originalTitle;
         }
 
+        /**
+         * Natural spoken title for TTS: prefers the localized Latin title (e.g. "Parazit" over "기생충",
+         * "Esaretin Bedeli" over "The Shawshank Redemption") so voice narration stays clear and avoids
+         * non-Latin script failures in the Turkish neural voice model.
+         */
+        public String spokenTitle() {
+            if (title != null && !title.trim().isEmpty() && hasReadableLatin(title)) {
+                return title.trim();
+            }
+            if (originalTitle != null && !originalTitle.trim().isEmpty() && hasReadableLatin(originalTitle)) {
+                return originalTitle.trim();
+            }
+            if (title != null && !title.trim().isEmpty()) return title.trim();
+            return originalTitle == null ? "" : originalTitle.trim();
+        }
+
+        private static boolean hasReadableLatin(String s) {
+            for (int i = 0; i < s.length(); i++) {
+                char c = s.charAt(i);
+                if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
+                        || (c >= '\u00C0' && c <= '\u024F')) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         /** Inside the case: "Late Autumn (秋日和)", or just the title when the two are the same. */
         public String innerTitle() {
             if (originalTitle == null || originalTitle.isEmpty() || originalTitle.equalsIgnoreCase(title)) return title;

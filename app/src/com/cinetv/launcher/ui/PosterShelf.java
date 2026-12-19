@@ -381,10 +381,22 @@ public class PosterShelf extends FrameLayout {
     public void setMovies(List<Movie> list, boolean circular, boolean resetFocusToFirst) {
         this.circular = circular;
         final int gen = ++generation;
+        if (anim != null) { anim.cancel(); anim = null; }
+        if (swayAnim != null) { swayAnim.cancel(); swayAnim = null; }
+        if (hoverAnim != null) { hoverAnim.cancel(); hoverAnim = null; }
+        main.removeCallbacks(startSway);
+        main.removeCallbacks(prefetchRunnable);
+        hoveredIndex = -1;
         pendingRevealCases.clear();
-        int max = Math.min(list.size(), PerformanceProfile.shelfSize(getContext()));
+        List<Movie> safeList = new ArrayList<>();
+        if (list != null) {
+            for (Movie m : list) {
+                if (m != null) safeList.add(m);
+            }
+        }
+        int max = Math.min(safeList.size(), PerformanceProfile.shelfSize(getContext()));
         movies.clear();
-        movies.addAll(list.subList(0, max));
+        movies.addAll(safeList.subList(0, max));
         while (cases.size() > max) removeView(cases.remove(cases.size() - 1));
         while (cases.size() < max) {
             DvdCaseView v = new DvdCaseView(getContext(), caseW, glowPad);
@@ -403,10 +415,7 @@ public class PosterShelf extends FrameLayout {
         layoutCases();
         // Nearest the focus first (center case, then outward on both visible sides):
         // every visible case on screen is baked immediately even on low-spec TVs.
-        for (java.util.concurrent.Future<Bitmap> prev : posterJobs.values()) {
-            try { prev.cancel(false); } catch (Throwable ignored) {}
-        }
-        posterJobs.clear();
+        cancelActiveJobs();
         final Context app = getContext().getApplicationContext();
         final int ph = Math.round(caseW / DvdCase.ASPECT);
         final boolean lowProf = PerformanceProfile.lowProfile(app);
@@ -490,6 +499,19 @@ public class PosterShelf extends FrameLayout {
 
     /** This row's posters, downloading in parallel (slot -> job returning decoded Bitmap). */
     private final java.util.Map<Integer, java.util.concurrent.Future<Bitmap>> posterJobs = new java.util.concurrent.ConcurrentHashMap<>();
+    /** This row's in-flight DVD case baking futures, cancelled on shelf replacement to prevent OOM spikes. */
+    private final java.util.Map<Integer, java.util.concurrent.Future<?>> bakeJobs = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private void cancelActiveJobs() {
+        for (java.util.concurrent.Future<?> prev : bakeJobs.values()) {
+            try { prev.cancel(true); } catch (Throwable ignored) {}
+        }
+        bakeJobs.clear();
+        for (java.util.concurrent.Future<Bitmap> prev : posterJobs.values()) {
+            try { prev.cancel(true); } catch (Throwable ignored) {}
+        }
+        posterJobs.clear();
+    }
 
     private static final ExecutorService warmers = Executors.newFixedThreadPool(
             Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors())), r -> {
@@ -535,6 +557,7 @@ public class PosterShelf extends FrameLayout {
     /** Drops every case image (memory is short, Home hidden); setMovies with the same films brings them back. */
     public void releaseImages() {
         generation++; // bakes still running are discarded
+        cancelActiveJobs();
         for (DvdCaseView v : cases) v.setCase(null);
     }
 
@@ -606,7 +629,7 @@ public class PosterShelf extends FrameLayout {
         v.setCase(null);
         final java.util.concurrent.Future<Bitmap> fetch = posterJobs.get(slot);
         final int targetH = Math.round(caseW / DvdCase.ASPECT);
-        baker.execute(() -> {
+        java.util.concurrent.Future<?> prevBake = bakeJobs.put(slot, baker.submit(() -> {
             try {
                 if (gen != generation) return;
                 Bitmap poster = null;
@@ -644,7 +667,10 @@ public class PosterShelf extends FrameLayout {
                 PosterCache.trimMemory();
             } catch (Throwable ignored) {
             }
-        });
+        }));
+        if (prevBake != null) {
+            try { prevBake.cancel(true); } catch (Throwable ignored) {}
+        }
     }
 
     private Bitmap loadMoviePoster(Movie m, int w, int h) {
@@ -759,7 +785,8 @@ public class PosterShelf extends FrameLayout {
                 return true;
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:
-                if (event.getRepeatCount() == 0 && listener != null) {
+                if (event.getRepeatCount() == 0 && listener != null
+                        && index >= 0 && index < movies.size() && index < cases.size()) {
                     com.cinetv.launcher.device.SystemAudio.open(getContext());
                     listener.onOpen(movies.get(index), cases.get(index));
                 }
@@ -1578,7 +1605,8 @@ public class PosterShelf extends FrameLayout {
         lastFurnAsCases = asCases;
         lastFurnView = setBack;
 
-        int maxSlots = Math.max(1, Math.min(perSide, movies.isEmpty() ? perSide : Math.max(1, movies.size() / 2)));
+        // Clamp maxSlots to <= 16 so tmpCaseX/Y (36) and shelfCurveX/Y (40) can never overflow even after appendMovies.
+        int maxSlots = Math.min(16, Math.max(1, Math.min(perSide, movies.isEmpty() ? perSide : Math.max(1, movies.size() / 2))));
         int count = 0;
 
         // Sample slots strictly across the visible DVD cases (-maxSlots .. -1)

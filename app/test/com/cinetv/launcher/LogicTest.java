@@ -1283,4 +1283,69 @@ public class LogicTest {
         assertTrue("Showcase title header must float in front of Cinema Hall curtains",
                 com.cinetv.launcher.ui.HomeScreen.Z_CINEMA_CURTAINS < com.cinetv.launcher.ui.HomeScreen.Z_SHELF_TITLE);
     }
+
+    @Test
+    public void categoryDoublePressGuardAndCleanTrailerLoopWork() {
+        // Rapid double-press on same or different category within guard window must be rejected
+        assertFalse(com.cinetv.launcher.ui.ShelfRail.shouldAcceptCategoryClick("Aksiyon", 1000L, "Aksiyon", 1120L, false));
+        assertFalse(com.cinetv.launcher.ui.ShelfRail.shouldAcceptCategoryClick("Aksiyon", 1000L, "Dram", 1150L, false));
+        assertFalse(com.cinetv.launcher.ui.ShelfRail.shouldAcceptCategoryClick("Aksiyon", 1000L, "Aksiyon", 1500L, false));
+        assertFalse(com.cinetv.launcher.ui.ShelfRail.shouldAcceptCategoryClick("Aksiyon", 1000L, "Aksiyon", 5000L, true));
+        // Switching to a different category after rapid-tap guard succeeds; re-clicking same after completion + guard succeeds
+        assertTrue(com.cinetv.launcher.ui.ShelfRail.shouldAcceptCategoryClick("Aksiyon", 1000L, "Dram", 1400L, true));
+        assertTrue(com.cinetv.launcher.ui.ShelfRail.shouldAcceptCategoryClick("Aksiyon", 1000L, "Aksiyon", 1800L, false));
+
+        // IFrame trailer backend crops deeply past YouTube chrome and loops BEFORE end-screen recommendation cards
+        assertTrue(com.cinetv.launcher.trailer.IFrameTrailerBackend.CLEAN_CROP_WIDTH_PCT >= 140);
+        assertTrue(com.cinetv.launcher.trailer.IFrameTrailerBackend.CLEAN_CROP_HEIGHT_PCT >= 190);
+        assertTrue(com.cinetv.launcher.trailer.IFrameTrailerBackend.CHROME_FADEOUT_HOLD_MS >= 2200L);
+        assertFalse(com.cinetv.launcher.trailer.IFrameTrailerBackend.shouldLoopBeforeEndScreen(60.0, 120.0));
+        assertTrue(com.cinetv.launcher.trailer.IFrameTrailerBackend.shouldLoopBeforeEndScreen(108.0, 120.0));
+        assertTrue(com.cinetv.launcher.trailer.IFrameTrailerBackend.shouldLoopBeforeEndScreen(12.0, 15.0));
+        assertFalse(com.cinetv.launcher.trailer.IFrameTrailerBackend.shouldLoopBeforeEndScreen(4.0, 15.0));
+    }
+
+    @Test
+    public void emaTtsSpaceSelectionAndForeignTitlePronunciationWork() {
+        // Space selector puts healthy Spaces first and STILL includes cooled-down Spaces (oldest failure first) so live speech never skips EMA in 0ms
+        long[] allHealthy = {-20_000L, -20_000L, -20_000L};
+        org.junit.Assert.assertArrayEquals(new int[]{0, 1, 2},
+                com.cinetv.launcher.ai.EmaLightningTts.selectCandidateSpaceIndices(allHealthy, 50_000L, 15_000L));
+
+        long[] firstFailed = {48_000L, -20_000L, -20_000L};
+        org.junit.Assert.assertArrayEquals(new int[]{1, 2, 0},
+                com.cinetv.launcher.ai.EmaLightningTts.selectCandidateSpaceIndices(firstFailed, 50_000L, 15_000L));
+
+        long[] allFailedRecently = {49_000L, 42_000L, 45_000L};
+        org.junit.Assert.assertArrayEquals(new int[]{1, 2, 0},
+                com.cinetv.launcher.ai.EmaLightningTts.selectCandidateSpaceIndices(allFailedRecently, 50_000L, 15_000L));
+
+        // Movie.spokenTitle prefers Latin-readable localized title over Hangul/Kanji/English originalTitle
+        com.cinetv.launcher.service.MovieCatalog.Movie kr = new com.cinetv.launcher.service.MovieCatalog.Movie();
+        kr.title = "Parazit";
+        kr.originalTitle = "기생충";
+        assertEquals("Parazit", kr.spokenTitle());
+
+        com.cinetv.launcher.service.MovieCatalog.Movie jp = new com.cinetv.launcher.service.MovieCatalog.Movie();
+        jp.title = "Yedi Samuray";
+        jp.originalTitle = "七人の侍";
+        assertEquals("Yedi Samuray", jp.spokenTitle());
+
+        com.cinetv.launcher.service.MovieCatalog.Movie en = new com.cinetv.launcher.service.MovieCatalog.Movie();
+        en.title = "Esaretin Bedeli";
+        en.originalTitle = "The Shawshank Redemption";
+        assertEquals("Esaretin Bedeli", en.spokenTitle());
+
+        // Cyrillic/Greek transliteration & CJK/Hangul sanitization produce clean Turkish-readable text
+        String cyrSpoken = com.cinetv.launcher.ai.EmaLightningTts.normalizeForSpeech("Сталкер harika bir film.");
+        assertTrue("Cyrillic title must transliterate cleanly: " + cyrSpoken, cyrSpoken.contains("Stalker"));
+
+        String mixedCjk = com.cinetv.launcher.ai.EmaLightningTts.normalizeForSpeech("Parazit (기생충) açılıyor.");
+        assertTrue("Localized title must survive CJK strip cleanly: " + mixedCjk,
+                mixedCjk.contains("Parazit") && !mixedCjk.contains("기") && !mixedCjk.contains("("));
+
+        String englishTitle = com.cinetv.launcher.ai.EmaLightningTts.normalizeForSpeech("Shutter Island ve Moonlight harika.");
+        assertTrue("English movie titles must use Turkish phonetics: " + englishTitle,
+                englishTitle.contains("Zindan Adası") && englishTitle.contains("Munlayt"));
+    }
 }
