@@ -63,6 +63,18 @@ public class HomeScreen {
         void onFocusLight(View v, int color);
     }
 
+    /**
+     * Explicit Z-order inside the Home stage so the Cinema Hall proscenium curtains sit strictly
+     * in front of the DVD showcase and cases while staying behind interactive chrome & headings.
+     */
+    public static final float Z_SHELF_STAGE = 10f;
+    public static final float Z_CINEMA_CURTAINS = 80f;
+    public static final float Z_RAIL = 180f;
+    public static final float Z_DOCK = 190f;
+    public static final float Z_HEADER = 200f;
+    public static final float Z_CONTINUE_CARD = 210f;
+    public static final float Z_SHELF_TITLE = 220f;
+
     public final FrameLayout root;
     /** Names the focused header icon; for the gear it also says how to reach the TV's own settings. */
     private TextView buttonHint;
@@ -102,14 +114,14 @@ public class HomeScreen {
 
     private final Context ctx;
     private final Listener listener;
-    private final LinearLayout content;
+    private final HomeContentLayout content;
     private final LinearLayout headerBar;
     private final LinearLayout leftGroup, rightGroup;
     private final FrameLayout shelfHeaderRow;
-    private final LinearLayout.LayoutParams shelfHeaderLp;
-    private final LinearLayout.LayoutParams shelfLp;
-    private final LinearLayout.LayoutParams railLp;
-    private final LinearLayout.LayoutParams dockLp;
+    private final ViewGroup.MarginLayoutParams shelfHeaderLp;
+    private final FrameLayout.LayoutParams shelfLp;
+    private final ViewGroup.MarginLayoutParams railLp;
+    private final ViewGroup.MarginLayoutParams dockLp;
     private final FrameLayout searchBox;
     private final FrameLayout logoButton;
     private final LinearLayout timeCol;
@@ -147,11 +159,11 @@ public class HomeScreen {
         environment = new SpatialEnvironment(ctx);
         root.addView(environment, match());
 
-        // Full-height proscenium velvet curtains framing the Cinema Hall room strictly BEHIND scroll/header/title
+        // Full-height proscenium velvet curtains mounted inside HomeContentLayout above the DVD shelf stage
+        // and below the interactive chrome (header, showcase title, continue card, quick rail, dock).
         cinemaCurtains = new CinemaCurtainsView(ctx);
         cinemaCurtains.setVisibility(View.GONE);
-        cinemaCurtains.setTranslationZ(0f);
-        root.addView(cinemaCurtains, match());
+        cinemaCurtains.setTranslationZ(Z_CINEMA_CURTAINS);
 
         scroll = new GlideScrollView(ctx);
         scroll.setVerticalScrollBarEnabled(false);
@@ -160,8 +172,7 @@ public class HomeScreen {
         scroll.setFillViewport(true);
         scroll.setPageScrollingEnabled(false);
         scroll.setTranslationZ(10f);
-        content = new LinearLayout(ctx);
-        content.setOrientation(LinearLayout.VERTICAL);
+        content = new HomeContentLayout(ctx);
         content.setClipChildren(false);
         content.setClipToPadding(false);
         content.setPadding(UiKit.px(64), UiKit.px(22), UiKit.px(64), UiKit.px(36));
@@ -461,12 +472,11 @@ public class HomeScreen {
         header.addView(rightGroup);
         // The header only changes on focus or each minute: keep it as a GPU texture between frames.
         if (!PerformanceProfile.lowMemory(ctx)) header.setLayerType(View.LAYER_TYPE_HARDWARE, null);
-        header.setTranslationZ(105f);
-        content.addView(header);
+        header.setTranslationZ(Z_HEADER);
 
         // ---- shelf (sculpted 3D shadowed & glowing showcase title, positioned high with zero underline)
         shelfLabel = new ShelfTitleView(ctx);
-        shelfLabel.setTranslationZ(220f);
+        shelfLabel.setTranslationZ(Z_SHELF_TITLE);
 
         // Quick handoff action shown beside the shelf title during searches to jump directly into Nuvio search
         nuvioSearchBtn = UiKit.bold(ctx, 15, Color.parseColor("#F8FAFC"));
@@ -496,7 +506,7 @@ public class HomeScreen {
         shelfHeaderRow = new FrameLayout(ctx);
         shelfHeaderRow.setClipChildren(false);
         shelfHeaderRow.setClipToPadding(false);
-        shelfHeaderRow.setTranslationZ(320f);
+        shelfHeaderRow.setTranslationZ(Z_SHELF_TITLE);
         shelfHeaderRow.setMinimumHeight(UiKit.px(46));
         shelfHeaderRow.addView(shelfLabel, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.START | Gravity.CENTER_VERTICAL));
@@ -505,28 +515,23 @@ public class HomeScreen {
         nblp.rightMargin = UiKit.px(12);
         shelfHeaderRow.addView(nuvioSearchBtn, nblp);
 
-        shelfHeaderLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        shelfHeaderLp = new ViewGroup.MarginLayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         shelfHeaderLp.setMargins(0, UiKit.px(2), 0, UiKit.px(20));
-        // The shelf's name and the shelf, in one stage: the film card and the continue card float over the
-        // free space above the side cases, left and right of the focused one.
+
+        // The DVD showcase stage lives strictly behind the Cinema Hall velvet curtains (Z_SHELF_STAGE < Z_CINEMA_CURTAINS),
+        // while the showcase title and continue card float cleanly above the curtains.
         stage = new FrameLayout(ctx);
         stage.setClipChildren(false);
         stage.setClipToPadding(false);
-        stage.setTranslationZ(120f);
-        LinearLayout stageColumn = new LinearLayout(ctx);
-        stageColumn.setOrientation(LinearLayout.VERTICAL);
-        stageColumn.setClipChildren(false);
-        stageColumn.setClipToPadding(false);
-        stageColumn.addView(shelfHeaderRow, shelfHeaderLp);
+        stage.setTranslationZ(Z_SHELF_STAGE);
 
         shelf = new PosterShelf(ctx);
         shelf.setMotionListener(cinemaCurtains::setMotion);
         // Extend shelf furniture edge-to-edge across the full screen width, counteracting content horizontal padding
-        shelfLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, shelf.shelfHeight());
+        shelfLp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, shelf.shelfHeight());
         shelfLp.leftMargin = -UiKit.px(82);
         shelfLp.rightMargin = -UiKit.px(82);
-        stageColumn.addView(shelf, shelfLp);
-        stage.addView(stageColumn, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        stage.addView(shelf, shelfLp);
 
         billboard = new FilmBillboard(ctx);
         FrameLayout.LayoutParams billboardLp = new FrameLayout.LayoutParams(UiKit.px(560), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
@@ -536,10 +541,7 @@ public class HomeScreen {
         stage.addView(billboard, billboardLp);
 
         continueCard = new ContinueCard(ctx);
-        FrameLayout.LayoutParams ccp = new FrameLayout.LayoutParams(UiKit.px(500), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
-        ccp.setMargins(0, UiKit.px(22), UiKit.px(30), 0);
-        continueCard.setTranslationZ(200f);
-        stage.addView(continueCard, ccp);
+        continueCard.setTranslationZ(Z_CONTINUE_CARD);
         // the shelf's name lives on in the film card's top line
         shelfLabel.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence a, int b, int c, int d) {}
@@ -548,19 +550,21 @@ public class HomeScreen {
                 billboard.setEyebrow(e.toString());
             }
         });
-        content.addView(stage, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         rail = new ShelfRail(ctx);
-        railLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rail.setTranslationZ(Z_RAIL);
+        railLp = new ViewGroup.MarginLayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         railLp.rightMargin = -UiKit.px(82);
         railLp.topMargin = -UiKit.px(12); // comfortable breathing room below the resting shelf cases
-        content.addView(rail, railLp);
 
         // ---- apps
         apps = new AppGrid(ctx, appHost);
-        dockLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        apps.dockView().setTranslationZ(Z_DOCK);
+        dockLp = new ViewGroup.MarginLayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         dockLp.setMargins(0, UiKit.px(8), 0, 0);
-        content.addView(apps.dockView(), dockLp);
+
+        content.configureLayers(header, shelfHeaderRow, stage, cinemaCurtains, continueCard, rail, apps.dockView(),
+                shelfHeaderLp, railLp, dockLp);
         // The home composition is a single 16:9 viewport; the complete app library opens from the
         // themed Apps control instead of extending Home into a scrollable page.
 
@@ -611,7 +615,7 @@ public class HomeScreen {
         root.addView(keyboard, match());
         opening = new DvdOpeningView(ctx);
         opening.setBackgroundStage(scroll);
-        opening.setBackdropLayers(environment, scroll, cinemaCurtains);
+        opening.setBackdropLayers(environment, scroll);
         opening.setTranslationZ(900f);
         root.addView(opening, match());
         trailer = new TrailerPlayer(ctx);
@@ -725,7 +729,7 @@ public class HomeScreen {
 
     private int classifyZone(View v) {
         if (isDescendantOf(v, headerBar)) return ZONE_HEADER;
-        if (isDescendantOf(v, stage)) return ZONE_SHELF;
+        if (isDescendantOf(v, stage) || isDescendantOf(v, shelfHeaderRow) || isDescendantOf(v, continueCard)) return ZONE_SHELF;
         if (isDescendantOf(v, rail)) return ZONE_RAIL;
         if (isDescendantOf(v, apps.dockView())) return ZONE_DOCK;
         return ZONE_NONE;
@@ -1633,6 +1637,10 @@ public class HomeScreen {
             apps.dockView().setAlpha(0f);
             apps.dockView().setTranslationY(UiKit.pxf(24f));
         }
+        if (shelfHeaderRow != null) {
+            shelfHeaderRow.setAlpha(0f);
+            shelfHeaderRow.setTranslationY(UiKit.pxf(20f));
+        }
         if (stage != null) {
             stage.setAlpha(0f);
             stage.setTranslationY(UiKit.pxf(20f));
@@ -1660,6 +1668,15 @@ public class HomeScreen {
     }
 
     public void animateShelfEntrance(Runnable onComplete) {
+        if (shelfHeaderRow != null) {
+            shelfHeaderRow.animate().cancel();
+            shelfHeaderRow.animate()
+                    .alpha(1f)
+                    .translationY(0f)
+                    .setDuration(PerformanceProfile.animationMs(ctx, 420))
+                    .setInterpolator(UiKit.EASE_IN_OUT)
+                    .start();
+        }
         if (stage != null) {
             stage.animate().cancel();
             stage.animate()
@@ -1689,6 +1706,11 @@ public class HomeScreen {
             dock.animate().cancel();
             dock.setAlpha(1f);
             dock.setTranslationY(0f);
+        }
+        if (shelfHeaderRow != null) {
+            shelfHeaderRow.animate().cancel();
+            shelfHeaderRow.setAlpha(1f);
+            shelfHeaderRow.setTranslationY(0f);
         }
         if (stage != null) {
             stage.animate().cancel();
@@ -2182,7 +2204,6 @@ public class HomeScreen {
 
         // Keep the 3D showcase title left-aligned and proudly clear above the DVD shelf in every room.
         if (shelfHeaderLp != null && shelfHeaderRow != null) {
-            shelfHeaderLp.gravity = Gravity.START;
             shelfHeaderLp.setMargins(0, UiKit.px(2), 0, UiKit.px(16));
             shelfHeaderRow.setLayoutParams(shelfHeaderLp);
         }
@@ -2458,6 +2479,147 @@ public class HomeScreen {
         hideAiCard();
         if (shelf != null) {
             shelf.focusCenter();
+        }
+    }
+
+    /**
+     * Vertical Home stage layout that hosts the full-bleed Cinema Hall curtains and the Continue
+     * Watching overlay as direct siblings of the showcase, header, title, rail, and dock.
+     *
+     * Because all layers share one ViewGroup parent and are added in strict back-to-front Z-order,
+     * both hardware RenderNodes and software backdrop captures guarantee:
+     *   DVD shelf & cases (Z_SHELF_STAGE) < Cinema curtains (Z_CINEMA_CURTAINS)
+     *   < Category rail / App dock / Header / Continue card / Showcase title.
+     */
+    private static final class HomeContentLayout extends ViewGroup {
+        private View[] flowChildren = new View[0];
+        private View curtainOverlay;
+        private View continueOverlay;
+        private View continueAnchor;
+
+        HomeContentLayout(Context ctx) {
+            super(ctx);
+            setClipChildren(false);
+            setClipToPadding(false);
+        }
+
+        void configureLayers(View header, View shelfHeader, View stageView, View curtains,
+                             View continueView, View railView, View dockView,
+                             MarginLayoutParams shelfHeaderLp, MarginLayoutParams railLp,
+                             MarginLayoutParams dockLp) {
+            removeAllViews();
+            this.flowChildren = new View[]{header, shelfHeader, stageView, railView, dockView};
+            this.curtainOverlay = curtains;
+            this.continueOverlay = continueView;
+            this.continueAnchor = shelfHeader;
+
+            // Add in strict back-to-front Z-order so hardware Z-sorting and software Canvas draws match 100%
+            addView(stageView, new MarginLayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+            addView(curtains, new MarginLayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+            addView(railView, railLp);
+            addView(dockView, dockLp);
+            addView(header, new MarginLayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+            MarginLayoutParams ccp = new MarginLayoutParams(UiKit.px(500), LayoutParams.WRAP_CONTENT);
+            ccp.topMargin = UiKit.px(22);
+            ccp.rightMargin = UiKit.px(30);
+            addView(continueView, ccp);
+            addView(shelfHeader, shelfHeaderLp);
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            int padL = getPaddingLeft();
+            int padR = getPaddingRight();
+            int padT = getPaddingTop();
+            int padB = getPaddingBottom();
+
+            int measuredW = MeasureSpec.getSize(widthMeasureSpec);
+            int innerW = Math.max(0, measuredW - padL - padR);
+            int totalH = padT + padB;
+
+            for (View child : flowChildren) {
+                if (child == null || child.getVisibility() == GONE) continue;
+                MarginLayoutParams lp = (MarginLayoutParams) child.getLayoutParams();
+                int cw = Math.max(0, innerW - lp.leftMargin - lp.rightMargin);
+                int cwSpec = (lp.width == LayoutParams.MATCH_PARENT)
+                        ? MeasureSpec.makeMeasureSpec(cw, MeasureSpec.EXACTLY)
+                        : (lp.width >= 0
+                            ? MeasureSpec.makeMeasureSpec(lp.width, MeasureSpec.EXACTLY)
+                            : MeasureSpec.makeMeasureSpec(cw, MeasureSpec.AT_MOST));
+                int chSpec = (lp.height >= 0)
+                        ? MeasureSpec.makeMeasureSpec(lp.height, MeasureSpec.EXACTLY)
+                        : MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
+                child.measure(cwSpec, chSpec);
+                totalH += lp.topMargin + child.getMeasuredHeight() + lp.bottomMargin;
+            }
+
+            int hMode = MeasureSpec.getMode(heightMeasureSpec);
+            int hSize = MeasureSpec.getSize(heightMeasureSpec);
+            int measuredH = (hMode == MeasureSpec.EXACTLY) ? Math.max(totalH, hSize) : totalH;
+
+            if (curtainOverlay != null && curtainOverlay.getVisibility() != GONE) {
+                curtainOverlay.measure(
+                        MeasureSpec.makeMeasureSpec(measuredW, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(measuredH, MeasureSpec.EXACTLY));
+            }
+            if (continueOverlay != null && continueOverlay.getVisibility() != GONE) {
+                MarginLayoutParams clp = (MarginLayoutParams) continueOverlay.getLayoutParams();
+                int cw = clp.width > 0 ? clp.width : innerW;
+                continueOverlay.measure(
+                        MeasureSpec.makeMeasureSpec(cw, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(Math.max(0, measuredH), MeasureSpec.AT_MOST));
+            }
+
+            setMeasuredDimension(resolveSize(measuredW, widthMeasureSpec), measuredH);
+        }
+
+        @Override
+        protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            int w = r - l;
+            int h = b - t;
+            int padL = getPaddingLeft();
+            int padR = getPaddingRight();
+            int y = getPaddingTop();
+            int stageAnchorTop = y;
+
+            for (View child : flowChildren) {
+                if (child == null || child.getVisibility() == GONE) continue;
+                MarginLayoutParams lp = (MarginLayoutParams) child.getLayoutParams();
+                if (child == continueAnchor) {
+                    stageAnchorTop = y;
+                }
+                int cl = padL + lp.leftMargin;
+                int ct = y + lp.topMargin;
+                child.layout(cl, ct, cl + child.getMeasuredWidth(), ct + child.getMeasuredHeight());
+                y = ct + child.getMeasuredHeight() + lp.bottomMargin;
+            }
+
+            if (curtainOverlay != null && curtainOverlay.getVisibility() != GONE) {
+                curtainOverlay.layout(0, 0, w, h);
+            }
+            if (continueOverlay != null && continueOverlay.getVisibility() != GONE) {
+                MarginLayoutParams clp = (MarginLayoutParams) continueOverlay.getLayoutParams();
+                int cw = continueOverlay.getMeasuredWidth();
+                int ch = continueOverlay.getMeasuredHeight();
+                int cr = w - padR - clp.rightMargin;
+                int ct = stageAnchorTop + clp.topMargin;
+                continueOverlay.layout(cr - cw, ct, cr, ct + ch);
+            }
+        }
+
+        @Override
+        protected LayoutParams generateDefaultLayoutParams() {
+            return new MarginLayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        }
+
+        @Override
+        protected LayoutParams generateLayoutParams(LayoutParams p) {
+            return p instanceof MarginLayoutParams ? p : new MarginLayoutParams(p);
+        }
+
+        @Override
+        protected boolean checkLayoutParams(LayoutParams p) {
+            return p instanceof MarginLayoutParams;
         }
     }
 }

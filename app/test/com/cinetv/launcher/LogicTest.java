@@ -1267,4 +1267,20 @@ public class LogicTest {
         }
         assertEquals("All 6 rooms must have distinct physical shelf-bounce lighting", 6, uniqueBounces.size());
     }
+
+    @Test
+    public void cinemaHallCurtainLayeringKeepsDvdShowcaseBehindCurtains() {
+        assertTrue("DVD shelf & cases stage must render strictly behind Cinema Hall velvet curtains",
+                com.cinetv.launcher.ui.HomeScreen.Z_SHELF_STAGE < com.cinetv.launcher.ui.HomeScreen.Z_CINEMA_CURTAINS);
+        assertTrue("Quick category rail must float in front of Cinema Hall curtains",
+                com.cinetv.launcher.ui.HomeScreen.Z_CINEMA_CURTAINS < com.cinetv.launcher.ui.HomeScreen.Z_RAIL);
+        assertTrue("App dock must float in front of Cinema Hall curtains",
+                com.cinetv.launcher.ui.HomeScreen.Z_CINEMA_CURTAINS < com.cinetv.launcher.ui.HomeScreen.Z_DOCK);
+        assertTrue("Header bar must float in front of Cinema Hall curtains",
+                com.cinetv.launcher.ui.HomeScreen.Z_CINEMA_CURTAINS < com.cinetv.launcher.ui.HomeScreen.Z_HEADER);
+        assertTrue("Continue watching card must float in front of Cinema Hall curtains",
+                com.cinetv.launcher.ui.HomeScreen.Z_CINEMA_CURTAINS < com.cinetv.launcher.ui.HomeScreen.Z_CONTINUE_CARD);
+        assertTrue("Showcase title header must float in front of Cinema Hall curtains",
+                com.cinetv.launcher.ui.HomeScreen.Z_CINEMA_CURTAINS < com.cinetv.launcher.ui.HomeScreen.Z_SHELF_TITLE);
+    }
 }

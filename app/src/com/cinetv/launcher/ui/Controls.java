@@ -248,8 +248,10 @@ public final class Controls {
             UiKit.lift(v, has, 1.036f, PerformanceProfile.animationMs(ctx, 350));
         });
         box.setOnClickListener(v -> {
-            com.cinetv.launcher.device.SystemAudio.toggle(ctx);
             boolean next = !sw.isActive();
+            if (!"opt_sys_audio".equals(v.getTag())) {
+                com.cinetv.launcher.device.SystemAudio.toggle(ctx);
+            }
             sw.setActive(next, true);
             UiKit.pressBounce(v, () -> { if (onToggle != null) onToggle.onToggle(next, s, sw); });
         });

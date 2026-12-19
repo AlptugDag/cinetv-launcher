@@ -18,8 +18,9 @@ import com.cinetv.launcher.service.PosterCache;
 
 /**
  * Full-height theatrical velvet proscenium curtains framing the TV screen in Cinema Hall theme.
- * Positioned strictly behind the scroll/header/title layers so curtains never obscure the
- * showcase title or Settings button. All shaders and matrices are cached per size (zero per-frame allocs).
+ * Positioned in front of the DVD showcase stage so outer DVD cases and shelf edges emerge from
+ * behind the velvet curtains, while staying behind the header, showcase title, rail, and dock.
+ * All shaders and matrices are cached per size (zero per-frame allocs).
  */
 public final class CinemaCurtainsView extends View {
 
@@ -46,8 +47,8 @@ public final class CinemaCurtainsView extends View {
         super(ctx);
         setFocusable(false);
         setClickable(false);
-        setTranslationZ(0f);
-        setAlpha(0.88f);
+        setTranslationZ(HomeScreen.Z_CINEMA_CURTAINS);
+        setAlpha(1f);
     }
 
     @Override
@@ -116,8 +117,8 @@ public final class CinemaCurtainsView extends View {
             float rfx = rx0 + i * fw;
             rightFoldGrad[i] = new LinearGradient(rfx, 0f, rfx + fw, 0f, foldCols, foldStops, Shader.TileMode.CLAMP);
         }
-        int[] shCols = new int[]{Color.argb(130, 8, 1, 2), Color.argb(50, 8, 1, 2), Color.TRANSPARENT};
-        float[] shStops = new float[]{0f, 0.35f, 1f};
+        int[] shCols = new int[]{Color.argb(165, 6, 1, 2), Color.argb(65, 6, 1, 2), Color.TRANSPARENT};
+        float[] shStops = new float[]{0f, 0.38f, 1f};
         leftShadowGrad = new LinearGradient(curtainW - UiKit.pxf(6), 0f, curtainW + UiKit.pxf(48), 0f, shCols, shStops, Shader.TileMode.CLAMP);
         rightShadowGrad = new LinearGradient(rx0, 0f, rx0 - UiKit.pxf(48), 0f, shCols, shStops, Shader.TileMode.CLAMP);
     }
@@ -143,12 +144,12 @@ public final class CinemaCurtainsView extends View {
 
         if (velvetShader != null) {
             p.setShader(velvetShader);
-            p.setAlpha(225);
+            p.setAlpha(255);
             c.drawRect(x0, topY, x1, botY, p);
             p.setShader(null);
             p.setAlpha(255);
         } else {
-            p.setColor(Color.argb(225, 75, 8, 14));
+            p.setColor(Color.argb(255, 72, 7, 13));
             c.drawRect(x0, topY, x1, botY, p);
         }
 

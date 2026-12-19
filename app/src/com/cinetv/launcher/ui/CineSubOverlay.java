@@ -84,14 +84,14 @@ public final class CineSubOverlay {
             if (!o.attach()) return;
             active = o;
             o.pauseFilm();
-            SystemAudio.play(ctx, SystemAudio.Sfx.RISER);
+            SystemAudio.playUi(ctx, SystemAudio.Sfx.RISER);
             final Context app = ctx.getApplicationContext();
             new Thread(() -> {
                 final SceneInspector.Scene scene = SceneInspector.inspect(app, false);
                 main.post(() -> {
                     if (active != o) return;
                     o.stage.setScene(scene);
-                    SystemAudio.play(app, scene.pois.isEmpty() ? SystemAudio.Sfx.ERROR : SystemAudio.Sfx.CHIME);
+                    SystemAudio.playUi(app, scene.pois.isEmpty() ? SystemAudio.Sfx.ERROR : SystemAudio.Sfx.CHIME);
                     o.keepFor(scene.pois.isEmpty() ? (scene.error.isEmpty() ? 7000 : 14000) : 45000);
                     // Gamze says the best find out loud, quietly over the film (her voice setting decides).
                     if (!scene.pois.isEmpty() && com.cinetv.launcher.service.Prefs.get(app).getBoolean("cinesub_voice", true)) {
@@ -121,7 +121,7 @@ public final class CineSubOverlay {
             p.fromSubtitle = true;
             s.pois.add(p);
             o.stage.setScene(s);
-            SystemAudio.play(ctx, SystemAudio.Sfx.CHIME);
+            SystemAudio.playUi(ctx, SystemAudio.Sfx.CHIME);
             o.keepFor(Math.max(9000, 4000 + insight.length() * 55L));
         });
     }
@@ -153,7 +153,7 @@ public final class CineSubOverlay {
                     p.fromSubtitle = true;
                     s.pois.add(p);
                     o.stage.setScene(s);
-                    SystemAudio.play(app, SystemAudio.Sfx.CHIME);
+                    SystemAudio.playUi(app, SystemAudio.Sfx.CHIME);
                     o.keepFor(Math.max(9000, 4000 + a.length() * 55L));
                 });
             }, "cinesub-ask").start();

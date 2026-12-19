@@ -1137,7 +1137,7 @@ public final class CinePartyManager {
     }
 
     private void sfx(Sfx s) {
-        SystemAudio.play(ctx, s);
+        SystemAudio.playGame(ctx, s);
         event("sfx", s.name().toLowerCase(Locale.ROOT));
     }
 

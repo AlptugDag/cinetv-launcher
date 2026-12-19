@@ -1,5 +1,10 @@
 # Sürüm notları · Release notes
 
+## 1.0.0.74
+
+- **Sinema Salonu Perde Katmanlaması:** Sinema Salonu (`cinema`) temasında vitrin rafı ve DVD kutuları kadife perdelerin kesin olarak arkasına alındı (`HomeContentLayout` Z-sıralaması); perde kumaşı opaklaştırılıp kenar gölgesi derinleştirilerek kutuların perdenin arkasından sızmadan doğal şekilde çıkması sağlandı. Üst bar, Ayarlar düğmesi, vitrin başlığı, İzlemeye Devam Et kartı, kategori şeridi ve uygulama tepsisi perdenin önünde kalarak tam okunabilirlik ve erişilebilirlik korundu.
+- **Sistem Sesleri Kesin Susturma:** Arayüz & Sistem Sesleri kapalıyken oyun kanalına düşen `POP` / `RISER` seslerinin (DVD açılışı ve CineSUB) çalması `SystemAudio.playUi` kanal ayrımıyla tamamen giderildi; Android'in yerleşik tıklama ses efektleri (`android:soundEffectsEnabled="false"`) kapatıldı ve ayar devre dışı bırakıldığında aktif arayüz ses akışlarının anında susturulması sağlandı.
+
 ## 1.0.0.73
 
 - **DVD Vitrini Optik ve Film Dolabı İyileştirmeleri:** Odak dışındaki DVD kutularının bulanıklığı ve karartması hafifletildi; ortadaki kutu odakta değilken tam karşıya (`0°`) bakacak şekilde ayarlandı; Film Dolabı (`closet`) temasındaki kutu kabukları, kenarları, sis filtresi ve uygulama kartlarındaki beyazlık tamamen kaldırılarak koyu ahşap Criterion arşiv estetiğine uyarlandı.

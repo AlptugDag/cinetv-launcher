@@ -609,7 +609,7 @@ public class DvdOpeningView extends View {
         }
         if (slot != null) slot.hide();
         if (anim != null) anim.cancel();
-        com.cinetv.launcher.device.SystemAudio.play(getContext(), com.cinetv.launcher.device.SystemAudio.Sfx.POP);
+        com.cinetv.launcher.device.SystemAudio.playUi(getContext(), com.cinetv.launcher.device.SystemAudio.Sfx.POP);
         t = OPEN_END;
         play = 0;
         anim = ValueAnimator.ofFloat(0, PLAY_TOTAL);

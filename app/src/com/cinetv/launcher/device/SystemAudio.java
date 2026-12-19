@@ -60,6 +60,9 @@ public final class SystemAudio {
     private static volatile SoundPool pool;
     private static final Map<Sfx, Integer> ids = new EnumMap<>(Sfx.class);
     private static final Map<Sfx, Boolean> ready = new EnumMap<>(Sfx.class);
+    private static final int[] activeUiStreams = new int[8];
+    private static final int[] activeGameStreams = new int[8];
+    private static int uiStreamCursor, gameStreamCursor;
     private static volatile File dir;
     private static volatile Boolean uiOn, gameOn;
 
@@ -123,19 +126,39 @@ public final class SystemAudio {
 
     // ---- Interface -------------------------------------------------------------------------------
 
-    public static void tick(Context ctx) { play(ctx, Sfx.TICK); }
-    public static void shelfTick(Context ctx) { play(ctx, Sfx.SHELF); }
-    public static void click(Context ctx) { play(ctx, Sfx.CLICK); }
-    public static void toggle(Context ctx) { play(ctx, Sfx.TOGGLE); }
-    public static void back(Context ctx) { play(ctx, Sfx.BACK); }
-    public static void open(Context ctx) { play(ctx, Sfx.OPEN); }
-    public static void launch(Context ctx) { play(ctx, Sfx.LAUNCH); }
-    public static void chime(Context ctx) { play(ctx, Sfx.CHIME); }
-    public static void error(Context ctx) { play(ctx, Sfx.ERROR); }
+    public static void tick(Context ctx) { playUi(ctx, Sfx.TICK); }
+    public static void shelfTick(Context ctx) { playUi(ctx, Sfx.SHELF); }
+    public static void click(Context ctx) { playUi(ctx, Sfx.CLICK); }
+    public static void toggle(Context ctx) { playUi(ctx, Sfx.TOGGLE); }
+    public static void back(Context ctx) { playUi(ctx, Sfx.BACK); }
+    public static void open(Context ctx) { playUi(ctx, Sfx.OPEN); }
+    public static void launch(Context ctx) { playUi(ctx, Sfx.LAUNCH); }
+    public static void chime(Context ctx) { playUi(ctx, Sfx.CHIME); }
+    public static void error(Context ctx) { playUi(ctx, Sfx.ERROR); }
+
+    /** Pure channel gating rule (JVM-testable): UI channel obeys uiEnabled; game channel obeys gameEnabled. */
+    public static boolean shouldPlayForChannel(boolean gameChannel, boolean uiEnabled, boolean gameEnabled) {
+        return gameChannel ? gameEnabled : uiEnabled;
+    }
+
+    /** Plays any sound effect on the UI/system channel (strictly gated by the UI & System Audio setting). */
+    public static void playUi(Context ctx, Sfx s) {
+        playOnChannel(ctx, s, false);
+    }
+
+    /** Plays any sound effect on the game channel (strictly gated by the Game Sounds setting). */
+    public static void playGame(Context ctx, Sfx s) {
+        playOnChannel(ctx, s, true);
+    }
 
     public static void play(Context ctx, Sfx s) {
+        if (s == null) return;
+        playOnChannel(ctx, s, s.isGame());
+    }
+
+    private static void playOnChannel(Context ctx, Sfx s, boolean gameChannel) {
         if (s == null || ctx == null) return;
-        if (s.isGame() ? !isGameEnabled(ctx) : !isEnabled(ctx)) return;
+        if (!shouldPlayForChannel(gameChannel, isEnabled(ctx), isGameEnabled(ctx))) return;
         SoundPool p = pool;
         if (p == null) {
             warmUp(ctx);
@@ -147,8 +170,35 @@ public final class SystemAudio {
         }
         if (id == null) return;
         float v = s.volume;
-        if (!s.isGame() && NightCare.isAudioActive(ctx)) v *= 0.4f;
-        p.play(id, v, v, s.isGame() ? 2 : 1, 0, 1f);
+        if (!gameChannel && NightCare.isAudioActive(ctx)) v *= 0.4f;
+        int streamId = p.play(id, v, v, gameChannel ? 2 : 1, 0, 1f);
+        if (streamId != 0) {
+            synchronized (ids) {
+                if (gameChannel) {
+                    activeGameStreams[gameStreamCursor % activeGameStreams.length] = streamId;
+                    gameStreamCursor++;
+                } else {
+                    activeUiStreams[uiStreamCursor % activeUiStreams.length] = streamId;
+                    uiStreamCursor++;
+                }
+            }
+        }
+    }
+
+    private static void stopChannelStreams(boolean gameChannel) {
+        SoundPool p = pool;
+        if (p == null) return;
+        int[] copy;
+        synchronized (ids) {
+            int[] src = gameChannel ? activeGameStreams : activeUiStreams;
+            copy = src.clone();
+            for (int i = 0; i < src.length; i++) src[i] = 0;
+        }
+        for (int sid : copy) {
+            if (sid != 0) {
+                try { p.stop(sid); } catch (Throwable ignored) {}
+            }
+        }
     }
 
     public static boolean isEnabled(Context ctx) {
@@ -160,7 +210,11 @@ public final class SystemAudio {
     public static void setEnabled(Context ctx, boolean on) {
         uiOn = on;
         Prefs.get(ctx).edit().putBoolean(PREF_UI, on).apply();
-        if (on) click(ctx);
+        if (!on) {
+            stopChannelStreams(false);
+        } else {
+            click(ctx);
+        }
     }
 
     public static boolean isGameEnabled(Context ctx) {
@@ -172,6 +226,9 @@ public final class SystemAudio {
     public static void setGameEnabled(Context ctx, boolean on) {
         gameOn = on;
         Prefs.get(ctx).edit().putBoolean(PREF_GAME, on).apply();
+        if (!on) {
+            stopChannelStreams(true);
+        }
     }
 
     // ---- Synthesis ---------------------------------------------------------------------------------

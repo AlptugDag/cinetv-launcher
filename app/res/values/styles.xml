@@ -8,12 +8,14 @@
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowFullscreen">true</item>
         <item name="android:windowContentOverlay">@null</item>
+        <item name="android:soundEffectsEnabled">false</item>
     </style>
 
     <!-- AlptugPlayer: the logo while the film opens, instead of a black screen. -->
     <style name="Theme.CineTV.Player" parent="@android:style/Theme.Black.NoTitleBar.Fullscreen">
         <item name="android:windowBackground">@drawable/window_splash</item>
         <item name="android:windowContentOverlay">@null</item>
+        <item name="android:soundEffectsEnabled">false</item>
     </style>
 
     <style name="Animation_CineTV_Null" parent="">

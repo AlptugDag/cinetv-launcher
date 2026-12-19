@@ -233,7 +233,7 @@ public final class SnakePhileView extends View {
         isGameOver = true;
         gameOverFocusIndex = 0;
         if (score > highScore) highScore = score;
-        com.cinetv.launcher.device.SystemAudio.open(getContext());
+        com.cinetv.launcher.device.SystemAudio.playGame(getContext(), com.cinetv.launcher.device.SystemAudio.Sfx.OPEN);
         gamzeLore = "Gamze AI sinematik notu hazırlanıyor...";
         String currentRaw = POSTER_TITLES[currentFoodIndex % POSTER_TITLES.length];
         String movie = cleanMovieTitle(currentRaw);
@@ -439,7 +439,7 @@ public final class SnakePhileView extends View {
             eatRippleX = foodX;
             eatRippleY = foodY;
             eatRippleRadius = UiKit.pxf(16f);
-            com.cinetv.launcher.device.SystemAudio.tick(getContext());
+            com.cinetv.launcher.device.SystemAudio.playGame(getContext(), com.cinetv.launcher.device.SystemAudio.Sfx.TICK);
             swallowBmp = currentFoodIndex < posterBitmaps.size() ? posterBitmaps.get(currentFoodIndex) : null;
             swallowFromX = foodX;
             swallowFromY = foodY;

@@ -1,5 +1,6 @@
 package com.cinetv.launcher.device;
 
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
@@ -20,5 +21,20 @@ public class SoundBankTest {
             assertTrue(s + " clips", peak <= 0.9f);
             assertTrue(s + " is too long for SoundPool", b[0].length <= 44100 * 3);
         }
+    }
+
+    @Test
+    public void channelGatingPreventsSystemAudioLeaks() {
+        // UI/system channel MUST stay completely silent when UI audio is disabled, even if game audio is enabled
+        assertFalse(SystemAudio.shouldPlayForChannel(false, false, true));
+        assertFalse(SystemAudio.shouldPlayForChannel(false, false, false));
+        assertTrue(SystemAudio.shouldPlayForChannel(false, true, false));
+        assertTrue(SystemAudio.shouldPlayForChannel(false, true, true));
+
+        // Game channel MUST obey gameEnabled independently of UI audio
+        assertFalse(SystemAudio.shouldPlayForChannel(true, true, false));
+        assertFalse(SystemAudio.shouldPlayForChannel(true, false, false));
+        assertTrue(SystemAudio.shouldPlayForChannel(true, false, true));
+        assertTrue(SystemAudio.shouldPlayForChannel(true, true, true));
     }
 }

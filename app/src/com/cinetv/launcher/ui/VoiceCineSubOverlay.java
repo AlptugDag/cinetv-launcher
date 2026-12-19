@@ -153,7 +153,7 @@ public final class VoiceCineSubOverlay extends FrameLayout {
     private void startFlow() {
         // 1. Immediately freeze the video frame underneath
         DeviceTweaks.pauseMedia(getContext());
-        SystemAudio.play(getContext(), SystemAudio.Sfx.RISER);
+        SystemAudio.playUi(getContext(), SystemAudio.Sfx.RISER);
 
         // Safety timeout to avoid getting stuck if recognition never finishes
         MAIN.postDelayed(timeoutRunnable, 30_000L);
