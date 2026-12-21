@@ -1348,4 +1348,101 @@ public class LogicTest {
         assertTrue("English movie titles must use Turkish phonetics: " + englishTitle,
                 englishTitle.contains("Zindan Adası") && englishTitle.contains("Munlayt"));
     }
+
+    @Test
+    public void dialServerPreservesModernYouTubePayloadAndStateTransitions() {
+        // Modern YouTube mobile DIAL POST bodies include colons, percent-encoding, and newlines; must NOT wipe query to empty
+        String raw = "pairingCode=1234-abcd-5678&theme=cl&dialAdditionalData=is_in_app_dial%3Dtrue&origin=https://m.youtube.com\r\nv=dQw4w9WgXcQ&t=42";
+        String clean = com.cinetv.launcher.remote.DialServer.sanitizeDialParams(raw);
+        assertTrue("pairingCode must survive sanitization: " + clean, clean.contains("pairingCode=1234-abcd-5678"));
+        assertTrue("video id v must survive newline split: " + clean, clean.contains("v=dQw4w9WgXcQ"));
+        assertTrue("dialAdditionalData must survive sanitization: " + clean, clean.contains("dialAdditionalData=is_in_app_dial%3Dtrue"));
+
+        assertEquals("dQw4w9WgXcQ", com.cinetv.launcher.remote.DialServer.extractQueryParam(raw, "v"));
+        assertEquals("1234-abcd-5678", com.cinetv.launcher.remote.DialServer.extractQueryParam(raw, "pairingCode"));
+        assertEquals("https://www.youtube.com/tv?" + clean, com.cinetv.launcher.remote.DialServer.buildYouTubeTvUrl(raw));
+
+        // Merge URI query + POST body without losing either
+        String merged = com.cinetv.launcher.remote.DialServer.mergeDialParams("pairingCode=aaa-bbb", "v=abc123XYZ99&t=15");
+        assertEquals("aaa-bbb", com.cinetv.launcher.remote.DialServer.extractQueryParam(merged, "pairingCode"));
+        assertEquals("abc123XYZ99", com.cinetv.launcher.remote.DialServer.extractQueryParam(merged, "v"));
+
+        // DIAL 2.1 state transitions: stopped -> running (with run link) -> stopped after DELETE
+        assertFalse(com.cinetv.launcher.remote.DialServer.isDialRunning(0L, 0L, 10_000L, 60_000L));
+        assertTrue(com.cinetv.launcher.remote.DialServer.isDialRunning(10_000L, 0L, 15_000L, 60_000L));
+        assertFalse(com.cinetv.launcher.remote.DialServer.isDialRunning(10_000L, 12_000L, 15_000L, 60_000L));
+        assertFalse(com.cinetv.launcher.remote.DialServer.isDialRunning(10_000L, 0L, 90_000L, 60_000L));
+
+        String runningXml = com.cinetv.launcher.remote.DialServer.buildAppStateXml(true, "screenId=s1");
+        assertTrue(runningXml.contains("<state>running</state>"));
+        assertTrue(runningXml.contains("<link rel=\"run\" href=\"run\"/>"));
+        assertTrue(runningXml.contains("<screenId>s1</screenId>"));
+
+        String stoppedXml = com.cinetv.launcher.remote.DialServer.buildAppStateXml(false, "");
+        assertTrue(stoppedXml.contains("<state>stopped</state>"));
+        assertFalse(stoppedXml.contains("href=\"run\""));
+    }
+
+    @Test
+    public void startupShelfCoordinatorPreventsDoubleRefreshAndTtsCutoff() {
+        // 1. Single-flight guard: once fetchInFlight is true OR currentShelfIsFresh is true, duplicate triggers are blocked
+        assertTrue(com.cinetv.launcher.service.StartupShelfCoordinator.canStartFreshFetch(
+                true, false, false, false, true, true, false));
+        assertFalse("Must never launch a second fetch while curate or categoryShelf is in flight",
+                com.cinetv.launcher.service.StartupShelfCoordinator.canStartFreshFetch(
+                        true, false, true, false, true, true, false));
+        assertFalse("Must never re-refresh once the fresh shelf for this boot/wake already landed",
+                com.cinetv.launcher.service.StartupShelfCoordinator.canStartFreshFetch(
+                        true, false, false, true, false, true, false));
+
+        // 2. Unified resume decision: ACTION_SCREEN_ON freshOnResume takes single-path precedence (never double-fires with away/stale)
+        assertEquals(com.cinetv.launcher.service.StartupShelfCoordinator.ResumeShelfAction.START_FRESH_WITH_SPLASH,
+                com.cinetv.launcher.service.StartupShelfCoordinator.decideResumeAction(
+                        true, false, false, false, false, true, 7_200_000L, 3_600_000L));
+        assertEquals(com.cinetv.launcher.service.StartupShelfCoordinator.ResumeShelfAction.RESTORE_PENDING_ONLY,
+                com.cinetv.launcher.service.StartupShelfCoordinator.decideResumeAction(
+                        true, true, true, false, false, true, 7_200_000L, 3_600_000L));
+        assertEquals(com.cinetv.launcher.service.StartupShelfCoordinator.ResumeShelfAction.NONE,
+                com.cinetv.launcher.service.StartupShelfCoordinator.decideResumeAction(
+                        false, false, false, false, true, false, 30_000L, 3_600_000L));
+
+        // 3. Startup greeting MUST defer while splash is up, fetch is active, or fresh shelf is pending on cold boot
+        assertTrue(com.cinetv.launcher.service.StartupShelfCoordinator.shouldDeferStartupGreeting(
+                true, true, false, true, false, true, false, 1_000L, 0));
+        assertTrue("Must NOT speak cached previous-session shelf while waiting for boot Wi-Fi within grace window",
+                com.cinetv.launcher.service.StartupShelfCoordinator.shouldDeferStartupGreeting(
+                        false, false, false, true, false, false, true, 5_000L, 4));
+        assertFalse("Allows offline fallback greeting only after boot network grace expires with no network",
+                com.cinetv.launcher.service.StartupShelfCoordinator.shouldDeferStartupGreeting(
+                        false, false, false, true, false, false, true, 16_000L, 12));
+        assertFalse("Speaks promptly once the fresh shelf is on screen and cases are loaded",
+                com.cinetv.launcher.service.StartupShelfCoordinator.shouldDeferStartupGreeting(
+                        false, false, false, false, true, true, true, 3_000L, 0));
+
+        // 4. Post-shelf TTS arbitration: cached placeholder never speaks; first fresh shelf triggers GREETING;
+        //    an active or just-started startup greeting is NEVER interrupted mid-sentence by SHELF_SWITCH!
+        assertEquals(com.cinetv.launcher.service.StartupShelfCoordinator.SpeechAction.NONE,
+                com.cinetv.launcher.service.StartupShelfCoordinator.decidePostShelfSpeech(
+                        false, false, false, true, false, false, false, false,
+                        false, false, false, 20_000L, 0L, true));
+        assertEquals(com.cinetv.launcher.service.StartupShelfCoordinator.SpeechAction.SPEAK_GREETING,
+                com.cinetv.launcher.service.StartupShelfCoordinator.decidePostShelfSpeech(
+                        true, false, false, true, false, false, false, false,
+                        false, false, false, 20_000L, 0L, true));
+        assertEquals("Active greeting must NEVER be cut off mid-sentence when fresh shelf lands",
+                com.cinetv.launcher.service.StartupShelfCoordinator.SpeechAction.NONE,
+                com.cinetv.launcher.service.StartupShelfCoordinator.decidePostShelfSpeech(
+                        true, false, false, true, false, false, false, false,
+                        true, false, true, 22_000L, 20_000L, true));
+        assertEquals("Startup fresh shelf landing within greeting guard window must NOT emit redundant SHELF_SWITCH",
+                com.cinetv.launcher.service.StartupShelfCoordinator.SpeechAction.NONE,
+                com.cinetv.launcher.service.StartupShelfCoordinator.decidePostShelfSpeech(
+                        true, false, false, true, false, false, false, false,
+                        true, false, false, 26_000L, 20_000L, true));
+        assertEquals("Explicit later category/refresh switch after greeting finishes DOES announce SHELF_SWITCH",
+                com.cinetv.launcher.service.StartupShelfCoordinator.SpeechAction.SPEAK_SHELF_SWITCH,
+                com.cinetv.launcher.service.StartupShelfCoordinator.decidePostShelfSpeech(
+                        true, false, false, true, false, false, false, false,
+                        true, true, false, 60_000L, 20_000L, false));
+    }
 }

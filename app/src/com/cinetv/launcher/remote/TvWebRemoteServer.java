@@ -117,7 +117,10 @@ public final class TvWebRemoteServer {
     private static boolean started;
 
     public static synchronized void start(Context ctx) {
-        if (started || (server != null && !server.isClosed())) return;
+        if (started || (server != null && !server.isClosed())) {
+            DialServer.ensureRunning(ctx);
+            return;
+        }
         started = true;
         app = ctx.getApplicationContext();
         RemotePairing.init(app);
@@ -233,6 +236,7 @@ public final class TvWebRemoteServer {
             String uri = parts[1];
             String host = null, tokenHeader = null, agent = "", origin = null;
             int length = 0;
+            boolean chunked = false;
             String line;
             int lines = 0;
             while ((line = readLine(in)) != null && !line.isEmpty() && lines++ < MAX_HEADER_LINES) {
@@ -242,9 +246,37 @@ public final class TvWebRemoteServer {
                 else if (lower.startsWith("user-agent:")) agent = line.substring(11).trim();
                 else if (lower.startsWith("origin:")) origin = line.substring(7).trim();
                 else if (lower.startsWith("content-length:")) length = parseInt(line.substring(15));
+                else if (lower.startsWith("transfer-encoding:") && lower.contains("chunked")) chunked = true;
             }
             OutputStream out = sock.getOutputStream();
-            if (!"GET".equals(method) && !"POST".equals(method) && !"DELETE".equals(method)) {
+            if (!"GET".equals(method) && !"POST".equals(method) && !"DELETE".equals(method) && !"OPTIONS".equals(method)) {
+                send(out, 405, "application/json", "{\"error\":\"method\"}".getBytes(StandardCharsets.UTF_8));
+                return;
+            }
+            int qIdx = uri.indexOf('?');
+            String path = qIdx >= 0 ? uri.substring(0, qIdx) : uri;
+            String rawQuery = qIdx >= 0 && qIdx + 1 < uri.length() ? uri.substring(qIdx + 1) : "";
+            if (path.startsWith("/dial/")) {
+                // the phone's YouTube app: "Send to TV" opens TizenTube (DialServer); public on LAN, as DIAL is
+                if (!isAllowedDialHost(host)) {
+                    send(out, 403, "application/json", "{\"error\":\"host\"}".getBytes(StandardCharsets.UTF_8));
+                    return;
+                }
+                String body = "";
+                if ("POST".equals(method)) {
+                    if (chunked) {
+                        body = readChunkedBody(in, 16_384);
+                    } else if (length > 0 && length < 16_384) {
+                        byte[] b = new byte[length];
+                        int read = 0, n;
+                        while (read < length && (n = in.read(b, read, length - read)) > 0) read += n;
+                        body = new String(b, 0, read, StandardCharsets.UTF_8);
+                    }
+                }
+                DialServer.handle(app, method, path, rawQuery, body, out);
+                return;
+            }
+            if ("OPTIONS".equals(method)) {
                 send(out, 405, "application/json", "{\"error\":\"method\"}".getBytes(StandardCharsets.UTF_8));
                 return;
             }
@@ -252,20 +284,7 @@ public final class TvWebRemoteServer {
                 send(out, 403, "application/json", "{\"error\":\"host\"}".getBytes(StandardCharsets.UTF_8));
                 return;
             }
-            String path = uri.contains("?") ? uri.substring(0, uri.indexOf('?')) : uri;
             Map<String, String> q = query(uri);
-            if (path.startsWith("/dial/")) {
-                // the phone's YouTube app: "Send to TV" opens TizenTube (DialServer); public, as DIAL is
-                String body = "";
-                if ("POST".equals(method) && length > 0 && length < 16_384) {
-                    byte[] b = new byte[length];
-                    int read = 0, n;
-                    while (read < length && (n = in.read(b, read, length - read)) > 0) read += n;
-                    body = new String(b, 0, read, StandardCharsets.UTF_8);
-                }
-                DialServer.handle(app, method, path, body, out);
-                return;
-            }
             if ("DELETE".equals(method)) {
                 send(out, 405, "application/json", "{\"error\":\"method\"}".getBytes(StandardCharsets.UTF_8));
                 return;
@@ -1722,6 +1741,55 @@ public final class TvWebRemoteServer {
             if (h.equals(localIp) || TlsCert.isSecureHost(h, localIp)) return true;
         }
         return false;
+    }
+
+    /** Permits LAN/local IP hosts for DIAL while still blocking public-domain DNS rebinding. */
+    private static boolean isAllowedDialHost(String host) {
+        if (host == null || isAllowedHost(host)) return true;
+        String h = host.trim().toLowerCase(java.util.Locale.ROOT);
+        if (h.startsWith("[")) {
+            int end = h.indexOf(']');
+            if (end > 0) h = h.substring(1, end);
+        } else if (h.contains(":")) {
+            h = h.substring(0, h.lastIndexOf(':'));
+        }
+        return h.equals("localhost") || h.endsWith(".local") || h.startsWith("127.")
+                || h.startsWith("10.") || h.startsWith("192.168.")
+                || h.matches("172\\.(1[6-9]|2[0-9]|3[01])\\..*") || h.startsWith("169.254.")
+                || h.startsWith("fe80:") || h.startsWith("fc") || h.startsWith("fd") || h.equals("::1");
+    }
+
+    /** Decodes an HTTP/1.1 Transfer-Encoding: chunked body up to maxBytes (used by mobile DIAL clients). */
+    private static String readChunkedBody(java.io.InputStream in, int maxBytes) throws java.io.IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        while (out.size() < maxBytes) {
+            String sizeLine = readLine(in);
+            if (sizeLine == null) break;
+            int semi = sizeLine.indexOf(';');
+            String hex = (semi >= 0 ? sizeLine.substring(0, semi) : sizeLine).trim();
+            if (hex.isEmpty()) continue;
+            int chunkLen;
+            try {
+                chunkLen = Integer.parseInt(hex, 16);
+            } catch (NumberFormatException e) {
+                break;
+            }
+            if (chunkLen <= 0) {
+                readLine(in);
+                break;
+            }
+            int remaining = chunkLen;
+            byte[] buf = new byte[Math.min(remaining, 2048)];
+            while (remaining > 0) {
+                int n = in.read(buf, 0, Math.min(buf.length, remaining));
+                if (n <= 0) break;
+                int keep = Math.min(n, maxBytes - out.size());
+                if (keep > 0) out.write(buf, 0, keep);
+                remaining -= n;
+            }
+            readLine(in);
+        }
+        return out.toString("UTF-8");
     }
 
     private static boolean constantTimeEquals(String a, String b) {

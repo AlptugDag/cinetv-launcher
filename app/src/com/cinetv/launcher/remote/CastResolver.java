@@ -273,12 +273,7 @@ public final class CastResolver {
         if (!cleanUrl.isEmpty()) url = cleanUrl;
         if (isYouTube(url)) {
             updateStatus("playing", "YouTube açılıyor", 1);
-            // Prefer TizenTube (ad-free YouTube on CineTV) if installed, then fallback to default YouTube handler
-            Intent tt = new Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                    .setPackage("com.reisxd.tizentube.cobalt")
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            if (AppLauncher.start(ctx, tt)) return true;
-            return AppLauncher.start(ctx, new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            return AppLauncher.openYouTubeVideo(ctx, url);
         }
 
         String low = url.toLowerCase(Locale.ROOT);

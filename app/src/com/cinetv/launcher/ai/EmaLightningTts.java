@@ -1506,7 +1506,7 @@ public final class EmaLightningTts {
                 "anthony", "entoni", "hopkins", "hopkins", "daniel", "denyıl", "day", "dey", "lewis", "luis", "craig", "kreyg",
                 "meryl", "merıl", "streep", "striip", "cate", "keyt", "blanchett", "blenşıt", "winslet", "vinslıt", "tilda", "tilda", "swinton", "svintın",
                 "timothee", "timoti", "timothée", "timoti", "chalamet", "şalame", "zendaya", "zendaya", "florence", "florıns", "pugh", "pyu",
-                "austin", "ostin", "butler", "batlır", "anya", "anya", "taylor", "teylır", "joy", "coy", "pedro", "pedro", "pascal", "paskal",
+                "austin", "ostin", "butler", "batlır", "anya", "anya", "taylor", "teylır", "joy", "coy", "pascal", "paskal",
                 "oscar", "oskır", "isaac", "ayzek", "adam", "edım", "driver", "drayvır", "mads", "meds", "mikkelsen", "mikılsın",
                 "christoph", "kristof", "waltz", "vals", "javier", "haviyer", "bardem", "bardem", "penelope", "penelope", "cruz", "kruz",
                 "viggo", "vigo", "mortensen", "mortınsın", "ian", "Ayn", "mckellen", "mekkellın", "elijah", "eliya", "wood", "vud",

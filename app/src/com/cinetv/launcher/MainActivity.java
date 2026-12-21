@@ -181,8 +181,14 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         home = new HomeScreen(this, this, this);
         setContentView(home.root);
         // Staged startup on cold boot / fresh start; instant 0ms restoration when returning from YouTube/Nuvio
+        startupOrWakeElapsedMs = android.os.SystemClock.elapsedRealtime();
         final boolean freshStart = shelfIsStale();
         final boolean warmReturn = !freshStart && !Prefs.get(this).getString(SHELF_CACHE, "").isEmpty();
+        currentShelfIsFresh = !freshStart;
+        if (freshStart) {
+            needFresh = true;
+            freshPending = true;
+        }
         if (!warmReturn) {
             home.prepareStagedStartup();
             if (freshStart) home.showSplashHeld();
@@ -195,17 +201,17 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         // again whenever the screen comes on, not only at the very first start.
         if (android.os.Build.VERSION.SDK_INT >= 24) {
             try {
-                final long createdUptime = android.os.SystemClock.uptimeMillis();
                 android.net.ConnectivityManager cm = getSystemService(android.net.ConnectivityManager.class);
                 if (cm != null) cm.registerDefaultNetworkCallback(new android.net.ConnectivityManager.NetworkCallback() {
                     @Override
                     public void onAvailable(android.net.Network n) {
                         handler.post(() -> {
-                            // Ignore only the immediate registration callback within 1.2s of onCreate while Phase 4 starts
-                            if (android.os.SystemClock.uptimeMillis() - createdUptime < 1_200L) return;
-                            if (instance == MainActivity.this && home != null && (needFresh || shelfIsStale()) && !isCurating) {
+                            if (instance != MainActivity.this || home == null || startupShelfScheduled) return;
+                            if (com.cinetv.launcher.service.StartupShelfCoordinator.canStartFreshFetch(
+                                    inFront, isFinishing(), isShelfFetchActive(), currentShelfIsFresh, needFresh, shelfIsStale(), false)) {
                                 handler.removeCallbacks(staleRetry);
-                                staleRetry.run();
+                                handler.removeCallbacks(bootNetCheckRunnable);
+                                refreshShelf();
                             }
                         });
                     }
@@ -529,29 +535,28 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
                 }
             }, pShelf);
 
-            // Stage 4: Load the startup showcase ONCE (never flash cached -> category -> AI triple-refresh)
+            // Stage 4: Load the startup showcase ONCE behind the held opening (never flash previous session's
+            // old shelf first, never speak old shelf then cut off, and never double-refresh)
             handler.postDelayed(() -> {
+                startupShelfScheduled = false;
                 if (!isFinishing() && home != null) {
                     if (!inFront) {
                         freshOnResume = freshStart;
-                        if (home.shelf.count() == 0) {
-                            showCachedShelf(freshStart);
+                        if (!freshStart && home.shelf.count() == 0) {
+                            currentShelfIsFresh = true;
+                            showCachedShelf(false);
                         }
                         return;
                     }
-                    if (freshStart && !coldBooting && isNetworkAvailable()) {
-                        home.showSplashHeld();
-                        startFreshShelf(false);
+                    if (freshStart) {
+                        // Even during cold boot, keep splash held and fetch ONE fresh shelf immediately
+                        // (if Wi-Fi is still associating, startFreshShelf waits briefly for onAvailable/poll
+                        // behind the splash and only falls back to cache if truly offline past freshHardLimit).
+                        startFreshShelf(true);
                     } else {
-                        showCachedShelf(freshStart);
+                        currentShelfIsFresh = true;
+                        showCachedShelf(false);
                         home.shelf.playStagedEntrance();
-                        if (freshStart && coldBooting) {
-                            handler.postDelayed(() -> {
-                                if (!isFinishing() && inFront && isNetworkAvailable() && !isCurating && !isCategoryLoading) {
-                                    startFreshShelf(false);
-                                }
-                            }, 10_000L);
-                        }
                     }
                 }
             }, pCases);
@@ -653,17 +658,46 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         // Back on Home after an hour or more away (a film, an app, the TV on standby): a brand-new shelf.
         long away = homeLeftAt > 0 ? android.os.SystemClock.elapsedRealtime() - homeLeftAt : 0;
         homeLeftAt = 0;
-        if (freshPending) {
-            // Restore deadline callbacks if onPause() cleared them during a brief boot activity transition
-            long dl = PerformanceProfile.lowProfile(this) ? 9_000L : 11_000L;
-            handler.removeCallbacks(freshDeadline);
-            handler.removeCallbacks(freshHardLimit);
-            handler.postDelayed(freshDeadline, dl);
-            handler.postDelayed(freshHardLimit, dl + 4_000L);
-            if (!isCurating && !isCategoryLoading) refreshShelf();
-        } else if (away >= AWAY_FOR_NEW_SHELF_MS
-                || (!startupShelfScheduled && shelfIsStale() && android.os.SystemClock.elapsedRealtime() >= DeviceTweaks.BOOT_GUARD_MS)) {
-            startFreshShelf(away >= AWAY_FOR_NEW_SHELF_MS);
+        boolean consumeFreshOnResume = freshOnResume;
+        freshOnResume = false;
+        com.cinetv.launcher.service.StartupShelfCoordinator.ResumeShelfAction resumeAction =
+                com.cinetv.launcher.service.StartupShelfCoordinator.decideResumeAction(
+                        consumeFreshOnResume,
+                        freshPending,
+                        isShelfFetchActive(),
+                        startupShelfScheduled,
+                        currentShelfIsFresh,
+                        shelfIsStale(),
+                        away,
+                        AWAY_FOR_NEW_SHELF_MS);
+        switch (resumeAction) {
+            case START_FRESH_WITH_SPLASH:
+                splashOnResume = false;
+                currentShelfIsFresh = false;
+                startFreshShelf(true);
+                break;
+            case START_FRESH_SILENT:
+                startFreshShelf(false);
+                break;
+            case RESTORE_PENDING_ONLY:
+                // Restore deadline callbacks if onPause() cleared them during a brief boot activity transition
+                long dl = PerformanceProfile.lowProfile(this) ? 9_000L : 11_000L;
+                handler.removeCallbacks(freshDeadline);
+                handler.removeCallbacks(freshHardLimit);
+                handler.postDelayed(freshDeadline, dl);
+                handler.postDelayed(freshHardLimit, dl + 4_000L);
+                if (!isShelfFetchActive() && !startupShelfScheduled) {
+                    if (isNetworkAvailable()) refreshShelf();
+                    else scheduleBootNetCheck();
+                }
+                break;
+            case NONE:
+            default:
+                if (splashOnResume && home != null) {
+                    splashOnResume = false;
+                    home.showSplash();
+                }
+                break;
         }
         handler.postDelayed(() -> {
             if (!inFront || !foreground || isFinishing()) return;
@@ -696,15 +730,6 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         checkNuvioUpdatePrompt();
         // Back on Home with the uninstall still pending means the viewer said no in Android's dialog.
         if (com.cinetv.launcher.device.Uninstaller.isRemoving(this)) com.cinetv.launcher.device.Uninstaller.cancelled(this);
-        if (freshOnResume && home != null) {
-            freshOnResume = false;
-            splashOnResume = false;
-            home.showSplashHeld();
-            startFreshShelf(true);
-        } else if (splashOnResume && home != null) {
-            splashOnResume = false;
-            home.showSplash();
-        }
         checkPendingUpdateBanner();
         pendingBanner = null;
         checkNightViewingPrompt();
@@ -802,7 +827,9 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         @Override
         public void run() {
             if (!inFront || isFinishing() || home == null || home.shelf == null) return;
-            if ((home.modal != null && home.modal.isShowing())
+            if (freshPending
+                    || home.splashShowing()
+                    || (home.modal != null && home.modal.isShowing())
                     || (home.opening != null && home.opening.isPlaying())
                     || (home.voice != null && home.voice.isShowing())
                     || (home.keyboard != null && home.keyboard.isShowing())
@@ -854,35 +881,30 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         if (wasGreetedRecently()) return;
         greetingAttempts = 0;
         handler.removeCallbacks(greetingRetryRunnable);
-        // Wait until the background, showcase shelf, and initial DVD boxes have appeared on screen
-        long delay = android.os.SystemClock.elapsedRealtime() < DeviceTweaks.BOOT_GUARD_MS ? 12_000L : 2_400L;
+        // Wait until splash clears and the fresh showcase (never the previous session's stale shelf) is ready
+        long delay = (freshPending || needFresh || isShelfFetchActive()) ? 1_200L : 2_000L;
         handler.postDelayed(greetingRetryRunnable, delay);
     }
 
     private final Runnable greetingRetryRunnable = new Runnable() {
         @Override
         public void run() {
-            if (isFinishing() || !inFront) return;
-            if (home != null && home.splashShowing()) {
+            if (isFinishing() || !inFront || wasGreetedRecently()) return;
+            boolean splashUp = home != null && home.splashShowing();
+            boolean hasCase = home != null && home.shelf != null && home.shelf.hasAnyLoadedCase();
+            long elapsedSinceWake = Math.max(0L, android.os.SystemClock.elapsedRealtime() - startupOrWakeElapsedMs);
+            if (com.cinetv.launcher.service.StartupShelfCoordinator.shouldDeferStartupGreeting(
+                    splashUp,
+                    freshPending,
+                    isShelfFetchActive(),
+                    needFresh,
+                    currentShelfIsFresh,
+                    isNetworkAvailable(),
+                    hasCase,
+                    elapsedSinceWake,
+                    greetingAttempts)) {
                 greetingAttempts++;
                 handler.postDelayed(this, 500L);
-                return;
-            }
-            // Defer greeting if the previous session's stale shelf is still showing while a fresh shelf is pending or curating
-            boolean freshWorking = needFresh || freshPending || isCurating || (shelfIsStale() && isNetworkAvailable());
-            if (freshWorking && greetingAttempts < 24) {
-                greetingAttempts++;
-                handler.postDelayed(this, 500L);
-                return;
-            }
-            if (home != null && home.shelf != null && !home.shelf.hasAnyLoadedCase() && greetingAttempts < 10) {
-                greetingAttempts++;
-                handler.postDelayed(this, 500L);
-                return;
-            }
-            greetingAttempts++;
-            if (!isNetworkAvailable() && greetingAttempts < 2) {
-                handler.postDelayed(this, 1500L);
                 return;
             }
             performStartupGreeting();
@@ -890,16 +912,19 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
     };
 
     private void performStartupGreeting() {
-        if (!inFront || isFinishing() || partyStage != null
+        if (!inFront || isFinishing() || partyStage != null || wasGreetedRecently()
                 || (home != null && home.screensaver != null && home.screensaver.getVisibility() == View.VISIBLE)
                 || com.cinetv.launcher.ai.EmaLightningTts.isSpeechSuppressedByScreenState(this)) {
             return;
         }
+        long nowElapsed = android.os.SystemClock.elapsedRealtime();
         lastGreetingMs = System.currentTimeMillis();
+        lastGreetingStartedElapsedMs = nowElapsed;
+        greetedForFreshShelf = currentShelfIsFresh;
         try {
             Prefs.get(this).edit()
                     .putLong("last_greeting_wall_ms", lastGreetingMs)
-                    .putLong("last_greeting_elapsed_ms", android.os.SystemClock.elapsedRealtime())
+                    .putLong("last_greeting_elapsed_ms", nowElapsed)
                     .apply();
         } catch (Throwable ignored) {
         }
@@ -967,14 +992,24 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
                 com.cinetv.launcher.ai.EmaLightningTts.stop();
                 return;
             }
-            // The TV came out of standby: the same process, so this is its "power-on". A fresh shelf behind the opening.
+            // The TV came out of standby: the same process, so this is its "power-on". Hold the opening and build
+            // ONE fresh shelf behind it so yesterday's shelf is never shown or spoken aloud.
             android.util.Log.i("CineTvHome", "screen on: fresh shelf (in front " + inFront + ")");
-            freshOnResume = true;
+            handler.removeCallbacks(proactiveDwellRunnable);
+            handler.removeCallbacks(greetingRetryRunnable);
+            handler.removeCallbacks(staleRetry);
+            com.cinetv.launcher.ai.EmaLightningTts.stop();
+            startupOrWakeElapsedMs = android.os.SystemClock.elapsedRealtime();
+            currentShelfIsFresh = false;
+            needFresh = true;
+            greetedForFreshShelf = false;
             if (inFront && home != null) {
                 freshOnResume = false;
+                splashOnResume = false;
                 startFreshShelf(true);
             } else {
-                splashOnResume = true;
+                freshOnResume = true;
+                splashOnResume = false;
             }
         }
     };
@@ -1004,6 +1039,7 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         handler.removeCallbacks(freshDeadline);
         handler.removeCallbacks(freshHardLimit);
         handler.removeCallbacks(staleRetry);
+        handler.removeCallbacks(bootNetCheckRunnable);
         handler.removeCallbacks(preloadTrailer);
         if (trailerPrefetchRunnable != null) handler.removeCallbacks(trailerPrefetchRunnable);
         handler.removeCallbacks(greetingRetryRunnable);
@@ -1782,56 +1818,108 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
     private boolean needFresh;
     /** A fresh shelf is being made behind the held opening. */
     private boolean freshPending;
+    /** True once a fresh shelf for the current boot/wake session has landed (blocks duplicate startup refreshes). */
+    private volatile boolean currentShelfIsFresh;
+    /** Monotonic timestamp of activity start or standby wake for boot network grace calculation. */
+    private volatile long startupOrWakeElapsedMs;
+    /** Monotonic timestamp when startup greeting began speaking (guards against mid-sentence SHELF_SWITCH cutoff). */
+    private volatile long lastGreetingStartedElapsedMs;
+    /** Whether the current boot/wake greeting already spoke for a fresh shelf. */
+    private volatile boolean greetedForFreshShelf;
     /** When the fresh start gave up waiting for the AI (uptime ms): a later AI answer is dropped, nothing swaps. */
     private long freshTimedOutAt;
     private long curateStartedAt;
 
+    private boolean isShelfFetchActive() {
+        return isCurating || isCategoryLoading;
+    }
+
+    private final Runnable bootNetCheckRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (isFinishing() || home == null || !inFront || !freshPending || currentShelfIsFresh) return;
+            if (isShelfFetchActive()) return;
+            if (isNetworkAvailable()) {
+                refreshShelf();
+            } else {
+                handler.postDelayed(this, 1_200L);
+            }
+        }
+    };
+
+    private void scheduleBootNetCheck() {
+        handler.removeCallbacks(bootNetCheckRunnable);
+        handler.postDelayed(bootNetCheckRunnable, 1_200L);
+    }
+
     /**
-     * Power-on / wake: the opening is held and a brand-new shelf is made behind it (the AI's pick for this moment, or a
-     * fresh category). The previous session's shelf never shows. After 12 s without the AI's answer a fresh category
-     * shelf comes instead; 20 s is the hard limit for the opening whatever happens.
+     * Power-on / wake: holds the opening and builds ONE fresh shelf behind it (the AI's pick for this moment, or a
+     * fresh category). The previous session's shelf never flashes in front of the user unless the TV is genuinely
+     * offline past {@code freshHardLimit}.
      */
     private void startFreshShelf(boolean showOpening) {
         if (home == null) return;
+        if (showOpening && !home.splashHeld()) {
+            home.showSplashHeld();
+        }
         freshPending = true;
         needFresh = true;
+        currentShelfIsFresh = false;
+        handler.removeCallbacks(greetingRetryRunnable);
+        handler.removeCallbacks(staleRetry);
+        handler.removeCallbacks(bootNetCheckRunnable);
         boolean lowProf = PerformanceProfile.lowProfile(this);
-        long deadlineMs = lowProf ? 8_000L : 11_000L;
-        long hardLimitMs = lowProf ? 12_000L : 15_000L;
+        long deadlineMs = lowProf ? 9_000L : 11_000L;
+        long hardLimitMs = lowProf ? 13_000L : 15_000L;
         handler.removeCallbacks(freshDeadline);
         handler.removeCallbacks(freshHardLimit);
         handler.postDelayed(freshDeadline, deadlineMs);
         handler.postDelayed(freshHardLimit, hardLimitMs);
-        if (!isCurating) {
-            refreshShelf();
+        if (!isShelfFetchActive()) {
+            if (isNetworkAvailable()) {
+                refreshShelf();
+            } else {
+                scheduleBootNetCheck();
+            }
         }
     }
 
     private final Runnable freshDeadline = () -> {
-        if (!freshPending || !inFront) return;
+        if (!freshPending || !inFront || currentShelfIsFresh) return;
+        if (!isNetworkAvailable()) return; // still waiting for boot Wi-Fi; freshHardLimit handles true offline
+        if (isCategoryLoading) return; // category fallback already in flight
         freshTimedOutAt = android.os.SystemClock.uptimeMillis();
         isCurating = false;
         categoryShelf();
     };
 
     private final Runnable freshHardLimit = () -> {
-        if (home == null || !inFront) return;
+        if (home == null || !inFront || !freshPending || currentShelfIsFresh) return;
         freshPending = false;
+        handler.removeCallbacks(bootNetCheckRunnable);
         if (home.shelf.movies().isEmpty()) {
-            showCachedShelf(false);
+            showCachedShelf(true);
         }
         home.releaseSplash();
         handler.removeCallbacks(MainActivity.this.staleRetry);
         handler.postDelayed(MainActivity.this.staleRetry, 15_000);
     };
 
-    /** While the shelf on screen is still the previous session's, a new one is tried every 15 s (and when the network comes up). */
+    /** While the shelf on screen is still an offline fallback, retry once when connectivity returns (never twice). */
     private final Runnable staleRetry = new Runnable() {
         @Override
         public void run() {
-            if (isFinishing() || home == null || !inFront || !(needFresh || shelfIsStale())) return;
-            if (!isCurating) refreshShelf();
-            handler.postDelayed(this, 15_000);
+            if (isFinishing() || home == null || !inFront) return;
+            if (!com.cinetv.launcher.service.StartupShelfCoordinator.canStartFreshFetch(
+                    inFront, isFinishing(), isShelfFetchActive(), currentShelfIsFresh, needFresh, shelfIsStale(), false)) {
+                return;
+            }
+            if (isNetworkAvailable()) {
+                refreshShelf();
+            }
+            if (needFresh && !currentShelfIsFresh) {
+                handler.postDelayed(this, 15_000);
+            }
         }
     };
 
@@ -2001,6 +2089,8 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
     private static volatile boolean isCategoryLoading;
     private volatile boolean startupShelfScheduled;
     private volatile long shelfLoadGen;
+    private volatile long activeCurateGen;
+    private volatile long activeCategoryGen;
 
     @Override
     public void curate(final String mood) {
@@ -2011,11 +2101,12 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
     private static int shelfSpin;
 
     private void curate(final String mood, final boolean refresh) {
-        if (isCurating) return;
+        if (isShelfFetchActive()) return;
         isCurating = true;
         curateStartedAt = android.os.SystemClock.uptimeMillis();
         final long startedAt = curateStartedAt;
         final long reqGen = ++shelfLoadGen;
+        activeCurateGen = reqGen;
         String provider = LlmClient.providerName(this);
         // the current shelf and its title stay until the new one is ready (no "hazırlanıyor" over it)
         if (mood != null) home.shelfLabel.setText(getString(R.string.shelf_curating, "Gamze").toUpperCase(Locale.getDefault()));
@@ -2033,22 +2124,24 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
                 ui(() -> {
                     try {
                         // Drop any superseded or timed-out AI response so the shelf never double/triple refreshes
-                        if (reqGen != shelfLoadGen) return;
-                        if (freshTimedOutAt > startedAt) return;
+                        if (reqGen != shelfLoadGen || freshTimedOutAt > startedAt) return;
                         if (films != null && !films.isEmpty()) {
                             String resolvedTitle = (s.title == null || s.title.isEmpty() || s.title.toUpperCase(new Locale("tr")).contains("GAMZE"))
                                     ? MovieAssistant.buildMomentShelfTitle(MainActivity.this, "")
                                     : s.title;
                             setShelf(resolvedTitle, films, true);
-                        } else if (mood == null || refresh) categoryShelf();
-                        else restoreShelfLabel();
+                        } else if (mood == null || refresh) {
+                            if (activeCurateGen == reqGen) isCurating = false;
+                            categoryShelf();
+                        } else restoreShelfLabel();
                     } finally {
-                        isCurating = false;
+                        if (activeCurateGen == reqGen) isCurating = false;
                     }
                 });
             } catch (Throwable t) {
                 ui(() -> {
-                    isCurating = false;
+                    if (activeCurateGen == reqGen) isCurating = false;
+                    if (reqGen != shelfLoadGen || freshTimedOutAt > startedAt) return;
                     if (mood == null || refresh) categoryShelf();
                     else restoreShelfLabel();
                 });
@@ -2173,6 +2266,7 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
     private String lastAppliedShelfSig = "";
 
     private void setShelf(String title, List<Movie> movies, boolean remember, boolean searchResults) {
+        final boolean wasPendingStartupFresh = freshPending || needFresh || !currentShelfIsFresh;
         startupShelfScheduled = false;
         categoryLoadGeneration++;
         loadingMore = false;
@@ -2213,6 +2307,7 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
             freshPending = false;
             handler.removeCallbacks(freshDeadline);
             handler.removeCallbacks(freshHardLimit);
+            handler.removeCallbacks(bootNetCheckRunnable);
             // Keep the unified CineTV loading screen up until visible DVD cases have finished baking (with safe timeout)
             final Runnable releaseOnce = new Runnable() {
                 private boolean done;
@@ -2241,7 +2336,11 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
                 .putLong("shelf_boot_min", (nowMs - nowElapsed) / 60_000L)
                 .apply();
         handler.removeCallbacks(staleRetry);
+        handler.removeCallbacks(bootNetCheckRunnable);
         needFresh = false;
+        freshPending = false;
+        freshOnResume = false;
+        currentShelfIsFresh = true;
         JSONArray arr = new JSONArray();
         for (Movie m : movies) {
             if (m != null) arr.put(m.toJson());
@@ -2251,20 +2350,35 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
             com.cinetv.launcher.service.ShowcaseHistory.record(app, movies);
         }
 
-        // Fresh showcase shelf has landed: greet user on first launch or announce the new showcase title aloud
+        // Fresh showcase shelf has landed: coordinate greeting vs shelf-switch so startup TTS never speaks
+        // a stale shelf and is never cut off mid-sentence by a background refresh.
         boolean screensaverShowing = home == null || (home.screensaver != null && home.screensaver.getVisibility() == View.VISIBLE);
-        if (!screensaverShowing && !com.cinetv.launcher.ai.EmaLightningTts.isSpeechSuppressedByScreenState(this)) {
-            if (!wasGreetedRecently()) {
-                handler.removeCallbacks(greetingRetryRunnable);
-                handler.postDelayed(this::performStartupGreeting, 450L);
-            } else if (!searchResults && !duplicateContent && inFront && !isFinishing() && partyStage == null) {
-                boolean tr = "tr".equals(Locale.getDefault().getLanguage());
-                String announcement = com.cinetv.launcher.ai.VoiceCompanion.shelfAnnouncement(cleanTitle, tr);
-                if (!announcement.isEmpty()
-                        && com.cinetv.launcher.ai.VoiceCompanion.canSpeak("shelf_switch", android.os.SystemClock.elapsedRealtime(), 3_500L)) {
-                    com.cinetv.launcher.ai.EmaLightningTts.speakMoment(this,
-                            com.cinetv.launcher.ai.EmaLightningTts.ProactiveMoment.SHELF_SWITCH, announcement);
-                }
+        com.cinetv.launcher.service.StartupShelfCoordinator.SpeechAction speechAction =
+                com.cinetv.launcher.service.StartupShelfCoordinator.decidePostShelfSpeech(
+                        true,
+                        searchResults,
+                        duplicateContent,
+                        inFront,
+                        isFinishing(),
+                        partyStage != null,
+                        screensaverShowing,
+                        com.cinetv.launcher.ai.EmaLightningTts.isSpeechSuppressedByScreenState(this),
+                        wasGreetedRecently(),
+                        greetedForFreshShelf,
+                        com.cinetv.launcher.ai.EmaLightningTts.isSpeaking(),
+                        nowElapsed,
+                        lastGreetingStartedElapsedMs,
+                        wasPendingStartupFresh);
+        if (speechAction == com.cinetv.launcher.service.StartupShelfCoordinator.SpeechAction.SPEAK_GREETING) {
+            handler.removeCallbacks(greetingRetryRunnable);
+            handler.postDelayed(this::performStartupGreeting, 550L);
+        } else if (speechAction == com.cinetv.launcher.service.StartupShelfCoordinator.SpeechAction.SPEAK_SHELF_SWITCH) {
+            boolean tr = "tr".equals(Locale.getDefault().getLanguage());
+            String announcement = com.cinetv.launcher.ai.VoiceCompanion.shelfAnnouncement(cleanTitle, tr);
+            if (!announcement.isEmpty()
+                    && com.cinetv.launcher.ai.VoiceCompanion.canSpeak("shelf_switch", nowElapsed, 3_500L)) {
+                com.cinetv.launcher.ai.EmaLightningTts.speakMoment(this,
+                        com.cinetv.launcher.ai.EmaLightningTts.ProactiveMoment.SHELF_SWITCH, announcement);
             }
         }
     }
@@ -2325,7 +2439,7 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
             freshOnResume = true;
             return;
         }
-        if (isCurating) return;
+        if (isShelfFetchActive()) return;
         lastShelfAt = android.os.SystemClock.elapsedRealtime();
         // With the AI key's daily quota spent, the category shelf comes at once instead of after four refusals.
         if (LlmClient.isConfigured(this) && !LlmClient.quotaOut()) curate(null);
@@ -2336,6 +2450,7 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         if (isCategoryLoading) return;
         isCategoryLoading = true;
         final long reqGen = ++shelfLoadGen;
+        activeCategoryGen = reqGen;
         final Context app = getApplicationContext();
         String current = Prefs.get(this).getString(SHELF_TITLE, "");
         Calendar cal = Calendar.getInstance();
@@ -2357,12 +2472,14 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
             try {
                 List<Movie> list = fillShelf(app, MovieCatalog.category(app, cat, PerformanceProfile.shelfSize(app), shelfSpin), PerformanceProfile.shelfSize(app));
                 ui(() -> {
-                    isCategoryLoading = false;
+                    if (activeCategoryGen == reqGen) isCategoryLoading = false;
                     if (reqGen != shelfLoadGen) return;
                     if (!list.isEmpty()) setShelf(richTitle, list, true);
                 });
             } catch (Throwable t) {
-                ui(() -> isCategoryLoading = false);
+                ui(() -> {
+                    if (activeCategoryGen == reqGen) isCategoryLoading = false;
+                });
             }
         });
     }

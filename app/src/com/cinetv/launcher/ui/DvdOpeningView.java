@@ -416,9 +416,9 @@ public class DvdOpeningView extends View {
         }
         if (sourceView != null) sourceView.setAlpha(0f);
         captureOpticalBackdrop();
+        final int discSize = Math.round(Math.min(caseW, caseH) * 0.88f);
         try {
             inner = bakeInner(getContext(), caseW, caseH, dvd.cover, still, movie, accent);
-            int discSize = Math.round(Math.min(caseW, caseH) * 0.88f);
             disc = bakeDisc(getContext(), dvd.cover, movie.coverTitle(), discSize);
         } catch (Throwable oom) {
             if (sourceView != null) sourceView.setAlpha(1f);

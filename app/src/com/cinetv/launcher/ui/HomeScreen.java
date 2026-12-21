@@ -1856,10 +1856,13 @@ public class HomeScreen {
 
         if (held) {
             splash.postDelayed(splashSheenAgain, 2000L);
-            splash.postDelayed(splashSheenAgain, 4000L);
+            splash.postDelayed(splashSheenAgain, 4500L);
+            splash.postDelayed(splashSheenAgain, 7500L);
+            splash.postDelayed(splashSheenAgain, 10500L);
         }
-        // Hold longer during cold boot / full load so all visible DVD cases & dock cards are ready when revealed
-        long maxHold = held ? 6200L : 2100L;
+        // Hold through the fresh-shelf fetch window (freshHardLimit is 12-15s); releaseSplash() dismisses
+        // immediately as soon as the fresh showcase's visible DVD cases finish baking.
+        long maxHold = held ? 15500L : 2100L;
         splash.postDelayed(autoReleaseSplash, maxHold);
     }
 

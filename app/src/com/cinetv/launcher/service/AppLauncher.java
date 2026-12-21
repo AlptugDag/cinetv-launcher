@@ -579,8 +579,22 @@ public final class AppLauncher {
     public static boolean start(Context ctx, Intent intent) {
         // Anything the viewer opens from CineTV (the TV's settings and menus included) is theirs: never suppressed.
         com.cinetv.launcher.device.DeviceTweaks.markUserOpenedTv();
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+        // On Android 10+ (API 29+), launching an Activity from a background ApplicationContext (e.g. DIAL or phone remote
+        // while another app or screensaver is in front) is silently blocked by BAL restrictions unless launched via an
+        // active AccessibilityService context.
+        if (!(ctx instanceof android.app.Activity)) {
+            com.cinetv.launcher.TvKeyInterceptorService svc = com.cinetv.launcher.TvKeyInterceptorService.getInstance();
+            if (svc != null) {
+                try {
+                    svc.startActivity(intent);
+                    return true;
+                } catch (Throwable t) {
+                    Log.d(TAG, "Service launch fallback for " + intent + ": " + t.getMessage());
+                }
+            }
+        }
         try {
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
             ctx.startActivity(intent);
             if (ctx instanceof android.app.Activity) {
                 ((android.app.Activity) ctx).overridePendingTransition(0, 0);

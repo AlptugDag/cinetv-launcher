@@ -6,17 +6,13 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
 
+import com.cinetv.launcher.device.MemoryOptimizer;
+import com.cinetv.launcher.service.AppLauncher;
+
 /**
  * Routes official YouTube intents, voice assistant queries, and deep links directly to TizenTube Cobalt.
  */
 public class YouTubeBridgeActivity extends Activity {
-    private static final String[] TIZENTUBE_PACKAGES = new String[] {
-        "io.gh.reisxd.tizentube.cobalt",
-        "com.reisxd.tizentube",
-        "com.teamsmart.videomanager.tv",
-        "com.liskovsoft.smarttubetv.beta",
-        "com.liskovsoft.smarttubetv"
-    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -25,22 +21,48 @@ public class YouTubeBridgeActivity extends Activity {
         Uri data = incoming != null ? incoming.getData() : null;
         PackageManager pm = getPackageManager();
 
-        for (String targetPkg : TIZENTUBE_PACKAGES) {
+        for (String targetPkg : AppLauncher.YOUTUBE_PACKAGES) {
             try {
-                if (data != null) {
+                if (!pm.getApplicationInfo(targetPkg, 0).enabled) continue;
+            } catch (Throwable ignored) {
+                continue;
+            }
+            TvKeyInterceptorService.markYouTubeActive(targetPkg);
+            MemoryOptimizer.prepareForPlayback(this, targetPkg);
+
+            if (data != null) {
+                try {
                     Intent viewIntent = new Intent(Intent.ACTION_VIEW, data);
                     viewIntent.setPackage(targetPkg);
-                    viewIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    startActivity(viewIntent);
-                    finish();
-                    return;
+                    viewIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                    viewIntent.putExtra("url", data.toString());
+                    if (viewIntent.resolveActivity(pm) != null) {
+                        startActivity(viewIntent);
+                        finish();
+                        return;
+                    }
+                } catch (Throwable ignored) {
                 }
-                Intent launch = pm.getLeanbackLaunchIntentForPackage(targetPkg);
-                if (launch == null) {
-                    launch = pm.getLaunchIntentForPackage(targetPkg);
+                try {
+                    Intent explicitData = AppLauncher.launchIntent(pm, targetPkg);
+                    if (explicitData != null) {
+                        explicitData.setAction(Intent.ACTION_VIEW);
+                        explicitData.setData(data);
+                        explicitData.putExtra("url", data.toString());
+                        explicitData.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                        startActivity(explicitData);
+                        finish();
+                        return;
+                    }
+                } catch (Throwable ignored) {
                 }
+            }
+
+            try {
+                Intent launch = AppLauncher.launchIntent(pm, targetPkg);
                 if (launch != null) {
-                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    if (data != null) launch.putExtra("url", data.toString());
+                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
                     startActivity(launch);
                     finish();
                     return;
