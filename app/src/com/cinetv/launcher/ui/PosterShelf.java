@@ -144,6 +144,9 @@ public class PosterShelf extends FrameLayout {
     public void notifyWhenReady(int minVisibleCases, Runnable onReady) {
         this.readyTargetCount = Math.max(1, minVisibleCases);
         this.readyCallback = onReady;
+        if (waitingForReveal) {
+            playStagedEntrance();
+        }
         checkReadyCallback();
     }
 

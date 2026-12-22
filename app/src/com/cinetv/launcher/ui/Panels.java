@@ -883,6 +883,7 @@ public final class Panels {
                     String now = EmaLightningTts.engineMode(ctx);
                     String next = "system".equalsIgnoreCase(now) ? "ema" : "system";
                     Prefs.get(ctx).edit().putString("tts_engine", next).apply();
+                    EmaLightningTts.stop();
                     UiKit.toast(ctx, ttsEngineLabel(next, tr));
                     host.replace(() -> buildSettings(ctx, host, a, PAGE_AI, "opt_tts_engine"));
                 });

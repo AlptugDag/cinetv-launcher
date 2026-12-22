@@ -186,7 +186,7 @@ const server = http.createServer((req, res) => {
         ip: '192.168.1.50',
         port: 3000,
         relayPeerId: 'cinetv-preview-salon01',
-        version: '1.0.0.74',
+        version: '1.0.0.76',
         theme: 'glass',
         themeName: 'Liquid Glass',
         accent: '#8AD8FF',
@@ -528,10 +528,14 @@ const server = http.createServer((req, res) => {
   let filePath;
   if (urlPath === '/splash' || urlPath === '/splash/') {
     filePath = path.join(__dirname, 'app', 'assets', 'splash', 'intro.html');
+  } else if (/\/(apple-touch-icon[^/]*|cinetv-touch-icon[^/]*)\.png$/i.test(urlPath)) {
+    filePath = path.join(remoteDir, 'cinetv-touch-icon-180.png');
+  } else if (/\/(icon-192|icon|icon-maskable-192|icon-maskable-512)\.png$/i.test(urlPath)) {
+    filePath = path.join(remoteDir, path.basename(urlPath));
+  } else if (/\/manifest\.(webmanifest|json)$/i.test(urlPath)) {
+    filePath = path.join(remoteDir, 'manifest.webmanifest');
   } else if (urlPath === '/' || urlPath === '/index.html' || urlPath === '/remote' || urlPath === '/remote/') {
     filePath = path.join(remoteDir, 'index.html');
-  } else if (/\/apple-touch-icon[^/]*\.png$/i.test(urlPath)) {
-    filePath = path.join(remoteDir, 'apple-touch-icon.png');
   } else if (urlPath.startsWith('/static/')) {
     const assetName = urlPath.slice('/static/'.length);
     const candidate1 = path.join(remoteDir, assetName);
@@ -545,27 +549,37 @@ const server = http.createServer((req, res) => {
     filePath = fs.existsSync(candidateRemote) ? candidateRemote : candidateDocs;
   }
 
+  const headOnly = req.method === 'HEAD';
   fs.stat(filePath, (err, stats) => {
     if (!err && stats.isDirectory()) {
       filePath = path.join(filePath, 'index.html');
     }
     fs.readFile(filePath, (readErr, content) => {
       if (readErr) {
+        if (/\.(png|jpg|jpeg|webp|ico|svg|webmanifest|json)$/i.test(urlPath)) {
+          res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+          res.end(headOnly ? undefined : 'Not found');
+          return;
+        }
         const fallback = path.join(remoteDir, 'index.html');
         fs.readFile(fallback, (fbErr, fbContent) => {
           if (fbErr) {
             res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-            res.end('Not found');
+            res.end(headOnly ? undefined : 'Not found');
             return;
           }
-          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-          res.end(fbContent);
+          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': fbContent.length });
+          res.end(headOnly ? undefined : fbContent);
         });
         return;
       }
       const ext = path.extname(filePath).toLowerCase();
-      res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
-      res.end(content);
+      res.writeHead(200, {
+        'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+        'Content-Length': content.length,
+        'Cache-Control': ext === '.png' ? 'public, max-age=86400' : 'no-cache'
+      });
+      res.end(headOnly ? undefined : content);
     });
   });
 });

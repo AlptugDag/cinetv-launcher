@@ -1490,5 +1490,123 @@ public class LogicTest {
         assertFalse(com.cinetv.launcher.remote.RelayHost.shouldKeepAliveOnMemoryTrim(now, 0L, false, true));
         assertTrue(com.cinetv.launcher.remote.RelayHost.shouldKeepAliveOnMemoryTrim(now, 0L, false, false));
     }
+
+    @Test
+    public void stockLauncherRedirectPolicyPreventsDefaultLauncherFallbacks() {
+        String self = "com.cinetv.launcher";
+        String googleHome = "com.google.android.tvlauncher";
+        String xiaomiHome = "com.xiaomi.mitv.tvhome";
+        String nuvio = "com.nuvio.tv";
+
+        // 1. Exiting Nuvio/app directly into the stock launcher (liveRoot IS stock launcher) MUST redirect immediately
+        //    even though inActiveMediaApp is still true within the 30-min media window.
+        assertTrue(TvKeyInterceptorService.shouldRedirectStockLauncherToCineTv(
+                false, false, true, false, googleHome, googleHome, self));
+        assertTrue(TvKeyInterceptorService.shouldRedirectStockLauncherToCineTv(
+                false, false, true, false, xiaomiHome, xiaomiHome, self));
+
+        // 2. Explicit Home press (physical remote or mobile web remote) ALWAYS redirects back to CineTV.
+        assertTrue(TvKeyInterceptorService.shouldRedirectStockLauncherToCineTv(
+                false, true, true, true, googleHome, nuvio, self));
+
+        // 3. Background stock launcher event while Nuvio IS the live foreground window must NEVER yank viewer out.
+        assertFalse(TvKeyInterceptorService.shouldRedirectStockLauncherToCineTv(
+                false, false, true, false, googleHome, nuvio, self));
+        assertFalse(TvKeyInterceptorService.shouldRedirectStockLauncherToCineTv(
+                false, false, false, false, googleHome, nuvio, self));
+
+        // 4. Null liveRoot during active Nuvio/video playback must NOT yank viewer out.
+        assertFalse(TvKeyInterceptorService.shouldRedirectStockLauncherToCineTv(
+                false, false, true, false, googleHome, null, self));
+        assertFalse(TvKeyInterceptorService.shouldRedirectStockLauncherToCineTv(
+                false, false, false, true, googleHome, null, self));
+
+        // 5. Idle/boot stock launcher with null liveRoot and no active media MUST redirect to CineTV.
+        assertTrue(TvKeyInterceptorService.shouldRedirectStockLauncherToCineTv(
+                false, false, false, false, googleHome, null, self));
+
+        // 6. Uninstalling CineTV ("CineTV'yi yok et!") must NEVER fight returning to the stock launcher.
+        assertFalse(TvKeyInterceptorService.shouldRedirectStockLauncherToCineTv(
+                true, true, false, false, googleHome, googleHome, self));
+    }
+
+    @Test
+    public void homeVideoAudioCutoffPolicyStopsYouTubeAndPreservesMusicApps() {
+        String self = "com.cinetv.launcher";
+
+        // YouTube / TizenTube Cobalt / SmartTube classification
+        assertTrue(com.cinetv.launcher.device.DeviceTweaks.isYouTubePackage("io.gh.reisxd.tizentube.cobalt"));
+        assertTrue(com.cinetv.launcher.device.DeviceTweaks.isYouTubePackage("com.google.android.youtube.tv"));
+        assertTrue(com.cinetv.launcher.device.DeviceTweaks.isYouTubePackage("com.liskovsoft.smarttubetv"));
+        assertFalse(com.cinetv.launcher.device.DeviceTweaks.isYouTubePackage("com.google.android.apps.youtube.music"));
+
+        // Pressing Home from YouTube/TizenTube/Nuvio ALWAYS stops lingering video audio (even if audio briefly flickers)
+        assertTrue(com.cinetv.launcher.device.DeviceTweaks.shouldStopBackgroundMediaOnHome(
+                "io.gh.reisxd.tizentube.cobalt", true, true, false, self));
+        assertTrue(com.cinetv.launcher.device.DeviceTweaks.shouldStopBackgroundMediaOnHome(
+                "com.google.android.youtube.tv", false, false, false, self));
+        assertTrue(com.cinetv.launcher.device.DeviceTweaks.shouldStopBackgroundMediaOnHome(
+                "com.nuvio.tv", true, false, true, self));
+        assertTrue(com.cinetv.launcher.device.DeviceTweaks.shouldStopBackgroundMediaOnHome(
+                null, false, true, false, self));
+
+        // Unknown foreground app with active audio (e.g. Accessibility off while YouTube plays) also stops cleanly
+        assertTrue(com.cinetv.launcher.device.DeviceTweaks.shouldStopBackgroundMediaOnHome(
+                null, true, false, false, self));
+
+        // Dedicated music apps keep playing nicely on the Home screen
+        assertFalse(com.cinetv.launcher.device.DeviceTweaks.shouldStopBackgroundMediaOnHome(
+                "com.spotify.tv.android", true, false, false, self));
+        assertFalse(com.cinetv.launcher.device.DeviceTweaks.shouldStopBackgroundMediaOnHome(
+                "com.google.android.apps.youtube.music", true, false, false, self));
+        assertFalse(com.cinetv.launcher.device.DeviceTweaks.shouldStopBackgroundMediaOnHome(
+                "deezer.android.tv", true, false, false, self));
+
+        // Idle CineTV Home with no active media does nothing
+        assertFalse(com.cinetv.launcher.device.DeviceTweaks.shouldStopBackgroundMediaOnHome(
+                self, false, false, false, self));
+        assertFalse(com.cinetv.launcher.device.DeviceTweaks.shouldStopBackgroundMediaOnHome(
+                null, false, false, false, self));
+    }
+
+    @Test
+    public void cinematicSplashLoopStateIsContinuousAndBounded() {
+        float[] samples = { -1.0f, 0f, 0.5f, 1.5f, 2.5f, 12.3f };
+        for (float t : samples) {
+            com.cinetv.launcher.ui.CinematicSplashView.LoopState s =
+                    com.cinetv.launcher.ui.CinematicSplashView.computeLoopState(t);
+            assertTrue("outerDeg in [0, 360)", s.outerDeg >= 0f && s.outerDeg < 360f);
+            assertTrue("innerDeg in (0, 360]", s.innerDeg > 0f && s.innerDeg <= 360f);
+            assertTrue("pulse in [0, 1]", s.pulse >= 0f && s.pulse <= 1f);
+            assertTrue("barPhase in [0, 1)", s.barPhase >= 0f && s.barPhase < 1f);
+            assertTrue("sheenProgress resting (-1) or sweeping [-0.25, 1.25]",
+                    s.sheenProgress == -1f || (s.sheenProgress >= -0.25f && s.sheenProgress <= 1.25f));
+        }
+
+        // Verify counter-rotation and active vs resting sheen phases
+        com.cinetv.launcher.ui.CinematicSplashView.LoopState t0 =
+                com.cinetv.launcher.ui.CinematicSplashView.computeLoopState(0f);
+        com.cinetv.launcher.ui.CinematicSplashView.LoopState tMid =
+                com.cinetv.launcher.ui.CinematicSplashView.computeLoopState(0.55f);
+        com.cinetv.launcher.ui.CinematicSplashView.LoopState tRest =
+                com.cinetv.launcher.ui.CinematicSplashView.computeLoopState(1.65f);
+        assertTrue("outer ring advances clockwise", tMid.outerDeg > t0.outerDeg);
+        assertTrue("inner ring counter-rotates", tMid.innerDeg < t0.innerDeg);
+        assertTrue("sheen sweeps actively during first 1.15s", tMid.sheenProgress > 0f && tMid.sheenProgress < 1f);
+        assertEquals("sheen rests between sweeps", -1f, tRest.sheenProgress, 0.0001f);
+    }
+
+    @Test
+    public void emaModeNeverFallsBackToAndroidDefaultTts() {
+        // Strict engine policy: Android default system TTS is ONLY permitted when user explicitly chose "system"
+        assertFalse(com.cinetv.launcher.ai.EmaLightningTts.shouldUseNativeSystemTts("ema"));
+        assertFalse(com.cinetv.launcher.ai.EmaLightningTts.shouldUseNativeSystemTts("EMA"));
+        assertFalse(com.cinetv.launcher.ai.EmaLightningTts.shouldUseNativeSystemTts(null));
+        assertFalse(com.cinetv.launcher.ai.EmaLightningTts.shouldUseNativeSystemTts(""));
+        assertTrue(com.cinetv.launcher.ai.EmaLightningTts.shouldUseNativeSystemTts("system"));
+        assertTrue(com.cinetv.launcher.ai.EmaLightningTts.shouldUseNativeSystemTts("SYSTEM"));
+    }
 }
+
+
 

@@ -79,9 +79,19 @@ public class TvKeyInterceptorService extends AccessibilityService {
     /** The Back press now in progress belongs to YouTube (decided on its DOWN, kept for its UP). */
     private boolean backToNuvio;
     private long lastMediaPlayingAt;
-    private volatile long lastHomeKeyAt = -60_000L;
+    private static volatile long lastHomeKeyAt = -60_000L;
     private volatile long lastInstallerAutoClickAt = 0L;
     private volatile long lastUserKeyWallMs = 0L;
+
+    /** Marks an explicit user Home request (physical remote, mobile web remote, or setup completion). */
+    public static void onExplicitHomeRequested(Context ctx) {
+        lastHomeKeyAt = android.os.SystemClock.elapsedRealtime();
+        launchedNuvioFromCineTv = false;
+        launchedYouTubeFromCineTv = false;
+        lastNuvioActiveAt = -60_000L;
+        lastYouTubeActiveAt = -60_000L;
+        clearPersistedMediaAppState(ctx);
+    }
 
     public static void markNuvioActive(String pkg) {
         long nowElapsed = android.os.SystemClock.elapsedRealtime();
@@ -207,7 +217,34 @@ public class TvKeyInterceptorService extends AccessibilityService {
     }
 
     /** Extended window (30 min) so long browsing/watching sessions inside Nuvio never expire the guard. */
-    static final long MEDIA_ACTIVE_WINDOW_MS = 1_800_000L;
+    public static final long MEDIA_ACTIVE_WINDOW_MS = 1_800_000L;
+
+    public static boolean wasYouTubeRecentlyActive(long windowMs) {
+        return isTimestampWithinWindow(android.os.SystemClock.elapsedRealtime(), lastYouTubeActiveAt, windowMs);
+    }
+
+    public static boolean wasNuvioRecentlyActive(long windowMs) {
+        return isTimestampWithinWindow(android.os.SystemClock.elapsedRealtime(), lastNuvioActiveAt, windowMs);
+    }
+
+    /** Best-effort hint of the foreground/recent package being left when returning Home. */
+    public static String currentForegroundPackageHint(Context ctx) {
+        TvKeyInterceptorService svc = instance;
+        if (svc != null) {
+            String fg = svc.resolveActiveForegroundPackage();
+            if (fg != null && !fg.isEmpty()) return fg;
+        }
+        if (lastPersistedMediaPkg != null && !lastPersistedMediaPkg.isEmpty()) {
+            return lastPersistedMediaPkg;
+        }
+        if (ctx != null) {
+            try {
+                String saved = com.cinetv.launcher.service.Prefs.get(ctx).getString(PREF_LAST_MEDIA_PKG, null);
+                if (saved != null && !saved.isEmpty()) return saved;
+            } catch (Throwable ignored) {}
+        }
+        return null;
+    }
 
     private String readLiveRootPackage() {
         try {
@@ -294,6 +331,34 @@ public class TvKeyInterceptorService extends AccessibilityService {
         return isLiveTvApp(fg) || isKnownStockLauncherPackage(fg, selfPkg);
     }
 
+    /**
+     * Pure decision rule for whether a stock launcher TYPE_WINDOW_STATE_CHANGED event must immediately
+     * reclaim ROLE_HOME and redirect back to CineTV MainActivity.
+     * - Never redirects during CineTV uninstallation.
+     * - Always redirects immediately after an explicit Home press (physical or mobile remote).
+     * - Never pulls the viewer out if a real third-party app (Nuvio, YouTube, Netflix, etc.) is currently
+     *   the live foreground root window.
+     * - Always redirects when the stock launcher itself IS the live foreground root window (even if the viewer
+     *   was inside Nuvio/YouTube moments ago and just exited back to the stock launcher).
+     */
+    public static boolean shouldRedirectStockLauncherToCineTv(
+            boolean isRemoving,
+            boolean homeJustPressed,
+            boolean inActiveMediaApp,
+            boolean mediaPlaying,
+            String eventPkg,
+            String liveRootPkg,
+            String selfPkg) {
+        if (isRemoving) return false;
+        if (eventPkg == null || eventPkg.isEmpty() || eventPkg.equals(selfPkg)) return false;
+        if (homeJustPressed) return true;
+        if (isThirdPartyForegroundApp(liveRootPkg, selfPkg)) return false;
+        if (liveRootPkg != null && (liveRootPkg.equals(eventPkg) || isKnownStockLauncherPackage(liveRootPkg, selfPkg))) {
+            return true;
+        }
+        return !inActiveMediaApp && !mediaPlaying;
+    }
+
     public boolean isInMediaOrThirdPartyApp() {
         if (MainActivity.foreground) return false;
         String live = readLiveRootPackage();
@@ -366,9 +431,10 @@ public class TvKeyInterceptorService extends AccessibilityService {
      *   `am force-stop` on MediaTek/Grundig/Arçelik TVCenter (killing tvcenter breaks single-press STR standby).
      */
     private void dismissUnwantedTunerToHome() {
-        try {
-            performGlobalAction(GLOBAL_ACTION_HOME);
-        } catch (Throwable ignored) {
+        // Launch CineTV's MainActivity explicitly instead of GLOBAL_ACTION_HOME so Android never
+        // resolves an implicit HOME action to the TV's stock launcher.
+        if (!HomeGuard.isDefault(this)) {
+            HomeGuard.reclaimDefaultHome(this);
         }
         try {
             startActivity(new Intent(this, MainActivity.class)
@@ -926,13 +992,7 @@ public class TvKeyInterceptorService extends AccessibilityService {
                 return performGlobalAction(GLOBAL_ACTION_BACK);
             }
             if (code == KeyEvent.KEYCODE_HOME) {
-                try {
-                    startActivity(new Intent(this, MainActivity.class)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_NO_ANIMATION));
-                    return true;
-                } catch (Throwable ignored) {
-                    return performGlobalAction(GLOBAL_ACTION_HOME);
-                }
+                return AppLauncher.goHome(this);
             }
             if (code == KeyEvent.KEYCODE_APP_SWITCH) return performGlobalAction(GLOBAL_ACTION_RECENTS);
             if (code == KeyEvent.KEYCODE_SETTINGS || code == KeyEvent.KEYCODE_MENU) {
@@ -1437,12 +1497,21 @@ public class TvKeyInterceptorService extends AccessibilityService {
         }
 
         if (isStockLauncher(pkg)) {
-            // Never yank the user out of Nuvio, YouTube, or another active media app if a background stock launcher service emits a window event
-            if ((inActiveMediaApp || isThirdPartyForegroundApp(readLiveRootPackage(), getPackageName())) && !homeJustPressed) {
+            String liveRoot = readLiveRootPackage();
+            if (!shouldRedirectStockLauncherToCineTv(
+                    false,
+                    homeJustPressed,
+                    inActiveMediaApp,
+                    DeviceTweaks.isMediaPlaying(this),
+                    pkg,
+                    liveRoot,
+                    getPackageName())) {
                 return;
             }
-            // Stock TV launcher (Xiaomi / Google TV / Arçelik) intercepted HOME key or boot: re-lock CineTV as Home and redirect immediately
-            HomeGuard.ensureDefaultHome(this);
+            // Stock TV launcher (Xiaomi / Google TV / Arçelik / etc.) took the foreground: clear stale media state,
+            // reclaim ROLE_HOME immediately, and bring CineTV MainActivity to front.
+            onExplicitHomeRequested(this);
+            HomeGuard.reclaimDefaultHome(this);
             startActivity(new Intent(this, MainActivity.class)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_NO_ANIMATION));
             return;
@@ -1890,11 +1959,7 @@ public class TvKeyInterceptorService extends AccessibilityService {
     }
 
     private static boolean isYouTubeApp(String pkg) {
-        if (pkg == null) return false;
-        for (String p : AppLauncher.YOUTUBE_PACKAGES) {
-            if (pkg.equals(p)) return true;
-        }
-        return pkg.contains("youtube") || pkg.contains("smarttube");
+        return DeviceTweaks.isYouTubePackage(pkg);
     }
 
     @Override
@@ -2014,8 +2079,14 @@ public class TvKeyInterceptorService extends AccessibilityService {
         armIdleSaver();
         // Aggressive Home capture: Home button on any remote returns instantly to CineTV
         if (code == KeyEvent.KEYCODE_HOME) {
-            lastHomeKeyAt = android.os.SystemClock.elapsedRealtime();
-            clearPersistedMediaAppState(this);
+            if (event.getAction() == KeyEvent.ACTION_DOWN && !MainActivity.foreground) {
+                String leavingPkg = resolveActiveForegroundPackage();
+                DeviceTweaks.stopBackgroundVideoAudio(this, leavingPkg);
+            }
+            onExplicitHomeRequested(this);
+            if (!HomeGuard.isDefault(this)) {
+                HomeGuard.reclaimDefaultHome(this);
+            }
             if (event.getAction() == KeyEvent.ACTION_UP) {
                 if (MainActivity.foreground && MainActivity.instance != null) {
                     handler.post(() -> {

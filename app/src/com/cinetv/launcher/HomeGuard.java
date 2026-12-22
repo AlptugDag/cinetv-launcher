@@ -250,6 +250,21 @@ public final class HomeGuard {
     public static void ensureDefaultHome(Context ctx) {
         final Context app = ctx.getApplicationContext();
         if (takingOver || com.cinetv.launcher.device.Uninstaller.isRemoving(app) || isUserInMediaOrThirdPartyApp(app)) return;
+        startHomeTakeover(app);
+    }
+
+    /**
+     * Reclaims ROLE_HOME and default Home activity even when MainActivity is not yet in front
+     * (e.g. immediately after pressing Home from the mobile remote, resuming CineTV, or intercepting the stock launcher).
+     */
+    public static void reclaimDefaultHome(Context ctx) {
+        if (ctx == null) return;
+        final Context app = ctx.getApplicationContext();
+        if (takingOver || com.cinetv.launcher.device.Uninstaller.isRemoving(app)) return;
+        startHomeTakeover(app);
+    }
+
+    private static void startHomeTakeover(final Context app) {
         takingOver = true;
         new Thread(() -> {
             try {

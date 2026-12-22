@@ -1329,39 +1329,16 @@ public class HomeScreen {
         }
     }
 
-    /** Clean, 100% native 60fps cinema opening: subtle theater glow, signature stroke, crisp CineTV mark & quiet credit. */
+    /** Single modern, colorful, 60fps continuously looping cinema loader with signature, CineTV mark & credit. */
     private static FrameLayout buildSplash(Context ctx) {
         FrameLayout f = new FrameLayout(ctx);
-        f.setBackgroundColor(Color.parseColor("#050608"));
+        f.setBackgroundColor(Color.parseColor("#05060C"));
         f.setVisibility(View.GONE);
         f.setClickable(true);
 
-        // Child 0: Whisper-soft, dithered cinema-obsidian radial ambient bloom (zero harsh flare bars)
-        View aura = new View(ctx) {
-            private final Paint auraPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
-            private int lastW = -1, lastH = -1;
-            @Override
-            protected void onDraw(Canvas c) {
-                int w = getWidth(), h = getHeight();
-                if (w <= 0 || h <= 0) return;
-                float cx = w * 0.5f, cy = h * 0.5f;
-                float r = Math.max(w, h) * 0.48f;
-                if (w != lastW || h != lastH) {
-                    lastW = w;
-                    lastH = h;
-                    auraPaint.setShader(new RadialGradient(cx, cy, Math.max(1f, r),
-                            new int[]{
-                                    Color.argb(34, 220, 32, 54),
-                                    Color.argb(18, 42, 46, 62),
-                                    Color.argb(8, 16, 18, 26),
-                                    Color.TRANSPARENT
-                            },
-                            new float[]{0f, 0.38f, 0.72f, 1f}, Shader.TileMode.CLAMP));
-                }
-                c.drawCircle(cx, cy, r, auraPaint);
-            }
-        };
-        f.addView(aura, match());
+        // Child 0: Dynamic multi-chromatic 60fps looping cinema aurora, prism aperture rings & liquid progress wave
+        CinematicSplashView cinema = new CinematicSplashView(ctx);
+        f.addView(cinema, match());
 
         // Child 1: Unified cinematic centerpiece lockup
         LinearLayout stage = new LinearLayout(ctx);
@@ -1371,18 +1348,18 @@ public class HomeScreen {
         SignatureRevealView sig = new SignatureRevealView(ctx);
         LinearLayout.LayoutParams sigLp = new LinearLayout.LayoutParams(UiKit.px(164), UiKit.px(64));
         sigLp.gravity = Gravity.CENTER_HORIZONTAL;
-        sigLp.bottomMargin = UiKit.px(12);
+        sigLp.bottomMargin = UiKit.px(10);
         stage.addView(sig, sigLp);
 
         SplashLogoLayout wordBox = new SplashLogoLayout(ctx);
         wordBox.setOrientation(LinearLayout.VERTICAL);
         wordBox.setGravity(Gravity.CENTER);
 
-        TextView word = UiKit.text(ctx, 88, Color.parseColor("#F5F7FA"), FontManager.getBlack(ctx));
+        TextView word = UiKit.text(ctx, 88, Color.parseColor("#F8FAFC"), FontManager.getBlack(ctx));
         word.setGravity(Gravity.CENTER);
         word.setText(Brand.wordmark());
         word.setLetterSpacing(0.02f);
-        word.setShadowLayer(UiKit.pxf(18), 0, UiKit.pxf(4), Color.argb(120, 0, 0, 0));
+        word.setShadowLayer(UiKit.pxf(22), 0, UiKit.pxf(4), Color.argb(165, 0, 0, 0));
         LinearLayout.LayoutParams wordLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         wordLp.gravity = Gravity.CENTER_HORIZONTAL;
         wordBox.addView(word, wordLp);
@@ -1394,18 +1371,24 @@ public class HomeScreen {
         View rule = new View(ctx);
         android.graphics.drawable.GradientDrawable ruleGrad = new android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{Color.TRANSPARENT, Color.argb(185, 229, 25, 55), Color.TRANSPARENT});
+                new int[]{
+                        Color.TRANSPARENT,
+                        Color.argb(210, 255, 31, 75),
+                        Color.argb(220, 251, 191, 36),
+                        Color.argb(210, 56, 189, 248),
+                        Color.TRANSPARENT
+                });
         rule.setBackground(ruleGrad);
-        LinearLayout.LayoutParams ruleLp = new LinearLayout.LayoutParams(UiKit.px(76), Math.max(2, UiKit.px(2)));
+        LinearLayout.LayoutParams ruleLp = new LinearLayout.LayoutParams(UiKit.px(116), Math.max(2, UiKit.px(2)));
         ruleLp.gravity = Gravity.CENTER_HORIZONTAL;
-        ruleLp.topMargin = UiKit.px(18);
-        ruleLp.bottomMargin = UiKit.px(14);
+        ruleLp.topMargin = UiKit.px(16);
+        ruleLp.bottomMargin = UiKit.px(12);
         stage.addView(rule, ruleLp);
 
-        TextView credit = UiKit.label(ctx, 16, Color.parseColor("#9CA3AF"));
+        TextView credit = UiKit.label(ctx, 16, Color.parseColor("#CBD5E1"));
         credit.setGravity(Gravity.CENTER);
         credit.setText("by " + Brand.AUTHOR);
-        credit.setLetterSpacing(0.16f);
+        credit.setLetterSpacing(0.18f);
         LinearLayout.LayoutParams creditLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         creditLp.gravity = Gravity.CENTER_HORIZONTAL;
         stage.addView(credit, creditLp);
@@ -1419,6 +1402,7 @@ public class HomeScreen {
             stage.addView(note);
         }
 
+        cinema.setSheenListener(wordBox::setSheenProgress);
         f.addView(stage, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         return f;
     }
@@ -1698,6 +1682,9 @@ public class HomeScreen {
                     .setInterpolator(UiKit.EASE_IN_OUT)
                     .start();
         }
+        if (shelf != null) {
+            shelf.playStagedEntrance();
+        }
     }
 
     public void ensureEntranceSettled() {
@@ -1756,11 +1743,24 @@ public class HomeScreen {
         if (splash == null || MotionChoreographer.reduced(ctx)) {
             splashHeld = false;
             if (splash != null) splash.setVisibility(View.GONE);
+            ensureEntranceSettled();
             return;
         }
-        splashStartedAt = android.os.SystemClock.uptimeMillis();
+        // If our single looping cinematic loader is already on screen, smoothly keep it running without restarting
+        // so the viewer NEVER sees two loading animations back-to-back.
+        boolean alreadyShowing = splash.getVisibility() == View.VISIBLE && splash.getAlpha() > 0.5f;
         splash.removeCallbacks(autoReleaseSplash);
         splash.removeCallbacks(splashSheenAgain);
+        long maxHold = held ? 15500L : 2100L;
+        if (alreadyShowing) {
+            if (splash.getChildCount() >= 1 && splash.getChildAt(0) instanceof CinematicSplashView) {
+                ((CinematicSplashView) splash.getChildAt(0)).startLoop();
+            }
+            splash.postDelayed(autoReleaseSplash, maxHold);
+            return;
+        }
+
+        splashStartedAt = android.os.SystemClock.uptimeMillis();
         cancelSplashAnimators();
         splash.animate().cancel();
         splash.setAlpha(1f);
@@ -1770,16 +1770,15 @@ public class HomeScreen {
         splash.setVisibility(View.VISIBLE);
 
         if (splash.getChildCount() >= 2) {
-            View aura = splash.getChildAt(0);
-            aura.animate().cancel();
-            aura.setAlpha(0f);
-            aura.setScaleX(0.92f);
-            aura.setScaleY(0.92f);
-            aura.animate()
+            View bg = splash.getChildAt(0);
+            if (bg instanceof CinematicSplashView) {
+                ((CinematicSplashView) bg).startLoop();
+            }
+            bg.animate().cancel();
+            bg.setAlpha(0f);
+            bg.animate()
                     .alpha(1f)
-                    .scaleX(1.02f)
-                    .scaleY(1.02f)
-                    .setDuration(920)
+                    .setDuration(420)
                     .setInterpolator(MotionChoreographer.EASE_OUT_EXPO)
                     .start();
 
@@ -1796,8 +1795,8 @@ public class HomeScreen {
                         SignatureRevealView sig = (SignatureRevealView) sigView;
                         sig.setReveal(0f);
                         splashSigAnim = android.animation.ValueAnimator.ofFloat(0f, 1f);
-                        splashSigAnim.setStartDelay(60);
-                        splashSigAnim.setDuration(620);
+                        splashSigAnim.setStartDelay(40);
+                        splashSigAnim.setDuration(580);
                         splashSigAnim.setInterpolator(MotionChoreographer.EASE_OUT_EXPO);
                         splashSigAnim.addUpdateListener(a -> sig.setReveal((float) a.getAnimatedValue()));
                         splashSigAnim.start();
@@ -1805,38 +1804,27 @@ public class HomeScreen {
 
                     wordBox.animate().cancel();
                     wordBox.setAlpha(0f);
-                    wordBox.setScaleX(0.94f);
-                    wordBox.setScaleY(0.94f);
+                    wordBox.setScaleX(0.92f);
+                    wordBox.setScaleY(0.92f);
                     wordBox.setTranslationY(UiKit.pxf(14));
                     wordBox.animate()
                             .alpha(1f)
                             .scaleX(1f)
                             .scaleY(1f)
                             .translationY(0f)
-                            .setStartDelay(170)
-                            .setDuration(620)
+                            .setStartDelay(120)
+                            .setDuration(560)
                             .setInterpolator(MotionChoreographer.EASE_OUT_EXPO)
                             .start();
-
-                    if (wordBox instanceof SplashLogoLayout) {
-                        SplashLogoLayout logoBox = (SplashLogoLayout) wordBox;
-                        logoBox.setSheenProgress(-1f);
-                        splashSheenAnim = android.animation.ValueAnimator.ofFloat(-0.25f, 1.25f);
-                        splashSheenAnim.setStartDelay(560);
-                        splashSheenAnim.setDuration(700);
-                        splashSheenAnim.setInterpolator(MotionChoreographer.EASE_OUT_EXPO);
-                        splashSheenAnim.addUpdateListener(a -> logoBox.setSheenProgress((float) a.getAnimatedValue()));
-                        splashSheenAnim.start();
-                    }
 
                     rule.animate().cancel();
                     rule.setAlpha(0f);
                     rule.setScaleX(0f);
                     rule.animate()
-                            .alpha(0.85f)
+                            .alpha(0.92f)
                             .scaleX(1f)
-                            .setStartDelay(410)
-                            .setDuration(480)
+                            .setStartDelay(300)
+                            .setDuration(460)
                             .setInterpolator(MotionChoreographer.EASE_OUT_EXPO)
                             .start();
 
@@ -1844,29 +1832,23 @@ public class HomeScreen {
                     credit.setAlpha(0f);
                     credit.setTranslationY(UiKit.pxf(8));
                     credit.animate()
-                            .alpha(0.86f)
+                            .alpha(0.90f)
                             .translationY(0f)
-                            .setStartDelay(500)
-                            .setDuration(500)
+                            .setStartDelay(380)
+                            .setDuration(460)
                             .setInterpolator(MotionChoreographer.EASE_OUT_EXPO)
                             .start();
                 }
             }
         }
-
-        if (held) {
-            splash.postDelayed(splashSheenAgain, 2000L);
-            splash.postDelayed(splashSheenAgain, 4500L);
-            splash.postDelayed(splashSheenAgain, 7500L);
-            splash.postDelayed(splashSheenAgain, 10500L);
-        }
-        // Hold through the fresh-shelf fetch window (freshHardLimit is 12-15s); releaseSplash() dismisses
-        // immediately as soon as the fresh showcase's visible DVD cases finish baking.
-        long maxHold = held ? 15500L : 2100L;
+        // Hold through the fresh-shelf fetch window; releaseSplash() dismisses immediately once visible DVD cases bake.
         splash.postDelayed(autoReleaseSplash, maxHold);
     }
 
     private void cancelSplashAnimators() {
+        if (splash != null && splash.getChildCount() >= 1 && splash.getChildAt(0) instanceof CinematicSplashView) {
+            ((CinematicSplashView) splash.getChildAt(0)).stopLoop();
+        }
         if (splashSigAnim != null) {
             splashSigAnim.cancel();
             splashSigAnim = null;
@@ -1879,9 +1861,10 @@ public class HomeScreen {
 
     public void releaseSplash() {
         splashHeld = false;
+        ensureEntranceSettled();
         if (splash == null || splash.getVisibility() != View.VISIBLE) return;
         long elapsed = android.os.SystemClock.uptimeMillis() - splashStartedAt;
-        long minCinemaBeat = 1450L;
+        long minCinemaBeat = 1100L;
         if (elapsed < minCinemaBeat) {
             splash.removeCallbacks(autoReleaseSplash);
             splash.postDelayed(autoReleaseSplash, minCinemaBeat - elapsed);
@@ -1891,14 +1874,17 @@ public class HomeScreen {
     }
 
     private void dismissSplashAnimated(boolean fast) {
+        ensureEntranceSettled();
         if (splash == null || splash.getVisibility() != View.VISIBLE) return;
         splash.removeCallbacks(autoReleaseSplash);
         splash.removeCallbacks(splashSheenAgain);
-        cancelSplashAnimators();
-        int dur = fast ? 160 : 400;
-        MotionChoreographer.exitFadeScale(splash, dur, 1.028f, -6f, () -> splash.setVisibility(View.GONE));
+        int dur = fast ? 160 : 380;
+        MotionChoreographer.exitFadeScale(splash, dur, 1.032f, -6f, () -> {
+            cancelSplashAnimators();
+            splash.setVisibility(View.GONE);
+        });
         if (!fast && content != null) {
-            MotionChoreographer.enterRiseScale(content, 30, 380, 10f, 0.99f, MotionChoreographer.EASE_OUT_EXPO);
+            MotionChoreographer.enterRiseScale(content, 20, 360, 10f, 0.99f, MotionChoreographer.EASE_OUT_EXPO);
         }
     }
 
@@ -1911,25 +1897,8 @@ public class HomeScreen {
         return splash != null && splash.getVisibility() == View.VISIBLE && splash.getAlpha() > 0.05f;
     }
 
-    /** While held during a cold shelf build, softly sweep the platinum sheen once more. */
-    private final Runnable splashSheenAgain = new Runnable() {
-        @Override
-        public void run() {
-            if (!splashHeld || splash == null || splash.getVisibility() != View.VISIBLE || splash.getChildCount() < 2) return;
-            View stageView = splash.getChildAt(1);
-            if (!(stageView instanceof ViewGroup) || ((ViewGroup) stageView).getChildCount() < 2) return;
-            View wordBox = ((ViewGroup) stageView).getChildAt(1);
-            if (wordBox instanceof SplashLogoLayout) {
-                SplashLogoLayout logoBox = (SplashLogoLayout) wordBox;
-                if (splashSheenAnim != null) splashSheenAnim.cancel();
-                splashSheenAnim = android.animation.ValueAnimator.ofFloat(-0.25f, 1.25f);
-                splashSheenAnim.setDuration(720);
-                splashSheenAnim.setInterpolator(MotionChoreographer.EASE_OUT_EXPO);
-                splashSheenAnim.addUpdateListener(a -> logoBox.setSheenProgress((float) a.getAnimatedValue()));
-                splashSheenAnim.start();
-            }
-        }
-    };
+    /** Kept for callback cancellation symmetry; sheen is continuously driven by CinematicSplashView. */
+    private final Runnable splashSheenAgain = () -> {};
 
     public boolean isSearchOrInputFocused() {
         return (search != null && search.hasFocus()) || (keyboard != null && keyboard.isShowing());

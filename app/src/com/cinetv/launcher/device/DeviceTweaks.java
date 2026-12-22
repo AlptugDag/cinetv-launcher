@@ -496,6 +496,212 @@ public final class DeviceTweaks {
         }
     }
 
+    private static final Object HOME_AUDIO_LOCK = new Object();
+    private static volatile android.os.Handler homeAudioHandler;
+    private static final AudioManager.OnAudioFocusChangeListener HOME_FOCUS_LISTENER = focusChange -> {};
+    private static AudioManager homeFocusManager;
+    private static Object homeFocusRequestObj;
+    private static Runnable homeFocusReleaseTask;
+    private static Runnable homeRecheckTask;
+
+    private static android.os.Handler homeAudioHandler() {
+        android.os.Handler h = homeAudioHandler;
+        if (h == null) {
+            h = new android.os.Handler(android.os.Looper.getMainLooper());
+            homeAudioHandler = h;
+        }
+        return h;
+    }
+
+    /** True for YouTube TV, TizenTube Cobalt, SmartTube and other YouTube video apps (excluding YouTube Music). */
+    public static boolean isYouTubePackage(String pkg) {
+        if (pkg == null || pkg.isEmpty()) return false;
+        String l = pkg.toLowerCase(java.util.Locale.ROOT);
+        if (l.contains("youtube.music") || l.contains("youtubemusic")) return false;
+        for (String p : com.cinetv.launcher.service.AppLauncher.YOUTUBE_PACKAGES) {
+            if (pkg.equals(p)) return true;
+        }
+        return l.contains("youtube") || l.contains("tizentube") || l.contains("smarttube")
+                || l.contains("videomanager.tv");
+    }
+
+    /** True for dedicated music/radio apps that may legitimately keep playing audio on Home. */
+    public static boolean isMusicOnlyApp(String pkg) {
+        if (pkg == null || pkg.isEmpty()) return false;
+        String l = pkg.toLowerCase(java.util.Locale.ROOT);
+        return l.contains("spotify")
+                || l.contains("tidal")
+                || l.contains("deezer")
+                || l.contains("apple.android.music")
+                || l.contains("soundcloud")
+                || l.contains("tunein")
+                || l.contains("amazon.mp3")
+                || l.contains("youtube.music")
+                || l.contains("youtubemusic")
+                || l.contains("yandex.music")
+                || l.contains("fizy")
+                || l.contains("muud")
+                || l.contains("anghami")
+                || l.contains("pandora")
+                || l.contains("iheart")
+                || l.contains("music.player");
+    }
+
+    /** True for video streaming / playback apps whose background audio must stop immediately upon returning Home. */
+    public static boolean isVideoPlaybackPackage(String pkg) {
+        if (pkg == null || pkg.isEmpty() || isMusicOnlyApp(pkg)) return false;
+        if (isYouTubePackage(pkg)) return true;
+        String l = pkg.toLowerCase(java.util.Locale.ROOT);
+        return l.contains("nuvio") || l.contains("stremio") || l.contains("nova") || l.contains("vlc")
+                || l.contains("kodi") || l.contains("mxtech") || l.contains("netflix") || l.contains("disney")
+                || l.contains("amazonvideo") || l.contains("avod") || l.contains("hbo") || l.contains("wbd.stream")
+                || l.contains("blutv") || l.contains("exxen") || l.contains("gain") || l.contains("tabii")
+                || l.contains("plex") || l.contains("jellyfin") || l.contains("twitch") || l.contains("apple.atve")
+                || l.contains("tod") || l.contains("bein") || l.contains("mubi");
+    }
+
+    /**
+     * Pure decision rule for whether returning to CineTV Home must immediately stop background media audio.
+     * - Dedicated music apps (Spotify, YouTube Music, Tidal, Deezer, etc.) are left playing.
+     * - YouTube / TizenTube / SmartTube / video players ALWAYS stop immediately so audio never lingers on Home.
+     * - Unknown active audio (e.g. Accessibility off while YouTube plays) also stops cleanly.
+     */
+    public static boolean shouldStopBackgroundMediaOnHome(
+            String leavingPkg,
+            boolean isMusicActive,
+            boolean youtubeRecentlyActive,
+            boolean nuvioRecentlyActive,
+            String selfPkg) {
+        if (isMusicOnlyApp(leavingPkg)) return false;
+        if (isVideoPlaybackPackage(leavingPkg)) return true;
+        if (youtubeRecentlyActive || nuvioRecentlyActive) return true;
+        if (isMusicActive && (leavingPkg == null || leavingPkg.isEmpty() || !leavingPkg.equals(selfPkg))) {
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Immediately cuts off lingering YouTube / TizenTube / SmartTube / video-player background audio when
+     * returning to Home using a 3-layer zero-latency stop:
+     * 1) Active MediaSession pause/stop (via NotificationListener when granted)
+     * 2) Synchronous AUDIOFOCUS_GAIN pulse (forces Cobalt/Chromium/ExoPlayer AUDIOFOCUS_LOSS in <15 ms)
+     * 3) AudioManager KEYCODE_MEDIA_PAUSE (+ KEYCODE_MEDIA_STOP for YouTube) dispatch
+     */
+    public static void stopBackgroundVideoAudio(Context ctx, String leavingPkg) {
+        if (ctx == null) return;
+        final Context app = ctx.getApplicationContext();
+        final AudioManager am = (AudioManager) app.getSystemService(Context.AUDIO_SERVICE);
+        boolean audioActive = false;
+        try {
+            audioActive = am != null && am.isMusicActive();
+        } catch (Throwable ignored) {}
+        boolean ytRecent = com.cinetv.launcher.TvKeyInterceptorService.wasYouTubeRecentlyActive(
+                com.cinetv.launcher.TvKeyInterceptorService.MEDIA_ACTIVE_WINDOW_MS);
+        boolean nuvioRecent = com.cinetv.launcher.TvKeyInterceptorService.wasNuvioRecentlyActive(
+                com.cinetv.launcher.TvKeyInterceptorService.MEDIA_ACTIVE_WINDOW_MS);
+        if (!shouldStopBackgroundMediaOnHome(leavingPkg, audioActive, ytRecent, nuvioRecent, app.getPackageName())) {
+            return;
+        }
+        final boolean isYouTube = isYouTubePackage(leavingPkg) || ytRecent;
+
+        // Layer 1: Direct MediaSession transport pause/stop
+        com.cinetv.launcher.service.NuvioPlaybackListenerService.stopVideoPlaybackSessions(app);
+
+        // Layer 2: Synchronous permanent AUDIOFOCUS_GAIN steals focus from Cobalt/YouTube/ExoPlayer immediately
+        if (am != null) {
+            requestHomeSilenceAudioFocus(app, am);
+            // Layer 3: Dispatch media pause (and stop for YouTube/TizenTube) while session is still active
+            dispatchMediaKey(am, android.view.KeyEvent.KEYCODE_MEDIA_PAUSE);
+            if (isYouTube) {
+                dispatchMediaKey(am, android.view.KeyEvent.KEYCODE_MEDIA_STOP);
+            }
+            // Follow-up check 220ms later in case a buffering YouTube video started outputting audio mid-transition
+            synchronized (HOME_AUDIO_LOCK) {
+                android.os.Handler h = homeAudioHandler();
+                if (homeRecheckTask != null) h.removeCallbacks(homeRecheckTask);
+                homeRecheckTask = () -> {
+                    try {
+                        if (!com.cinetv.launcher.MainActivity.isInFront()) return;
+                        if (com.cinetv.launcher.CinePlayerActivity.active) return;
+                        if (am.isMusicActive()) {
+                            com.cinetv.launcher.service.NuvioPlaybackListenerService.stopVideoPlaybackSessions(app);
+                            dispatchMediaKey(am, android.view.KeyEvent.KEYCODE_MEDIA_PAUSE);
+                            dispatchMediaKey(am, android.view.KeyEvent.KEYCODE_MEDIA_STOP);
+                        }
+                    } catch (Throwable ignored) {}
+                };
+                h.postDelayed(homeRecheckTask, 220L);
+            }
+        }
+    }
+
+    private static void dispatchMediaKey(AudioManager am, int keyCode) {
+        try {
+            long now = SystemClock.uptimeMillis();
+            am.dispatchMediaKeyEvent(new android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_DOWN, keyCode, 0));
+            am.dispatchMediaKeyEvent(new android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_UP, keyCode, 0));
+        } catch (Throwable ignored) {}
+    }
+
+    private static void requestHomeSilenceAudioFocus(final Context app, final AudioManager am) {
+        synchronized (HOME_AUDIO_LOCK) {
+            try {
+                android.os.Handler h = homeAudioHandler();
+                if (homeFocusReleaseTask != null) {
+                    h.removeCallbacks(homeFocusReleaseTask);
+                }
+                abandonHomeAudioFocusLocked();
+                homeFocusManager = am;
+                if (android.os.Build.VERSION.SDK_INT >= 26) {
+                    android.media.AudioAttributes attrs = new android.media.AudioAttributes.Builder()
+                            .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MOVIE)
+                            .build();
+                    android.media.AudioFocusRequest req = new android.media.AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                            .setAudioAttributes(attrs)
+                            .setAcceptsDelayedFocusGain(false)
+                            .setOnAudioFocusChangeListener(HOME_FOCUS_LISTENER)
+                            .build();
+                    homeFocusRequestObj = req;
+                    am.requestAudioFocus(req);
+                } else {
+                    //noinspection deprecation
+                    am.requestAudioFocus(HOME_FOCUS_LISTENER, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN);
+                }
+                homeFocusReleaseTask = () -> releaseHomeAudioFocus();
+                h.postDelayed(homeFocusReleaseTask, 1_600L);
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    /** Releases the temporary Home silence audio focus hold. */
+    public static void releaseHomeAudioFocus() {
+        synchronized (HOME_AUDIO_LOCK) {
+            android.os.Handler h = homeAudioHandler;
+            if (h != null && homeFocusReleaseTask != null) {
+                h.removeCallbacks(homeFocusReleaseTask);
+                homeFocusReleaseTask = null;
+            }
+            abandonHomeAudioFocusLocked();
+        }
+    }
+
+    private static void abandonHomeAudioFocusLocked() {
+        try {
+            if (homeFocusManager == null) return;
+            if (android.os.Build.VERSION.SDK_INT >= 26 && homeFocusRequestObj instanceof android.media.AudioFocusRequest) {
+                homeFocusManager.abandonAudioFocusRequest((android.media.AudioFocusRequest) homeFocusRequestObj);
+            } else {
+                //noinspection deprecation
+                homeFocusManager.abandonAudioFocus(HOME_FOCUS_LISTENER);
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            homeFocusRequestObj = null;
+        }
+    }
+
     /** Pauses any playing media on the TV without leaving the current app or screen. */
     public static void pauseMedia(Context ctx) {
         try {

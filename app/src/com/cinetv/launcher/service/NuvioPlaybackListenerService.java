@@ -36,6 +36,51 @@ public final class NuvioPlaybackListenerService extends NotificationListenerServ
         return android.os.SystemClock.elapsedRealtime() - lastPlayingAtElapsed < 18_000L;
     }
 
+    /**
+     * Immediately pauses and stops active YouTube / TizenTube / SmartTube / video-player MediaSessions
+     * while leaving dedicated music apps (Spotify, Tidal, Deezer, etc.) untouched.
+     */
+    public static boolean stopVideoPlaybackSessions(Context ctx) {
+        if (ctx == null || !hasNotificationAccess(ctx)) return false;
+        boolean stoppedAny = false;
+        try {
+            MediaSessionManager manager = (MediaSessionManager) ctx.getSystemService(Context.MEDIA_SESSION_SERVICE);
+            if (manager == null) return false;
+            List<MediaController> sessions = manager.getActiveSessions(
+                    new ComponentName(ctx, NuvioPlaybackListenerService.class));
+            if (sessions == null) return false;
+            for (MediaController controller : sessions) {
+                if (controller == null) continue;
+                String pkg = controller.getPackageName();
+                if (com.cinetv.launcher.device.DeviceTweaks.isMusicOnlyApp(pkg)) continue;
+                boolean isVideo = com.cinetv.launcher.device.DeviceTweaks.isVideoPlaybackPackage(pkg)
+                        || isNuvioPackage(pkg) || isYouTubeOrPlayerPackage(pkg);
+                if (!isVideo) continue;
+                PlaybackState state = controller.getPlaybackState();
+                int st = state != null ? state.getState() : PlaybackState.STATE_NONE;
+                boolean active = st == PlaybackState.STATE_PLAYING
+                        || st == PlaybackState.STATE_BUFFERING
+                        || st == PlaybackState.STATE_CONNECTING
+                        || st == PlaybackState.STATE_FAST_FORWARDING
+                        || st == PlaybackState.STATE_REWINDING
+                        || (state == null && com.cinetv.launcher.device.DeviceTweaks.isYouTubePackage(pkg));
+                if (!active) continue;
+                try {
+                    controller.getTransportControls().pause();
+                } catch (Throwable ignored) {}
+                if (com.cinetv.launcher.device.DeviceTweaks.isYouTubePackage(pkg)) {
+                    try {
+                        controller.getTransportControls().stop();
+                    } catch (Throwable ignored) {}
+                }
+                lastPlayingAtElapsed = -60_000L;
+                stoppedAny = true;
+            }
+        } catch (Throwable ignored) {
+        }
+        return stoppedAny;
+    }
+
     private final Runnable poll = new Runnable() {
         @Override
         public void run() {

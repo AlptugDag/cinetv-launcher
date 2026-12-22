@@ -578,6 +578,49 @@ public final class AppLauncher {
                 || c.contains("stub") || c.contains("oemlink") || c.contains("empty") || c.contains(" fallback");
     }
 
+    /**
+     * Navigates directly to CineTV's MainActivity without firing an implicit CATEGORY_HOME intent
+     * (which can resolve to the TV's stock launcher if ROLE_HOME was reset).
+     */
+    public static boolean goHome(Context ctx) {
+        if (ctx == null) return false;
+        final Context app = ctx.getApplicationContext();
+        if (!com.cinetv.launcher.MainActivity.isInFront()) {
+            String leavingPkg = com.cinetv.launcher.TvKeyInterceptorService.currentForegroundPackageHint(app);
+            com.cinetv.launcher.device.DeviceTweaks.stopBackgroundVideoAudio(app, leavingPkg);
+        }
+        com.cinetv.launcher.TvKeyInterceptorService.onExplicitHomeRequested(app);
+        if (!com.cinetv.launcher.device.Uninstaller.isRemoving(app)
+                && !com.cinetv.launcher.HomeGuard.isDefault(app)) {
+            com.cinetv.launcher.HomeGuard.reclaimDefaultHome(app);
+        }
+        com.cinetv.launcher.MainActivity ma = com.cinetv.launcher.MainActivity.instance;
+        if (ma != null && com.cinetv.launcher.MainActivity.isInFront()) {
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                com.cinetv.launcher.MainActivity act = com.cinetv.launcher.MainActivity.instance;
+                if (act != null) act.focusShelfCenter();
+            });
+            return true;
+        }
+        Intent home = new Intent(app, com.cinetv.launcher.MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                        | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                        | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+        boolean started = start(ctx, home);
+        // On Android 10+ if AccessibilityService is temporarily unavailable, background Context.startActivity can be
+        // silently blocked by BAL restrictions: fall back to explicit `am start` via LocalAdb (never `input keyevent 3`).
+        if (!(ctx instanceof android.app.Activity)
+                && com.cinetv.launcher.TvKeyInterceptorService.getInstance() == null
+                && com.cinetv.launcher.remote.LocalAdb.isAvailable()) {
+            final String pkg = app.getPackageName();
+            new Thread(() -> com.cinetv.launcher.remote.LocalAdb.shell(app,
+                    "am start -n " + pkg + "/.MainActivity --activity-reorder-to-front --activity-no-animation 2>/dev/null",
+                    2000), "cinetv-go-home").start();
+            return true;
+        }
+        return started;
+    }
+
     public static boolean start(Context ctx, Intent intent) {
         // Anything the viewer opens from CineTV (the TV's settings and menus included) is theirs: never suppressed.
         com.cinetv.launcher.device.DeviceTweaks.markUserOpenedTv();

@@ -197,6 +197,7 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
             home.showSplash();
         }
         splashShown = true;
+        splashOnResume = false;
         // Waking from standby does not start a new process (the key service keeps it), so the opening is played
         // again whenever the screen comes on, not only at the very first start.
         if (android.os.Build.VERSION.SDK_INT >= 24) {
@@ -619,10 +620,19 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
     protected void onResume() {
         foreground = true;
         memoryReleasedForPlayback = false;
+        if (!isInitialStartup) {
+            String leavingPkg = TvKeyInterceptorService.currentForegroundPackageHint(this);
+            DeviceTweaks.stopBackgroundVideoAudio(this, leavingPkg);
+        }
+        TvKeyInterceptorService.clearPersistedMediaAppState(this);
         com.cinetv.launcher.device.NetworkOptimizer.releaseStreamingWifiLock();
         super.onResume();
         overridePendingTransition(0, 0);
         TvWebRemoteServer.setController(this);
+        if (android.os.SystemClock.elapsedRealtime() >= DeviceTweaks.BOOT_GUARD_MS
+                && !HomeGuard.isDefault(this)) {
+            HomeGuard.reclaimDefaultHome(this);
+        }
         if (home == null) return;
         inFront = true;
         home.opening.dismiss();
@@ -2299,9 +2309,14 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         int shelfGenreColor = com.cinetv.launcher.ui.ShelfRail.genreColor(selectedCategory, cleanTitle);
         home.setActiveGenre(shelfGenreColor, hasSelectedGenre || shelfGenreColor != 0xFF7DD3FC);
         if (!duplicateContent) {
+            // Release any staged startup hold before setting movies so baked DVD cases appear immediately
+            // without waiting for a directional key press.
+            home.shelf.playStagedEntrance();
             boolean useCircular = !(searchResults || selectedCategory != null)
                     || (movies != null && movies.size() >= 9);
             home.shelf.setMovies(movies, useCircular, searchResults || selectedCategory != null);
+        } else {
+            home.shelf.playStagedEntrance();
         }
         if (freshPending || home.splashHeld()) {
             freshPending = false;

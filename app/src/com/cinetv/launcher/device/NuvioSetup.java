@@ -519,7 +519,7 @@ public final class NuvioSetup {
             Prefs.get(app).edit().putBoolean(SYNC_KEY, true).apply();
 
             // back to Home when the addons are in
-            AppLauncher.start(app, new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            AppLauncher.goHome(app);
             Log.i(TAG, "Nuvio installed with its curated addons and hardware stream profile");
             cleanTemporaryFiles(app);
             return true;

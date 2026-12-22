@@ -167,6 +167,15 @@ public final class EmaLightningTts {
         return "ema";
     }
 
+    /**
+     * Strict engine routing policy: Android's default system TTS is ONLY allowed when the user
+     * explicitly chose {@code "system"} in Settings. In {@code "ema"} mode, CineTV never silently
+     * switches to Android's robotic default voice on transient network/Space hiccups.
+     */
+    public static boolean shouldUseNativeSystemTts(String engineMode) {
+        return "system".equalsIgnoreCase(engineMode);
+    }
+
     private EmaLightningTts() {}
 
     /** Every TV with CineTV installed uses EMA directly (synthesis is remote, playback is a lightweight WAV stream). */
@@ -341,18 +350,18 @@ public final class EmaLightningTts {
         WORKER.execute(() -> {
             try {
                 if (isSpeechSuppressedByScreenState(app)) return;
-                boolean forceSystem = "system".equalsIgnoreCase(engineMode(app));
-                List<String> parts = sentences(clean);
-                if (forceSystem) {
+                String mode = engineMode(app);
+                if (shouldUseNativeSystemTts(mode)) {
                     speakWithNativeFallback(app, clean, gen);
                     return;
                 }
+                List<String> parts = sentences(clean);
+                if (parts.isEmpty()) return;
                 List<Future<File>> futures = new ArrayList<>(parts.size());
                 for (final String part : parts) {
                     futures.add(SYNTH.submit(() -> getOrSynthesizeWav(app, part, gen, false)));
                 }
                 CountDownLatch previous = null;
-                boolean anyEmaSpoken = false;
                 for (int i = 0; i < futures.size(); i++) {
                     if (gen != GENERATION.get() || isSpeechSuppressedByScreenState(app)) {
                         cancelRemainingFutures(futures, i);
@@ -360,7 +369,7 @@ public final class EmaLightningTts {
                     }
                     File wav = null;
                     try {
-                        wav = futures.get(i).get(26, TimeUnit.SECONDS);
+                        wav = futures.get(i).get(28, TimeUnit.SECONDS);
                     } catch (Throwable ignored) {
                         futures.get(i).cancel(true);
                     }
@@ -373,25 +382,34 @@ public final class EmaLightningTts {
                         cancelRemainingFutures(futures, i + 1);
                         return;
                     }
-                    if (wav == null && gen == GENERATION.get() && online(app)) {
-                        // One final direct EMA retry before ever considering offline fallback
+                    // Resilient EMA-only retries with brief backoff so Wi-Fi wakeups or transient HF Space hiccups
+                    // recover cleanly in EMA-Lightning's voice instead of ever falling back to Android default TTS.
+                    int maxRetries = (i == 0) ? 2 : 1;
+                    long[] retryBackoffMs = {700L, 1400L};
+                    for (int attempt = 0; attempt < maxRetries && (wav == null || !wav.exists() || wav.length() <= 512); attempt++) {
+                        if (gen != GENERATION.get() || isSpeechSuppressedByScreenState(app)) {
+                            cancelRemainingFutures(futures, i + 1);
+                            return;
+                        }
+                        try {
+                            Thread.sleep(retryBackoffMs[Math.min(attempt, retryBackoffMs.length - 1)]);
+                        } catch (InterruptedException ie) {
+                            Thread.currentThread().interrupt();
+                            cancelRemainingFutures(futures, i + 1);
+                            return;
+                        }
+                        if (gen != GENERATION.get() || isSpeechSuppressedByScreenState(app)) {
+                            cancelRemainingFutures(futures, i + 1);
+                            return;
+                        }
+                        // Clear transient Space cooldowns before retrying so CPU mirror & official Space both race fresh
+                        Arrays.fill(SPACE_FAILED_AT, -SKIP_FAILED_MS);
                         wav = getOrSynthesizeWav(app, parts.get(i), gen, false);
                     }
                     if (wav != null && wav.exists() && wav.length() > 512) {
-                        anyEmaSpoken = true;
                         previous = playWavFile(app, wav, gen);
-                    } else if (!anyEmaSpoken) {
-                        // Only fall back to Android native TTS when EMA is genuinely unreachable on sentence 0 (offline)
-                        cancelRemainingFutures(futures, i + 1);
-                        StringBuilder remaining = new StringBuilder();
-                        for (int j = i; j < parts.size(); j++) {
-                            if (remaining.length() > 0) remaining.append(' ');
-                            remaining.append(parts.get(j));
-                        }
-                        if (!isSpeechSuppressedByScreenState(app)) {
-                            speakWithNativeFallback(app, remaining.toString(), gen);
-                        }
-                        return;
+                    } else {
+                        Log.w(TAG, "EMA-Lightning synthesis unavailable for chunk " + i + "; staying silent (default system TTS disabled in EMA mode)");
                     }
                 }
                 if (previous != null) previous.await(25, TimeUnit.SECONDS);
@@ -424,13 +442,23 @@ public final class EmaLightningTts {
         for (String piece : text.split("(?<=[.!?…])\\s+")) {
             int maxLen = out.isEmpty() ? 105 : 165;
             if (cur.length() > 0 && (cur.length() + piece.length() > maxLen || (out.isEmpty() && cur.length() >= 36))) {
-                out.add(cur.toString().trim());
+                String candidate = cur.toString().trim();
+                if (hasSpeakableContent(candidate)) out.add(candidate);
                 cur.setLength(0);
             }
             cur.append(piece).append(' ');
         }
-        if (cur.toString().trim().length() > 0) out.add(cur.toString().trim());
+        String tail = cur.toString().trim();
+        if (hasSpeakableContent(tail)) out.add(tail);
         return out;
+    }
+
+    private static boolean hasSpeakableContent(String s) {
+        if (s == null || s.isEmpty()) return false;
+        for (int i = 0; i < s.length(); i++) {
+            if (Character.isLetterOrDigit(s.charAt(i))) return true;
+        }
+        return false;
     }
 
     public static void stop() {
@@ -883,7 +911,22 @@ public final class EmaLightningTts {
             cached.setLastModified(System.currentTimeMillis());
             return cached;
         }
-        if (gen != GENERATION.get() || !online(ctx)) return null;
+        if (gen != GENERATION.get()) return null;
+        if (prewarm) {
+            if (!online(ctx)) return null;
+        } else if (!online(ctx)) {
+            // Android TV Wi-Fi/Ethernet often reports disconnected briefly right after standby wake;
+            // wait briefly for the interface to settle and still attempt synthesis instead of aborting.
+            for (int w = 0; w < 8 && !online(ctx) && gen == GENERATION.get(); w++) {
+                try {
+                    Thread.sleep(300L);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    return null;
+                }
+            }
+            if (gen != GENERATION.get()) return null;
+        }
 
         // Primary & exclusive neural TTS source: canberk7/ema-lightning (48 kHz flow matching)
         long now = SystemClock.elapsedRealtime();
@@ -960,7 +1003,7 @@ public final class EmaLightningTts {
         }
 
         try {
-            anyWin.await(23, TimeUnit.SECONDS);
+            anyWin.await(25, TimeUnit.SECONDS);
         } catch (InterruptedException ie) {
             Thread.currentThread().interrupt();
         } finally {
@@ -974,7 +1017,7 @@ public final class EmaLightningTts {
     private static byte[] trySpaceAudio(String callUrl, String jsonPayload, int gen) {
         String wavUrl = callGradioSpace(callUrl, jsonPayload, gen);
         if (wavUrl == null || gen != GENERATION.get() || Thread.currentThread().isInterrupted()) return null;
-        byte[] wavBytes = downloadBytes(wavUrl, 12_000, gen);
+        byte[] wavBytes = downloadBytes(wavUrl, 15_000, gen);
         return isValidWaveAudio(wavBytes) ? wavBytes : null;
     }
 
@@ -1031,8 +1074,8 @@ public final class EmaLightningTts {
             URL url = new URL(callUrl);
             postConn = (HttpURLConnection) url.openConnection();
             postConn.setRequestMethod("POST");
-            postConn.setConnectTimeout(5000);
-            postConn.setReadTimeout(8000);
+            postConn.setConnectTimeout(7000);
+            postConn.setReadTimeout(12000);
             postConn.setDoOutput(true);
             postConn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
             postConn.setRequestProperty("Accept", "application/json");
@@ -1053,8 +1096,8 @@ public final class EmaLightningTts {
             URL streamUrl = new URL(callUrl + "/" + eventId);
             sseConn = (HttpURLConnection) streamUrl.openConnection();
             sseConn.setRequestMethod("GET");
-            sseConn.setConnectTimeout(5000);
-            sseConn.setReadTimeout(18000);
+            sseConn.setConnectTimeout(7000);
+            sseConn.setReadTimeout(22000);
             sseConn.setRequestProperty("Accept", "text/event-stream");
             sseConn.setRequestProperty("User-Agent", "CineTV-EMA-Lightning/1.0 (" + MODEL_ID + ")");
 
@@ -1404,7 +1447,9 @@ public final class EmaLightningTts {
     }
 
     public static void prewarmNativeFallback(final Context ctx) {
-        if (ctx != null) ensureNativeTts(ctx);
+        if (ctx != null && shouldUseNativeSystemTts(engineMode(ctx))) {
+            ensureNativeTts(ctx);
+        }
         prewarmFillers(ctx);
     }
 

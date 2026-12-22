@@ -249,7 +249,8 @@ public final class TvWebRemoteServer {
                 else if (lower.startsWith("transfer-encoding:") && lower.contains("chunked")) chunked = true;
             }
             OutputStream out = sock.getOutputStream();
-            if (!"GET".equals(method) && !"POST".equals(method) && !"DELETE".equals(method) && !"OPTIONS".equals(method)) {
+            final boolean headOnly = "HEAD".equals(method);
+            if (!"GET".equals(method) && !headOnly && !"POST".equals(method) && !"DELETE".equals(method) && !"OPTIONS".equals(method)) {
                 send(out, 405, "application/json", "{\"error\":\"method\"}".getBytes(StandardCharsets.UTF_8));
                 return;
             }
@@ -290,50 +291,52 @@ public final class TvWebRemoteServer {
                 return;
             }
 
+            // Serve PWA manifest, icons (including iOS touch icon probes & cache-fresh filename), and static JS
+            // BEFORE any SPA HTML route (such as /cinetv-launcher/*) so icons never get hijacked as text/html.
+            if (path.equals("/manifest.webmanifest") || path.endsWith("/manifest.webmanifest")
+                    || path.equals("/manifest.json") || path.endsWith("/manifest.json")) {
+                assetCacheable(out, "remote/manifest.webmanifest", "application/manifest+json; charset=utf-8", headOnly);
+                return;
+            }
+            if (path.equals("/icon-192.png") || path.endsWith("/icon-192.png")) {
+                assetCacheable(out, "remote/icon-192.png", "image/png", headOnly);
+                return;
+            }
+            if (path.equals("/favicon.ico") || path.equals("/icon.png") || path.endsWith("/icon.png")) {
+                assetCacheable(out, "remote/icon.png", "image/png", headOnly);
+                return;
+            }
+            // iPhone and Android home-screen icons (including iOS automatic size probes and cache-fresh cinetv-touch-icon-180.png)
+            if (path.matches(".*/(apple-touch-icon[^/]*|cinetv-touch-icon[^/]*)\\.png")) {
+                assetCacheable(out, "remote/apple-touch-icon.png", "image/png", headOnly);
+                return;
+            }
+            if (path.matches(".*/icon-maskable-(192|512)\\.png")) {
+                assetCacheable(out, "remote/" + path.substring(path.lastIndexOf('/') + 1), "image/png", headOnly);
+                return;
+            }
+            if (path.equals("/sw.js") || path.endsWith("/sw.js")) {
+                asset(out, "remote/sw.js", "application/javascript; charset=utf-8", headOnly);
+                return;
+            }
+            if (path.equals("/remote-core.mjs") || path.endsWith("/remote-core.mjs")) {
+                asset(out, "remote/remote-core.mjs", "application/javascript; charset=utf-8", headOnly);
+                return;
+            }
+            if (path.equals("/jsqr.min.js") || path.endsWith("/jsqr.min.js")) {
+                assetCacheable(out, "remote/jsqr.min.js", "application/javascript; charset=utf-8", headOnly);
+                return;
+            }
             if (path.equals("/") || path.equals("/index.html")
                     || path.equals("/static") || path.equals("/static/") || path.equals("/static/index.html")
                     || path.equals("/remote") || path.equals("/remote/") || path.equals("/remote/index.html")
                     || path.startsWith("/cinetv-launcher")) {
-                asset(out, "remote/index.html", "text/html; charset=utf-8");
+                asset(out, "remote/index.html", "text/html; charset=utf-8", headOnly);
                 return;
             }
             if (path.equals("/me") || path.equals("/me/") || path.equals("/me.html")) {
                 // The author's link page, opened by the single QR code on the TV's About page; public.
-                asset(out, "remote/me.html", "text/html; charset=utf-8");
-                return;
-            }
-            if (path.equals("/manifest.webmanifest") || path.endsWith("/manifest.webmanifest")
-                    || path.equals("/manifest.json") || path.endsWith("/manifest.json")) {
-                assetCacheable(out, "remote/manifest.webmanifest", "application/manifest+json; charset=utf-8");
-                return;
-            }
-            if (path.equals("/icon-192.png") || path.endsWith("/icon-192.png")) {
-                assetCacheable(out, "remote/icon-192.png", "image/png");
-                return;
-            }
-            if (path.equals("/favicon.ico") || path.equals("/icon.png") || path.endsWith("/icon.png")) {
-                assetCacheable(out, "remote/icon.png", "image/png");
-                return;
-            }
-            // iPhone and Android home-screen icons (including iOS automatic size probes like apple-touch-icon-180x180.png)
-            if (path.matches(".*/apple-touch-icon[^/]*\\.png")) {
-                assetCacheable(out, "remote/apple-touch-icon.png", "image/png");
-                return;
-            }
-            if (path.matches(".*/icon-maskable-(192|512)\\.png")) {
-                assetCacheable(out, "remote/" + path.substring(path.lastIndexOf('/') + 1), "image/png");
-                return;
-            }
-            if (path.equals("/sw.js") || path.equals("/static/sw.js")) {
-                asset(out, "remote/sw.js", "application/javascript; charset=utf-8");
-                return;
-            }
-            if (path.equals("/remote-core.mjs") || path.equals("/static/remote-core.mjs")) {
-                asset(out, "remote/remote-core.mjs", "application/javascript; charset=utf-8");
-                return;
-            }
-            if (path.equals("/jsqr.min.js") || path.equals("/static/jsqr.min.js") || path.equals("/remote/jsqr.min.js")) {
-                assetCacheable(out, "remote/jsqr.min.js", "application/javascript; charset=utf-8");
+                asset(out, "remote/me.html", "text/html; charset=utf-8", headOnly);
                 return;
             }
             if (path.equals("/companion.apk") || path.equals("/cinetv-companion.apk") || path.equals("/cinetv.apk")) {
@@ -1673,7 +1676,7 @@ public final class TvWebRemoteServer {
             return;
         }
         if (code == 3) {
-            post(() -> AppLauncher.start(app, new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)));
+            post(() -> AppLauncher.goHome(app));
             return;
         }
         // Fast 0ms UI-thread dispatch when CineTV is in front (except system power/input keys)
@@ -1804,14 +1807,33 @@ public final class TvWebRemoteServer {
     }
 
     private static void asset(OutputStream out, String path, String mime) throws Exception {
+        asset(out, path, mime, false);
+    }
+
+    private static void asset(OutputStream out, String path, String mime, boolean headOnly) throws Exception {
         try (InputStream in = app.getAssets().open(path)) {
-            send(out, 200, mime, Http.readAll(in));
+            byte[] body = Http.readAll(in);
+            if (headOnly) {
+                String head = "HTTP/1.1 200 OK\r\n"
+                        + "Content-Type: " + mime + "\r\n"
+                        + "Content-Length: " + body.length + "\r\n"
+                        + "Cache-Control: no-store\r\n"
+                        + "Connection: close\r\n\r\n";
+                out.write(head.getBytes(StandardCharsets.UTF_8));
+                out.flush();
+            } else {
+                send(out, 200, mime, body);
+            }
         } catch (java.io.FileNotFoundException e) {
             send(out, 404, "text/plain", new byte[0]);
         }
     }
 
     private static void assetCacheable(OutputStream out, String path, String mime) throws Exception {
+        assetCacheable(out, path, mime, false);
+    }
+
+    private static void assetCacheable(OutputStream out, String path, String mime, boolean headOnly) throws Exception {
         try (InputStream in = app.getAssets().open(path)) {
             byte[] body = Http.readAll(in);
             String head = "HTTP/1.1 200 OK\r\n"
@@ -1822,7 +1844,7 @@ public final class TvWebRemoteServer {
                     + "X-Content-Type-Options: nosniff\r\n"
                     + "Connection: close\r\n\r\n";
             out.write(head.getBytes(StandardCharsets.UTF_8));
-            out.write(body);
+            if (!headOnly) out.write(body);
             out.flush();
         } catch (java.io.FileNotFoundException e) {
             send(out, 404, "text/plain", new byte[0]);
