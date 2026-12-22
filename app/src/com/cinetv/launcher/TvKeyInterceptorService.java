@@ -1320,20 +1320,26 @@ public class TvKeyInterceptorService extends AccessibilityService {
                 DeviceTweaks.syncNightMode(this);
             } catch (Throwable ignored) {}
         }
+        // Always keep the lightweight LAN remote server and active Relay bridge running immediately, even when
+        // Android restarted this service while the viewer is inside Nuvio or YouTube.
+        try {
+            com.cinetv.launcher.remote.TvWebRemoteServer.start(this);
+            com.cinetv.launcher.remote.RelayHost.ensureRunning(this);
+        } catch (Throwable ignored) {}
         // During cold boot after a full shutdown, defer heavy background daemons (KeyBridge app_process spawn,
-        // WebRemote TLS server, AirPlay ADB checks, Bluetooth profile binding) so the TV becomes responsive immediately.
+        // AirPlay ADB checks, Bluetooth profile binding) so the TV becomes responsive immediately.
         // If Android restarted TvKeyInterceptorService while the user is inside Nuvio/YouTube, do NOT start heavy
         // background daemons (KeyBridge JVM, AirPlay service) that would compete with Nuvio's stream source scanner!
         handler.postDelayed(() -> {
             if (instance == null) return;
+            try {
+                com.cinetv.launcher.remote.TvWebRemoteServer.start(this);
+                com.cinetv.launcher.remote.RelayHost.ensureRunning(this);
+            } catch (Throwable ignored) {}
             if (!MainActivity.isInFront() && (isInMediaOrThirdPartyApp() || wasMediaAppRecentlyActive(this, MEDIA_ACTIVE_WINDOW_MS) || DeviceTweaks.isMediaPlaying(this))) {
-                if (com.cinetv.launcher.device.PerformanceProfile.lowMemory(this)) {
-                    MainActivity.releaseBackgroundMemoryStatic(this);
-                }
                 return;
             }
             try {
-                com.cinetv.launcher.remote.TvWebRemoteServer.start(this);
                 com.cinetv.launcher.remote.RelayHost.resumeIfStopped(this);
                 new Thread(() -> com.cinetv.launcher.remote.KeyBridge.warmUp(this), "cinetv-keys-boot").start();
             } catch (Throwable ignored) {}
@@ -1345,7 +1351,7 @@ public class TvKeyInterceptorService extends AccessibilityService {
             } catch (Throwable t) {
                 android.util.Log.w("CineTvKeyService", "AirPodsLink start failed: " + t.getMessage());
             }
-        }, coldBooting ? 35_000L : 0L);
+        }, coldBooting ? 20_000L : 0L);
     }
 
     @Override
@@ -1530,15 +1536,19 @@ public class TvKeyInterceptorService extends AccessibilityService {
                 handler.postDelayed(() -> MemoryOptimizer.sweepAsync(this), 2000);
             }
         }
+        final boolean enteredNuvioFromOther = isNuvioApp(pkg) && !isNuvioApp(lastPackage);
         lastPackage = pkg;
         if (isNuvioApp(pkg) || isYouTubeApp(pkg)) {
             markMediaAppActive(this, pkg);
         }
         if (isNuvioApp(pkg)) {
-            MainActivity.releaseBackgroundMemoryStatic(this);
-            if (!com.cinetv.launcher.device.PerformanceProfile.lowMemory(this)
-                    && !com.cinetv.launcher.device.PerformanceProfile.lowProfile(this)) {
+            // Keep the lightweight mobile remote server + active Relay bridge reachable inside Nuvio on ALL TVs.
+            try {
                 com.cinetv.launcher.remote.TvWebRemoteServer.start(this);
+                com.cinetv.launcher.remote.RelayHost.ensureRunning(this);
+            } catch (Throwable ignored) {}
+            if (enteredNuvioFromOther) {
+                MainActivity.releaseBackgroundMemoryStatic(this);
             }
         }
         armIdleSaver();

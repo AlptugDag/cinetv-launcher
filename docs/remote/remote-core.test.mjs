@@ -22,9 +22,14 @@ import {
   normalizeTvIdentityKey,
   selectPreferredPeerUrl,
   clearPairingStateUrl,
+  isSameTvEntry,
+  upsertSavedTvEntry,
   mergeDiscoveredTvs,
   forgetTvFromSavedList,
   parseQrTvTarget,
+  clampQrZoom,
+  computeZoomCropRect,
+  computePinchZoom,
   TV_THEMES,
   normalizeThemeId,
   getThemeTokens,
@@ -639,4 +644,86 @@ test("Forget TV, cinetv- QR Payloads, and Local jsQR Shell Caching", () => {
   assert.equal(classifyCacheRequest({ url: "https://192-168-1-50.local-ip.sh:9443/jsqr.min.js", method: "GET" }), "shell");
   assert.equal(classifyCacheRequest({ url: "https://alptugdag.github.io/cinetv-launcher/remote/jsqr.min.js", method: "GET" }), "shell");
 });
+
+test("LAN TV Discovery Deduplication: saved TV matched via Relay/LAN/name is marked saved:true and never shown as a new TV", () => {
+  const savedRelayTv = {
+    name: "Oturma Odası TV",
+    url: "https://alptugdag.github.io/cinetv-launcher/remote/#p=cinetv-oturma-02",
+    ip: "",
+    relayPeerId: "cinetv-oturma-02"
+  };
+  const liveLanPeer = {
+    name: "Oturma Odası TV",
+    ip: "192.168.1.77",
+    port: 8080,
+    url: "http://192.168.1.77:8080/",
+    secureUrl: "https://192-168-1-77.local-ip.sh:9443/",
+    relayPeerId: "cinetv-oturma-02"
+  };
+  const brandNewPeer = {
+    name: "Çocuk Odası TV",
+    ip: "192.168.1.88",
+    port: 8080,
+    url: "http://192.168.1.88:8080/"
+  };
+
+  assert.equal(isSameTvEntry(savedRelayTv, liveLanPeer), true);
+  assert.equal(isSameTvEntry({ name: "Salon TV", url: "http://192.168.1.50:8080/" }, { name: "Salon TV", url: "https://192-168-1-50.local-ip.sh:9443/" }), true);
+  assert.equal(isSameTvEntry({ name: "CineTV", url: "http://192.168.1.50:8080/" }, { name: "CineTV", url: "http://192.168.1.60:8080/" }), false);
+
+  const upserted = upsertSavedTvEntry([savedRelayTv], liveLanPeer, 8);
+  assert.equal(upserted.length, 1);
+  assert.equal(upserted[0].ip, "192.168.1.77");
+  assert.equal(upserted[0].relayPeerId, "cinetv-oturma-02");
+
+  const merged = mergeDiscoveredTvs({
+    currentUrl: "https://alptugdag.github.io/cinetv-launcher/remote/#p=cinetv-salon-01",
+    currentIp: "192.168.1.50",
+    currentRelayPeerId: "cinetv-salon-01",
+    currentName: "Salon TV",
+    livePeers: [
+      { name: "Salon TV", ip: "192.168.1.50", port: 8080, url: "http://192.168.1.50:8080/" },
+      liveLanPeer,
+      brandNewPeer
+    ],
+    savedTvs: [
+      { name: "Salon TV", url: "http://192.168.1.50:8080/", ip: "192.168.1.50" },
+      savedRelayTv,
+      { name: "Mutfak TV", url: "http://192.168.1.99:8080/", ip: "192.168.1.99" }
+    ],
+    currentProtocol: "https:",
+    isRelay: true,
+    relayBaseUrl: "https://alptugdag.github.io/cinetv-launcher/remote/"
+  });
+
+  // Current TV is excluded; Oturma Odası TV appears ONCE with live:true & saved:true; Çocuk Odası TV is new (saved:false); Mutfak TV is offline saved
+  assert.equal(merged.length, 3);
+  const oturma = merged.find(x => x.name === "Oturma Odası TV");
+  const cocuk = merged.find(x => x.name === "Çocuk Odası TV");
+  const mutfak = merged.find(x => x.name === "Mutfak TV");
+  assert.ok(oturma && oturma.live === true && oturma.saved === true);
+  assert.ok(cocuk && cocuk.live === true && cocuk.saved === false);
+  assert.ok(mutfak && mutfak.live === false && mutfak.saved === true);
+});
+
+test("QR Scanner Zoom Math: clamps zoom range, computes centered crop ROI, and scales pinch gestures", () => {
+  assert.equal(clampQrZoom(0.5, 1, 4), 1);
+  assert.equal(clampQrZoom(2.345, 1, 4), 2.3);
+  assert.equal(clampQrZoom(9, 1, 4), 4);
+  assert.equal(clampQrZoom(NaN, 1, 4), 1);
+
+  const roi1 = computeZoomCropRect(1280, 720, 1);
+  assert.deepEqual(roi1, { sx: 0, sy: 0, sw: 1280, sh: 720 });
+
+  const roi2 = computeZoomCropRect(1280, 720, 2);
+  assert.deepEqual(roi2, { sx: 320, sy: 180, sw: 640, sh: 360 });
+
+  const roi4 = computeZoomCropRect(1000, 1000, 4);
+  assert.deepEqual(roi4, { sx: 375, sy: 375, sw: 250, sh: 250 });
+
+  assert.equal(computePinchZoom(1.0, 100, 200, 1, 4), 2);
+  assert.equal(computePinchZoom(2.0, 200, 100, 1, 4), 1);
+  assert.equal(computePinchZoom(3.0, 100, 200, 1, 4), 4);
+});
+
 

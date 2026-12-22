@@ -39,28 +39,51 @@ public final class RelayHost {
     private static WebView web;
     /** The engine was shut down to free memory while another app was in front; Home brings it back. */
     private static volatile boolean stoppedForMemory;
+    private static volatile long lastActivityMs;
+    /** Keep Relay WebView alive without pausing JS while a phone used it within the last 45 minutes. */
+    static final long ACTIVE_SESSION_GRACE_MS = 45 * 60_000L;
 
     /**
-     * Memory is short and CineTV is not on screen (a 1.3 GB TV running Nuvio): the browser engine (~100 MB) goes, so
-     * Android does not have to kill Nuvio and then CineTV. {@link #resumeIfStopped} starts it again on Home.
+     * Pure testable policy: returns true when the Relay WebView must remain running (and never paused)
+     * so mobile remote connections do not drop while switching into or out of apps like Nuvio or YouTube.
+     */
+    public static boolean shouldKeepAliveOnMemoryTrim(long nowMs, long lastUsedMs, boolean ultraLowRam, boolean criticalTrim) {
+        if (lastUsedMs > 0L && nowMs >= lastUsedMs && (nowMs - lastUsedMs) < ACTIVE_SESSION_GRACE_MS) {
+            return true;
+        }
+        return !ultraLowRam && !criticalTrim;
+    }
+
+    private static long latestUsedTimestamp(Context ctx) {
+        long prefUsed = ctx != null ? Prefs.get(ctx).getLong(USED_AT, 0L) : 0L;
+        return Math.max(lastActivityMs, prefUsed);
+    }
+
+    /**
+     * Only tears down an idle (>45 min unused) Relay WebView under extreme memory pressure on ultra-low-RAM TVs.
+     * Never calls {@code web.onPause()} on an active session because pausing WebView JS halts WebRTC DataChannel
+     * heartbeats and causes the mobile remote to disconnect whenever the viewer opens or leaves an app.
      */
     public static void stopForMemory() {
+        stopForMemory(false);
+    }
+
+    public static void stopForMemory(final boolean criticalTrim) {
         main.post(() -> {
             if (web == null) return;
             try {
-                long lastUsed = app != null ? Prefs.get(app).getLong(USED_AT, 0L) : 0L;
-                boolean activeRelaySession = (System.currentTimeMillis() - lastUsed) < 5 * 60_000L;
-                if (activeRelaySession) {
-                    web.onPause();
-                } else {
-                    stoppedForMemory = true;
-                    web.stopLoading();
-                    web.loadUrl("about:blank");
-                    web.onPause();
-                    web.pauseTimers();
-                    web.destroy();
-                    web = null;
+                boolean ultraLow = app != null && com.cinetv.launcher.device.PerformanceProfile.ultraLowRam(app);
+                long lastUsed = latestUsedTimestamp(app);
+                if (shouldKeepAliveOnMemoryTrim(System.currentTimeMillis(), lastUsed, ultraLow, criticalTrim)) {
+                    return;
                 }
+                stoppedForMemory = true;
+                web.stopLoading();
+                web.loadUrl("about:blank");
+                web.onPause();
+                web.pauseTimers();
+                web.destroy();
+                web = null;
             } catch (Throwable ignored) {
                 web = null;
             }
@@ -74,15 +97,32 @@ public final class RelayHost {
                 try {
                     web.onResume();
                     web.resumeTimers();
+                    web.evaluateJavascript("window.ensureRelayHealthy && window.ensureRelayHealthy()", null);
                 } catch (Throwable ignored) {}
                 return;
             }
-            if (stoppedForMemory && a != null) {
+            if ((stoppedForMemory || isRecentlyPaired(a)) && a != null) {
                 stoppedForMemory = false;
                 start(a);
             }
         });
     }
+
+    /** Ensures the Relay bridge is up (even when CineTV is behind another app) if a phone used Relay recently. */
+    public static void ensureRunning(Context ctx) {
+        if (ctx == null) return;
+        final Context a = ctx.getApplicationContext();
+        app = a;
+        if (!isRecentlyPaired(a) && !stoppedForMemory) return;
+        resumeIfStopped(a);
+    }
+
+    private static boolean isRecentlyPaired(Context ctx) {
+        if (ctx == null) return false;
+        long used = latestUsedTimestamp(ctx);
+        return used > 0L && (System.currentTimeMillis() - used) < 14L * 24 * 3600_000L;
+    }
+
     private static Context app;
 
     private RelayHost() {}
@@ -110,23 +150,35 @@ public final class RelayHost {
     private static final String USED_AT = "relay_used_at";
 
     /**
-     * After start-up: 40 s later where it was used in the last two weeks (a phone outside the home network may
-     * call), otherwise only when a pairing QR code is shown. On a low-memory TV it is ~55 MB of browser engine.
+     * After start-up: starts quickly (12 s) when a phone used Relay in the last two weeks so the mobile remote
+     * connects reliably even if the viewer immediately opens Nuvio or YouTube.
      */
     public static void startLater(Context ctx) {
         final Context a = ctx.getApplicationContext();
-        long used = Prefs.get(a).getLong(USED_AT, 0);
-        boolean recent = System.currentTimeMillis() - used < 14L * 24 * 3600_000L;
-        // well after the TV's own boot (a browser engine is the heaviest thing CineTV starts)
-        long wait = Math.max(40_000L, 180_000L - android.os.SystemClock.elapsedRealtime());
-        if (recent || !com.cinetv.launcher.device.PerformanceProfile.lowMemory(a)) main.postDelayed(() -> start(a), wait);
+        app = a;
+        boolean recent = isRecentlyPaired(a);
+        if (recent) {
+            main.postDelayed(() -> start(a), 12_000L);
+            return;
+        }
+        long wait = Math.max(40_000L, 120_000L - android.os.SystemClock.elapsedRealtime());
+        if (!com.cinetv.launcher.device.PerformanceProfile.lowMemory(a)) {
+            main.postDelayed(() -> start(a), wait);
+        }
     }
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     public static void start(Context ctx) {
         app = ctx.getApplicationContext();
         main.post(() -> {
-            if (web != null) return;
+            if (web != null) {
+                try {
+                    web.onResume();
+                    web.resumeTimers();
+                    web.evaluateJavascript("window.ensureRelayHealthy && window.ensureRelayHealthy()", null);
+                } catch (Throwable ignored) {}
+                return;
+            }
             try {
                 WebView w = new WebView(app);
                 WebSettings s = w.getSettings();
@@ -166,8 +218,19 @@ public final class RelayHost {
         }
 
         @android.webkit.JavascriptInterface
+        public void onClientConnected() {
+            long now = System.currentTimeMillis();
+            lastActivityMs = now;
+            if (app != null) {
+                Prefs.get(app).edit().putLong(USED_AT, now).apply();
+            }
+        }
+
+        @android.webkit.JavascriptInterface
         public void request(final String id, final String path, final String query, final String from) {
-            Prefs.get(app).edit().putLong(USED_AT, System.currentTimeMillis()).apply();
+            long now = System.currentTimeMillis();
+            lastActivityMs = now;
+            Prefs.get(app).edit().putLong(USED_AT, now).apply();
             work.execute(() -> {
                 JSONObject body;
                 try {

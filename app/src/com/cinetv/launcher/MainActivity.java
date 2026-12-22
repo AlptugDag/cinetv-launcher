@@ -535,31 +535,32 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
                 }
             }, pShelf);
 
-            // Stage 4: Load the startup showcase ONCE behind the held opening (never flash previous session's
-            // old shelf first, never speak old shelf then cut off, and never double-refresh)
-            handler.postDelayed(() -> {
+            // Stage 4: Kick off the startup showcase fetch immediately on freshStart so network latency overlaps
+            // with the apps dock & shelf furniture animations (never waiting 500ms before even starting the fetch).
+            if (freshStart) {
                 startupShelfScheduled = false;
-                if (!isFinishing() && home != null) {
-                    if (!inFront) {
-                        freshOnResume = freshStart;
-                        if (!freshStart && home.shelf.count() == 0) {
-                            currentShelfIsFresh = true;
-                            showCachedShelf(false);
+                if (inFront) {
+                    startFreshShelf(true);
+                } else {
+                    freshOnResume = true;
+                }
+            } else {
+                handler.postDelayed(() -> {
+                    startupShelfScheduled = false;
+                    if (!isFinishing() && home != null) {
+                        if (!inFront) {
+                            if (home.shelf.count() == 0) {
+                                currentShelfIsFresh = true;
+                                showCachedShelf(false);
+                            }
+                            return;
                         }
-                        return;
-                    }
-                    if (freshStart) {
-                        // Even during cold boot, keep splash held and fetch ONE fresh shelf immediately
-                        // (if Wi-Fi is still associating, startFreshShelf waits briefly for onAvailable/poll
-                        // behind the splash and only falls back to cache if truly offline past freshHardLimit).
-                        startFreshShelf(true);
-                    } else {
                         currentShelfIsFresh = true;
                         showCachedShelf(false);
                         home.shelf.playStagedEntrance();
                     }
-                }
-            }, pCases);
+                }, pCases);
+            }
         }
 
         // Phase: Continue card & local watch history
@@ -1047,8 +1048,7 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         handler.removeCallbacks(tourCheck);
         hideScreensaver(false);
         MemoryOptimizer.releaseAirPlayLocks();
-        com.cinetv.launcher.remote.RelayHost.stopForMemory();
-        // Free unused off-screen poster cache when leaving Home without destroying active shelf views
+        // Free unused off-screen poster cache when leaving Home without disrupting active Relay remote sessions
         PosterCache.trimMemory();
         Glow.clear();
         super.onPause();
@@ -1081,23 +1081,23 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         } catch (Throwable ignored) {
         }
         PosterCache.evictAllForPlayback();
+        DvdCase.trimCaches();
+        AppArtwork.trimCache();
+        Glow.clear();
         com.cinetv.launcher.remote.KeyBridge.stopForPlayback();
-        com.cinetv.launcher.remote.RelayHost.stopForMemory();
+        com.cinetv.launcher.remote.RelayHost.stopForMemory(false);
         MemoryOptimizer.releaseAirPlayLocks();
         trimWindowHardwareMemory();
-        background(() -> {
-            try {
-                System.gc();
-            } catch (Throwable ignored) {
-            }
-        });
     }
 
     public static void releaseBackgroundMemoryStatic(Context ctx) {
         if (inFront || memoryReleasedForPlayback) return;
         PosterCache.evictAllForPlayback();
+        DvdCase.trimCaches();
+        AppArtwork.trimCache();
+        Glow.clear();
         com.cinetv.launcher.remote.KeyBridge.stopForPlayback();
-        com.cinetv.launcher.remote.RelayHost.stopForMemory();
+        com.cinetv.launcher.remote.RelayHost.stopForMemory(false);
         MemoryOptimizer.releaseAirPlayLocks();
         final MainActivity act = instance;
         if (act != null && !inFront) {
@@ -1869,8 +1869,8 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         handler.removeCallbacks(staleRetry);
         handler.removeCallbacks(bootNetCheckRunnable);
         boolean lowProf = PerformanceProfile.lowProfile(this);
-        long deadlineMs = lowProf ? 9_000L : 11_000L;
-        long hardLimitMs = lowProf ? 13_000L : 15_000L;
+        long deadlineMs = lowProf ? 5_000L : 6_000L;
+        long hardLimitMs = lowProf ? 8_000L : 9_200L;
         handler.removeCallbacks(freshDeadline);
         handler.removeCallbacks(freshHardLimit);
         handler.postDelayed(freshDeadline, deadlineMs);
@@ -2317,9 +2317,9 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
                     home.releaseSplash();
                 }
             };
-            int minVisible = Math.min(5, movies != null ? movies.size() : 1);
+            int minVisible = Math.min(3, movies != null ? movies.size() : 1);
             home.shelf.notifyWhenReady(minVisible, () -> ui(releaseOnce));
-            handler.postDelayed(releaseOnce, 2400L);
+            handler.postDelayed(releaseOnce, 1200L);
         }
         if (!remember) return;
         final Context app = getApplicationContext();

@@ -615,17 +615,23 @@ public final class PeerDiscovery {
         if (prefix == null) return foundKeys;
 
         final int[] probePorts = buildProbePorts(selfPort);
+        final int primaryPort = probePorts.length > 0 ? probePorts[0] : 8080;
+        final List<String> priorityHosts = new ArrayList<>(32);
         final List<String> orderedHosts = new ArrayList<>(254);
         final Set<String> queued = new HashSet<>();
 
         // Phase A: Known peers + kernel ARP neighbors first (active LAN TVs discovered in <250ms)
         for (PeerInfo existing : peers.values()) {
             if (existing != null && isValidLanIpv4(existing.ip) && !selfIps.contains(existing.ip) && queued.add(existing.ip)) {
+                priorityHosts.add(existing.ip);
                 orderedHosts.add(existing.ip);
             }
         }
         for (String arpIp : readArpNeighborIps(prefix, selfIps)) {
-            if (queued.add(arpIp)) orderedHosts.add(arpIp);
+            if (queued.add(arpIp)) {
+                priorityHosts.add(arpIp);
+                orderedHosts.add(arpIp);
+            }
         }
         // Phase B: Remaining /24 subnet hosts
         for (int host = 1; host <= 254; host++) {
@@ -639,43 +645,72 @@ public final class PeerDiscovery {
         try {
             if (appCtx != null) {
                 if (com.cinetv.launcher.device.PerformanceProfile.ultraLowRam(appCtx)) {
-                    poolSize = 12;
+                    poolSize = 18;
                 } else if (com.cinetv.launcher.device.PerformanceProfile.lowMemory(appCtx)) {
-                    poolSize = 20;
+                    poolSize = 26;
                 }
             }
         } catch (Throwable ignored) {
-            poolSize = 16;
+            poolSize = 20;
         }
         ExecutorService pool;
         try {
             pool = Executors.newFixedThreadPool(poolSize);
         } catch (OutOfMemoryError oom) {
-            pool = Executors.newFixedThreadPool(8);
+            pool = Executors.newFixedThreadPool(12);
         }
-        final CountDownLatch latch = new CountDownLatch(orderedHosts.size());
+        // Pass 1: Sweep ALL /24 hosts on the primary CineTV port first so slow dead IPs never starve high-octet TVs (.150-.254).
+        final Set<String> foundIps = Collections.synchronizedSet(new HashSet<String>());
+        final CountDownLatch primaryLatch = new CountDownLatch(orderedHosts.size());
         for (final String candidateIp : orderedHosts) {
             pool.execute(() -> {
                 try {
-                    for (int port : probePorts) {
-                        PeerInfo hit = probeHttpPeer(candidateIp, port, selfIp, selfPort);
-                        if (hit != null) {
-                            upsertPeer(hit);
-                            foundKeys.add(hit.ip + ":" + hit.port);
-                            break;
-                        }
+                    PeerInfo hit = probeHttpPeer(candidateIp, primaryPort, selfIp, selfPort);
+                    if (hit != null) {
+                        upsertPeer(hit);
+                        foundKeys.add(hit.ip + ":" + hit.port);
+                        foundIps.add(hit.ip);
                     }
                 } finally {
-                    latch.countDown();
+                    primaryLatch.countDown();
                 }
             });
         }
         try {
-            latch.await(5500L, TimeUnit.MILLISECONDS);
+            primaryLatch.await(7500L, TimeUnit.MILLISECONDS);
         } catch (InterruptedException ignored) {
-        } finally {
-            pool.shutdownNow();
         }
+        // Pass 2: Check alternate ports (8081/8765) on known/ARP hosts that didn't answer on primaryPort.
+        if (probePorts.length > 1 && !priorityHosts.isEmpty()) {
+            List<String> altTargets = new ArrayList<>();
+            for (String ip : priorityHosts) {
+                if (!foundIps.contains(ip)) altTargets.add(ip);
+            }
+            if (!altTargets.isEmpty()) {
+                final CountDownLatch altLatch = new CountDownLatch(altTargets.size());
+                for (final String candidateIp : altTargets) {
+                    pool.execute(() -> {
+                        try {
+                            for (int i = 1; i < probePorts.length; i++) {
+                                PeerInfo hit = probeHttpPeer(candidateIp, probePorts[i], selfIp, selfPort);
+                                if (hit != null) {
+                                    upsertPeer(hit);
+                                    foundKeys.add(hit.ip + ":" + hit.port);
+                                    break;
+                                }
+                            }
+                        } finally {
+                            altLatch.countDown();
+                        }
+                    });
+                }
+                try {
+                    altLatch.await(1800L, TimeUnit.MILLISECONDS);
+                } catch (InterruptedException ignored) {
+                }
+            }
+        }
+        pool.shutdownNow();
         return foundKeys;
     }
 
@@ -689,11 +724,11 @@ public final class PeerDiscovery {
     }
 
     private static PeerInfo probeHttpPeer(String ip, int port, String selfIp, int selfPort) {
-        // Quick TCP reachability check before full HTTP setup
+        // TCP reachability check sized for Wi-Fi TVs waking from DTIM power-save (200-380ms typical)
         Socket s = null;
         try {
             s = new Socket();
-            s.connect(new InetSocketAddress(ip, port), 180);
+            s.connect(new InetSocketAddress(ip, port), 420);
         } catch (Throwable ignored) {
             return null;
         } finally {
@@ -706,8 +741,8 @@ public final class PeerDiscovery {
         try {
             URL url = new URL("http://" + ip + ":" + port + "/api/info");
             conn = (HttpURLConnection) url.openConnection();
-            conn.setConnectTimeout(350);
-            conn.setReadTimeout(700);
+            conn.setConnectTimeout(550);
+            conn.setReadTimeout(950);
             conn.setRequestMethod("GET");
             conn.setUseCaches(false);
             if (conn.getResponseCode() != 200) return null;

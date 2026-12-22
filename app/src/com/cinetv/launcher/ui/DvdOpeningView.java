@@ -2053,7 +2053,7 @@ public class DvdOpeningView extends View {
     public static RatingScores extractRatings(Movie movie) {
         if (movie == null) return new RatingScores("", -1, "");
         String imdb = movie.imdbScore > 0 ? String.format(Locale.US, "%.1f", movie.imdbScore) : "";
-        int rt = movie.rtScore;
+        int rt = movie.rtScore > 0 ? movie.rtScore : -1;
         String lb = movie.letterboxdScore > 0 ? String.format(Locale.US, "%.1f", movie.letterboxdScore) : "";
 
         if (movie.ratings != null && !movie.ratings.isEmpty()) {

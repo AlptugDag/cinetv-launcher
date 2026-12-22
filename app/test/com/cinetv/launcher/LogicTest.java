@@ -1445,4 +1445,50 @@ public class LogicTest {
                         true, false, false, true, false, false, false, false,
                         true, true, false, 60_000L, 20_000L, false));
     }
+
+    @Test
+    public void dvdRatingsAndRelayKeepAlivePolicyWork() {
+        // 1. Default Movie must have rtScore == -1 and must NOT produce a bogus 0% Rotten Tomatoes splat star
+        MovieCatalog.Movie noRt = new MovieCatalog.Movie();
+        noRt.rating = 7.9;
+        assertEquals(-1, noRt.rtScore);
+        com.cinetv.launcher.ui.DvdOpeningView.RatingScores rsNoRt =
+                com.cinetv.launcher.ui.DvdOpeningView.extractRatings(noRt);
+        assertEquals("7.9", rsNoRt.imdb);
+        assertEquals(-1, rsNoRt.rtPercent);
+        assertEquals("", rsNoRt.letterboxd);
+
+        // 2. Zero rtScore without an explicit "RT 0%" label in ratings text stays hidden (-1)
+        MovieCatalog.Movie zeroUnset = new MovieCatalog.Movie();
+        zeroUnset.rtScore = 0;
+        zeroUnset.imdbScore = 8.2;
+        com.cinetv.launcher.ui.DvdOpeningView.RatingScores rsZeroUnset =
+                com.cinetv.launcher.ui.DvdOpeningView.extractRatings(zeroUnset);
+        assertEquals("8.2", rsZeroUnset.imdb);
+        assertEquals(-1, rsZeroUnset.rtPercent);
+
+        // 3. Formatted MDBList ratings string parses RT & Letterboxd even when rtScore field was unset
+        MovieCatalog.Movie fromText = new MovieCatalog.Movie();
+        fromText.ratings = "IMDb 8.5 · RT 91% · Letterboxd 4.3";
+        com.cinetv.launcher.ui.DvdOpeningView.RatingScores rsFromText =
+                com.cinetv.launcher.ui.DvdOpeningView.extractRatings(fromText);
+        assertEquals("8.5", rsFromText.imdb);
+        assertEquals(91, rsFromText.rtPercent);
+        assertEquals("4.3", rsFromText.letterboxd);
+
+        // 4. Explicit "RT 0%" in ratings text is preserved honestly
+        MovieCatalog.Movie explicitZero = new MovieCatalog.Movie();
+        explicitZero.ratings = "IMDb 3.1 · RT 0%";
+        assertEquals(0, com.cinetv.launcher.ui.DvdOpeningView.extractRatings(explicitZero).rtPercent);
+
+        // 5. RelayHost must stay alive across app switches whenever used within 45 min (even on ultraLowRam)
+        long now = 10_000_000L;
+        assertTrue(com.cinetv.launcher.remote.RelayHost.shouldKeepAliveOnMemoryTrim(now, now - 10 * 60_000L, true, true));
+        assertTrue(com.cinetv.launcher.remote.RelayHost.shouldKeepAliveOnMemoryTrim(now, now - 40 * 60_000L, true, false));
+        // Idle > 45 min can be released on ultraLowRam or criticalTrim, kept on normal non-critical trim
+        assertFalse(com.cinetv.launcher.remote.RelayHost.shouldKeepAliveOnMemoryTrim(now, now - 60 * 60_000L, true, false));
+        assertFalse(com.cinetv.launcher.remote.RelayHost.shouldKeepAliveOnMemoryTrim(now, 0L, false, true));
+        assertTrue(com.cinetv.launcher.remote.RelayHost.shouldKeepAliveOnMemoryTrim(now, 0L, false, false));
+    }
 }
+

@@ -293,14 +293,17 @@ public final class MemoryOptimizer {
             com.cinetv.launcher.ui.DvdCase.trimCaches();
             com.cinetv.launcher.ui.Glow.clear();
             com.cinetv.launcher.remote.KeyBridge.stopForPlayback();
-            com.cinetv.launcher.remote.RelayHost.stopForMemory();
+            com.cinetv.launcher.remote.RelayHost.stopForMemory(false);
             android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
             mainHandler.postDelayed(() -> com.cinetv.launcher.MainActivity.releaseBackgroundMemoryStatic(app), 250L);
-            mainHandler.postDelayed(() -> com.cinetv.launcher.MainActivity.releaseBackgroundMemoryStatic(app), 900L);
         }
         new Thread(() -> {
             try {
-                cleanBackground(app, targetPkg != null ? targetPkg : app.getPackageName());
+                // On low-RAM TVs, calling pm.getInstalledApplications(0) inside CineTV's process right as Nuvio
+                // opens spikes CineTV's own RSS and causes lmkd to kill and restart CineTV in the background.
+                if (!lowOrMidMem) {
+                    cleanBackground(app, targetPkg != null ? targetPkg : app.getPackageName());
+                }
                 if (isNuvioOrStremio) {
                     trimNuvioScraperCaches(targetPkg);
                     // Ensure radio/TCP settings are genuinely active right before torrent streaming starts
@@ -339,18 +342,20 @@ public final class MemoryOptimizer {
         lastNuvioGuardStartedAt = now;
         Thread guard = new Thread(() -> {
             try {
-                for (int tick = 0; tick < 16; tick++) {
-                    Thread.sleep(3500L);
+                boolean trimmedOnce = false;
+                for (int tick = 0; tick < 8; tick++) {
+                    Thread.sleep(5000L);
                     if (com.cinetv.launcher.MainActivity.isInFront()) return;
                     long[] mem = readProcMeminfoMb();
                     if (shouldAbortRunawayWebViewScraper(mem[0], mem[1], mem[2], mem[3])) {
-                        com.cinetv.launcher.MainActivity.releaseBackgroundMemoryStatic(app);
-                        applyVirtualRamProperties(app);
-                        long sweepNow = android.os.SystemClock.elapsedRealtime();
-                        if (sweepNow - lastNuvioBackgroundSweepAt >= 18_000L) {
-                            lastNuvioBackgroundSweepAt = sweepNow;
-                            cleanBackground(app, AppLauncherPkg(app));
+                        // Trim only CineTV's own lightweight caches once without allocating pm.getInstalledApplications(0),
+                        // so CineTV stays tiny behind Nuvio instead of spiking RSS and getting restarted by lmkd.
+                        if (!trimmedOnce) {
+                            trimmedOnce = true;
+                            com.cinetv.launcher.MainActivity.releaseBackgroundMemoryStatic(app);
+                            applyVirtualRamProperties(app);
                         }
+                        return;
                     }
                 }
             } catch (Throwable ignored) {

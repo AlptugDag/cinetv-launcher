@@ -37,6 +37,7 @@ public final class HomeGuard {
         if (!MainActivity.isInFront()) return true;
         if (CinePlayerActivity.active) return true;
         if (com.cinetv.launcher.device.DeviceTweaks.isMediaPlaying(ctx)) return true;
+        if (TvKeyInterceptorService.wasMediaAppRecentlyActive(ctx, TvKeyInterceptorService.MEDIA_ACTIVE_WINDOW_MS)) return true;
         TvKeyInterceptorService svc = TvKeyInterceptorService.getInstance();
         return svc != null && svc.isInMediaOrThirdPartyApp();
     }
@@ -248,7 +249,7 @@ public final class HomeGuard {
      */
     public static void ensureDefaultHome(Context ctx) {
         final Context app = ctx.getApplicationContext();
-        if (takingOver || com.cinetv.launcher.device.Uninstaller.isRemoving(app)) return;
+        if (takingOver || com.cinetv.launcher.device.Uninstaller.isRemoving(app) || isUserInMediaOrThirdPartyApp(app)) return;
         takingOver = true;
         new Thread(() -> {
             try {

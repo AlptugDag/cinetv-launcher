@@ -749,7 +749,7 @@ public final class MovieAssistant {
         if (!recentTitles.isEmpty()) {
             recentInstruction += " CRITICAL TITLE RULE: DO NOT use or imitate any of these previous shelf titles: [" + recentTitles.replace(";;;", " | ") + "]. ";
         }
-        int askCount = Math.min(32, max + 12);
+        int askCount = Math.min(18, Math.max(12, max + 3));
 
         boolean wish = mood != null && !mood.trim().isEmpty();
         String request = "The moment, as the TV knows it (use only these facts; a city, month, weekday, season or time of day "
@@ -771,7 +771,7 @@ public final class MovieAssistant {
                 + "one per director, mostly films, a series only when it truly fits.";
         String system = "You are a world-class film curator. Reply ONLY with compact JSON: "
                 + "{\"category_title\":\"...\",\"theme\":\"...\",\"movies\":[{\"title\":\"original or international title\",\"year\":1999,\"tv\":false}]}";
-        LlmClient.Result r = LlmClient.generateQuick(ctx, system, request, 1800);
+        LlmClient.Result r = LlmClient.generateQuick(ctx, system, request, 1200);
         if (!r.success) return null;
         try {
             JSONObject o = LlmClient.extractJsonObject(r.text);

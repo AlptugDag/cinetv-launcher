@@ -70,9 +70,9 @@ public final class MovieCatalog {
         public List<CastMember> cast = new ArrayList<>();
         /** "IMDb 8.3 · RT 91% · LBD 4.1" with an MDBList key; empty otherwise. */
         public String ratings = "";
-        /** Structured scores for vector logo rendering inside the DVD booklet (0 when unavailable). */
+        /** Structured scores for vector logo rendering inside the DVD booklet (0 / -1 when unavailable). */
         public double imdbScore;
-        public int rtScore;
+        public int rtScore = -1;
         public double letterboxdScore;
         public double rating;
         /** Exact Nuvio/Stremio catalog item id (e.g. tt..., kitsu:..., anthology:...) when linked via NuvioSearchBridge. */
@@ -1912,7 +1912,7 @@ public final class MovieCatalog {
             JSONObject r = Http.getJson("https://api.mdblist.com/imdb/" + kind + "/" + m.imdbId + "?apikey=" + enc(key), null, TIMEOUT);
             JSONArray list = r.optJSONArray("ratings");
             double imdb = 0;
-            int rt = 0;
+            int rt = -1;
             double lbd = 0;
             StringBuilder b = new StringBuilder();
             for (int i = 0; list != null && i < list.length(); i++) {

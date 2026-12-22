@@ -246,6 +246,8 @@ public final class AppLauncher {
                     || pkg.toLowerCase(java.util.Locale.ROOT).contains("smarttube")) {
                 com.cinetv.launcher.TvKeyInterceptorService.markYouTubeActive(pkg);
                 com.cinetv.launcher.device.MemoryOptimizer.prepareForPlayback(ctx, pkg);
+            } else if (!pkg.equals(ctx.getPackageName())) {
+                com.cinetv.launcher.TvKeyInterceptorService.markMediaAppActive(ctx, pkg);
             }
         }
         Intent intent = launchIntent(ctx.getPackageManager(), pkg);

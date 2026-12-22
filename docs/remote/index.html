@@ -12,15 +12,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="manifest" href="manifest.webmanifest?v=22">
-<link rel="shortcut icon" type="image/png" href="icon-192.png?v=22">
-<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=22">
-<link rel="icon" type="image/png" sizes="512x512" href="icon.png?v=22">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=22">
-<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=22">
-<link rel="apple-touch-icon" sizes="192x192" href="icon-192.png?v=22">
-<link rel="apple-touch-icon" sizes="512x512" href="icon.png?v=22">
-<link rel="apple-touch-icon-precomposed" href="apple-touch-icon-precomposed.png?v=22">
+<link rel="manifest" href="manifest.webmanifest?v=23">
+<link rel="shortcut icon" type="image/png" href="icon-192.png?v=23">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=23">
+<link rel="icon" type="image/png" sizes="512x512" href="icon.png?v=23">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=23">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=23">
+<link rel="apple-touch-icon-precomposed" sizes="180x180" href="apple-touch-icon-precomposed.png?v=23">
 <style>
 :root,
 body[data-theme="glass"],
@@ -250,9 +248,24 @@ nav button.on{color:#fff;background:var(--accent-grad);box-shadow:inset 0 1px 0 
 .tv-qr-head small{font-size:12px;color:var(--dim);display:block;margin-top:2px;line-height:1.35}
 .tv-qr-stage{display:none;position:relative;width:100%;max-width:272px;aspect-ratio:1/1;margin:12px auto 10px;
   border-radius:22px;overflow:hidden;background:#07080d;border:1px solid rgba(255,255,255,.22);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 18px 40px rgba(0,0,0,.68)}
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 18px 40px rgba(0,0,0,.68);touch-action:none}
 .tv-qr-stage.on{display:block}
-.tv-qr-stage video{width:100%;height:100%;object-fit:cover;display:block}
+.tv-qr-stage video{width:100%;height:100%;object-fit:cover;display:block;transform-origin:center center;transition:transform .08s linear}
+.tv-qr-zoom-badge{position:absolute;right:10px;bottom:10px;padding:4px 9px;border-radius:999px;font-size:11.5px;font-weight:800;
+  background:rgba(7,8,13,.76);border:1px solid rgba(255,255,255,.24);color:#fff;backdrop-filter:blur(8px);pointer-events:none}
+.tv-qr-zoom{display:none;margin:8px auto 4px;max-width:296px;padding:10px 11px;border-radius:16px;
+  background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14)}
+.tv-qr-zoom.on{display:block}
+.tv-qr-zoom-row{display:flex;align-items:center;gap:8px}
+.tv-qr-zoom-btn{width:32px;height:32px;border-radius:10px;border:1px solid rgba(255,255,255,.2);
+  background:rgba(255,255,255,.1);color:#fff;font-size:17px;font-weight:700;line-height:1;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.tv-qr-zoom-btn:active{transform:scale(.93)}
+.tv-qr-zoom-slider{flex:1;min-width:0;accent-color:#ff1f4b;cursor:pointer;height:24px}
+.tv-qr-zoom-presets{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:7px}
+.tv-qr-zoom-chip{flex:1;min-height:28px;border-radius:9px;border:1px solid rgba(255,255,255,.16);
+  background:rgba(255,255,255,.06);color:var(--dim);font-size:11.5px;font-weight:700;cursor:pointer}
+.tv-qr-zoom-chip.on{border-color:rgba(255,46,85,.65);background:rgba(255,31,75,.2);color:#fff}
 .tv-qr-reticle{position:absolute;inset:16%;border-radius:18px;border:2px solid #ff1f4b;
   box-shadow:0 0 0 999px rgba(7,8,13,.56),0 0 28px rgba(255,31,75,.5);pointer-events:none;overflow:hidden}
 .tv-qr-laser{position:absolute;left:8%;right:8%;top:8%;height:2px;border-radius:999px;
@@ -1170,6 +1183,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
   });
 
   window.addEventListener("online", () => { if (!disconnectedByUser) reconnectCtrl.scheduleProbe(true, false); });
+  window.addEventListener("pageshow", () => { if (!disconnectedByUser) reconnectCtrl.scheduleProbe(true, false); });
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden && !disconnectedByUser) reconnectCtrl.scheduleProbe(true, false);
   });
@@ -1289,7 +1303,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       });
     }));
   };
-  const relay = async (path, q) => {
+  const relayOnce = async (path, q, timeoutMs = 14000) => {
     if (disconnectedByUser || !PEER) throw new Error("disconnected");
     const c = (conn && conn.open) ? conn : await link();
     if (!c || !c.open) {
@@ -1306,7 +1320,6 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
         delete waiting[i];
         conn = null;
         linking = null;
-        if (!disconnectedByUser) reconnectCtrl.notifyFailure(e, { isBackground: document.hidden });
         return rej(e);
       }
       setTimeout(() => {
@@ -1314,8 +1327,25 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
           delete waiting[i];
           rej(new Error("relay_request_timeout"));
         }
-      }, 18000);
+      }, timeoutMs);
     });
+  };
+  const relay = async (path, q) => {
+    if (disconnectedByUser || !PEER) throw new Error("disconnected");
+    const isPing = path === "ping";
+    try {
+      return await relayOnce(path, q, isPing ? 6500 : 15000);
+    } catch (err) {
+      if (disconnectedByUser || !PEER) throw err;
+      // Transparently re-establish DataChannel once when TV switches between Home and Nuvio/YouTube
+      teardownRelay("relay_retry");
+      try {
+        return await relayOnce(path, q, isPing ? 6500 : 15000);
+      } catch (err2) {
+        if (!disconnectedByUser) reconnectCtrl.notifyFailure(err2, { isBackground: document.hidden });
+        throw err2;
+      }
+    }
   };
 
   const $ = id => document.getElementById(id);
@@ -3962,60 +3992,179 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
     if (currentProtocol === "https:" && /^https:\/\//i.test(secure)) return secure;
     return plain || secure;
   };
-  const mergeDiscoveredTvs = ({ currentUrl = "", currentIp = "", currentRelayPeerId = "", livePeers = [], savedTvs = [], currentProtocol = location.protocol, isRelay = false, relayBaseUrl = "" } = {}) => {
-    const currentKeys = new Set();
-    const curClean = String(currentUrl || "").replace(/\/+$/, "").toLowerCase();
-    if (curClean) currentKeys.add(curClean);
-    const curId = normalizeTvIdentityKey(currentUrl, currentIp);
-    if (curId) currentKeys.add(curId);
-    if (currentIp) currentKeys.add(String(currentIp).trim());
-    if (currentRelayPeerId) currentKeys.add("relay:" + String(currentRelayPeerId).trim().toLowerCase());
-    const seen = new Set(currentKeys);
-    const out = [];
+  const extractTvIdentityTokens = (entry = {}) => {
+    const tokens = new Set();
+    if (!entry || typeof entry !== "object") return tokens;
+    const rawUrls = [entry.url, entry.secureUrl, entry.secure].filter(Boolean);
+    for (const rawUrl of rawUrls) {
+      const clean = String(rawUrl).replace(/\/+$/, "").toLowerCase();
+      if (clean) tokens.add("url:" + clean);
+      const idKey = normalizeTvIdentityKey(rawUrl, entry.ip || "");
+      if (idKey) tokens.add("id:" + idKey);
+      if (/^\d{1,3}(\.\d{1,3}){3}$/.test(idKey)) tokens.add("ip:" + idKey);
+      try {
+        const u = new URL(rawUrl);
+        const hp = new URLSearchParams((u.hash || "").replace(/^#/, ""));
+        const p = (hp.get("p") || u.searchParams.get("p") || "").trim().toLowerCase();
+        if (p) tokens.add("relay:" + p);
+        const localMatch = u.hostname.toLowerCase().match(/^(\d{1,3})-(\d{1,3})-(\d{1,3})-(\d{1,3})\.local-ip\.sh$/);
+        if (localMatch) {
+          const ipFromHost = `${localMatch[1]}.${localMatch[2]}.${localMatch[3]}.${localMatch[4]}`;
+          tokens.add("ip:" + ipFromHost);
+          tokens.add("id:" + ipFromHost);
+        }
+      } catch (_) {}
+    }
+    const ip = typeof entry.ip === "string" ? entry.ip.trim() : "";
+    if (ip) { tokens.add("ip:" + ip); tokens.add("id:" + ip); }
+    const relay = typeof entry.relayPeerId === "string" ? entry.relayPeerId.trim().toLowerCase() : "";
+    if (relay) { tokens.add("relay:" + relay); tokens.add("id:relay:" + relay); }
+    return tokens;
+  };
+  const normalizeTvDisplayNameKey = name => {
+    const s = String(name || "").trim().toLowerCase().replace(/\s+/g, " ");
+    if (!s || s === "cinetv" || s === "cinetv relay" || s === "bağlı tv" || s === "tv" || /^\d{1,3}(\.\d{1,3}){3}(:\d+)?$/.test(s)) return "";
+    return s;
+  };
+  const isSameTvEntry = (a, b) => {
+    if (!a || !b) return false;
+    const tokA = extractTvIdentityTokens(a);
+    const tokB = extractTvIdentityTokens(b);
+    for (const tok of tokA) { if (tokB.has(tok)) return true; }
+    const nameA = normalizeTvDisplayNameKey(a.name);
+    const nameB = normalizeTvDisplayNameKey(b.name);
+    if (nameA && nameB && nameA === nameB) {
+      const ipA = (a.ip || "").trim(), ipB = (b.ip || "").trim();
+      const rA = (a.relayPeerId || "").trim().toLowerCase(), rB = (b.relayPeerId || "").trim().toLowerCase();
+      if (ipA && ipB && ipA !== ipB) return false;
+      if (rA && rB && rA !== rB) return false;
+      return true;
+    }
+    return false;
+  };
+  const upsertSavedTvEntry = (savedTvs = [], incoming = {}, maxItems = 12) => {
+    const list = Array.isArray(savedTvs) ? savedTvs.filter(x => x && typeof x === "object") : [];
+    if (!incoming || !incoming.url) return list.slice(0, maxItems);
+    const cleanUrl = String(incoming.url).replace(/\/+$/, "");
+    const idKey = normalizeTvIdentityKey(cleanUrl, incoming.ip || "");
+    const candidate = {
+      name: (incoming.name && String(incoming.name).trim()) || "",
+      url: cleanUrl,
+      ip: (incoming.ip && String(incoming.ip).trim()) || (/^\d{1,3}(\.\d{1,3}){3}$/.test(idKey) ? idKey : ""),
+      secureUrl: (incoming.secureUrl || incoming.secure || "").trim(),
+      relayPeerId: (incoming.relayPeerId || "").trim(),
+      lastSeen: incoming.lastSeen || Date.now()
+    };
+    let merged = Object.assign({}, candidate);
+    const rest = [];
+    for (const item of list) {
+      if (isSameTvEntry(item, merged)) {
+        merged = {
+          name: normalizeTvDisplayNameKey(merged.name) ? merged.name : (item.name || merged.name || cleanUrl),
+          url: merged.url || item.url,
+          ip: merged.ip || item.ip || "",
+          secureUrl: merged.secureUrl || item.secureUrl || "",
+          relayPeerId: merged.relayPeerId || item.relayPeerId || "",
+          lastSeen: Math.max(merged.lastSeen || 0, item.lastSeen || 0)
+        };
+      } else {
+        rest.push(item);
+      }
+    }
+    if (!merged.name) merged.name = merged.ip || cleanUrl;
+    return [merged, ...rest].slice(0, maxItems);
+  };
+  const mergeDiscoveredTvs = ({ currentUrl = "", currentIp = "", currentRelayPeerId = "", currentName = "", livePeers = [], savedTvs = [], currentProtocol = location.protocol, isRelay = false, relayBaseUrl = "" } = {}) => {
+    const currentRecord = { url: currentUrl, ip: currentIp, relayPeerId: currentRelayPeerId, name: currentName };
+    const hasCurrent = Boolean(currentUrl || currentIp || currentRelayPeerId);
     const selectOpts = { isRelay, relayBaseUrl };
+    const savedList = Array.isArray(savedTvs) ? savedTvs.filter(s => s && s.url) : [];
+    const consumedSaved = new Set();
+    const out = [];
     for (const p of (Array.isArray(livePeers) ? livePeers : [])) {
       if (!p) continue;
-      const url = selectPreferredPeerUrl(p, currentProtocol, selectOpts);
-      if (!url) continue;
-      const idKey = normalizeTvIdentityKey(url, p.ip);
-      const urlKey = url.replace(/\/+$/, "").toLowerCase();
-      const relayKey = p.relayPeerId ? ("relay:" + String(p.relayPeerId).trim().toLowerCase()) : "";
-      if (seen.has(idKey) || seen.has(urlKey) || (relayKey && seen.has(relayKey))) continue;
-      seen.add(idKey);
-      seen.add(urlKey);
-      if (relayKey) seen.add(relayKey);
-      out.push({
-        name: (p.name && String(p.name).trim()) || p.ip || url.replace(/^https?:\/\//, ""),
-        url,
-        ip: p.ip || (/^\d{1,3}(\.\d{1,3}){3}$/.test(idKey) ? idKey : ""),
+      const rawCandidate = {
+        name: (p.name && String(p.name).trim()) || "",
+        url: selectPreferredPeerUrl(p, currentProtocol, selectOpts),
+        ip: (p.ip && String(p.ip).trim()) || "",
         secureUrl: p.secureUrl || p.secure || "",
-        relayPeerId: p.relayPeerId || "",
+        relayPeerId: (p.relayPeerId && String(p.relayPeerId).trim()) || ""
+      };
+      if (!rawCandidate.url) continue;
+      if (hasCurrent && isSameTvEntry(rawCandidate, currentRecord)) continue;
+      if (out.some(existing => isSameTvEntry(existing, rawCandidate))) continue;
+      let matchedSaved = null;
+      for (let i = 0; i < savedList.length; i++) {
+        if (isSameTvEntry(savedList[i], rawCandidate)) {
+          consumedSaved.add(i);
+          if (!matchedSaved) matchedSaved = savedList[i];
+        }
+      }
+      const combined = matchedSaved ? {
+        name: rawCandidate.name || matchedSaved.name,
+        ip: rawCandidate.ip || matchedSaved.ip || "",
+        secureUrl: rawCandidate.secureUrl || matchedSaved.secureUrl || "",
+        relayPeerId: rawCandidate.relayPeerId || matchedSaved.relayPeerId || "",
+        url: rawCandidate.url
+      } : rawCandidate;
+      if (hasCurrent && isSameTvEntry(combined, currentRecord)) continue;
+      const preferredUrl = selectPreferredPeerUrl(combined, currentProtocol, selectOpts) || combined.url;
+      const idKey = normalizeTvIdentityKey(preferredUrl, combined.ip);
+      out.push({
+        name: (combined.name && String(combined.name).trim()) || combined.ip || preferredUrl.replace(/^https?:\/\//, ""),
+        url: preferredUrl,
+        ip: combined.ip || (/^\d{1,3}(\.\d{1,3}){3}$/.test(idKey) ? idKey : ""),
+        secureUrl: combined.secureUrl || "",
+        relayPeerId: combined.relayPeerId || "",
         live: true,
+        saved: Boolean(matchedSaved),
         method: p.method || "lan"
       });
     }
-    for (const s of (Array.isArray(savedTvs) ? savedTvs : [])) {
-      if (!s || !s.url) continue;
-      const url = selectPreferredPeerUrl(s, currentProtocol, selectOpts);
-      if (!url) continue;
-      const idKey = normalizeTvIdentityKey(url, s.ip);
-      const urlKey = url.replace(/\/+$/, "").toLowerCase();
-      const relayKey = s.relayPeerId ? ("relay:" + String(s.relayPeerId).trim().toLowerCase()) : "";
-      if (seen.has(idKey) || seen.has(urlKey) || (relayKey && seen.has(relayKey))) continue;
-      seen.add(idKey);
-      seen.add(urlKey);
-      if (relayKey) seen.add(relayKey);
-      out.push({
-        name: (s.name && String(s.name).trim()) || s.ip || url.replace(/^https?:\/\//, ""),
-        url,
+    for (let i = 0; i < savedList.length; i++) {
+      if (consumedSaved.has(i)) continue;
+      const s = savedList[i];
+      const preferredUrl = selectPreferredPeerUrl(s, currentProtocol, selectOpts);
+      if (!preferredUrl) continue;
+      const idKey = normalizeTvIdentityKey(preferredUrl, s.ip);
+      const entry = {
+        name: (s.name && String(s.name).trim()) || s.ip || preferredUrl.replace(/^https?:\/\//, ""),
+        url: preferredUrl,
         ip: s.ip || (/^\d{1,3}(\.\d{1,3}){3}$/.test(idKey) ? idKey : ""),
         secureUrl: s.secureUrl || "",
         relayPeerId: s.relayPeerId || "",
         live: false,
+        saved: true,
         method: "saved"
-      });
+      };
+      if (hasCurrent && isSameTvEntry(entry, currentRecord)) continue;
+      if (out.some(existing => isSameTvEntry(existing, entry))) continue;
+      out.push(entry);
     }
     return out;
+  };
+  const clampQrZoom = (zoom, min = 1, max = 4) => {
+    const lo = Number.isFinite(Number(min)) && Number(min) > 0 ? Number(min) : 1;
+    const hi = Number.isFinite(Number(max)) && Number(max) >= lo ? Number(max) : Math.max(lo, 4);
+    const z = Number(zoom);
+    if (!Number.isFinite(z)) return lo;
+    return Math.round(Math.max(lo, Math.min(hi, z)) * 10) / 10;
+  };
+  const computeZoomCropRect = (width, height, zoom = 1) => {
+    const w = Math.max(0, Math.round(Number(width) || 0));
+    const h = Math.max(0, Math.round(Number(height) || 0));
+    const z = clampQrZoom(zoom, 1, 6);
+    if (!w || !h || z <= 1) return { sx: 0, sy: 0, sw: w, sh: h };
+    const sw = Math.max(24, Math.round(w / z));
+    const sh = Math.max(24, Math.round(h / z));
+    const sx = Math.max(0, Math.round((w - sw) / 2));
+    const sy = Math.max(0, Math.round((h - sh) / 2));
+    return { sx, sy, sw, sh };
+  };
+  const computePinchZoom = (startZoom, startDist, currentDist, min = 1, max = 4) => {
+    const sd = Number(startDist), cd = Number(currentDist);
+    if (!Number.isFinite(sd) || sd <= 10 || !Number.isFinite(cd) || cd <= 0) return clampQrZoom(startZoom, min, max);
+    return clampQrZoom((Number(startZoom) || 1) * (cd / sd), min, max);
   };
   const parseQrTvTarget = (rawPayload, currentOrigin = location.origin, currentPathname = location.pathname) => {
     let s = String(rawPayload || "").trim();
@@ -4071,26 +4220,10 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
   };
   const forgetTvFromSavedList = (savedTvs = [], target = {}) => {
     if (!Array.isArray(savedTvs)) return [];
-    const dropKeys = new Set();
-    const rawUrl = String(target.url || "").replace(/\/+$/, "").toLowerCase();
-    if (rawUrl) dropKeys.add(rawUrl);
-    const idKey = normalizeTvIdentityKey(target.url || "", target.ip || "");
-    if (idKey) dropKeys.add(idKey);
-    if (target.ip) dropKeys.add(String(target.ip).trim());
-    if (target.relayPeerId) dropKeys.add("relay:" + String(target.relayPeerId).trim().toLowerCase());
-    if (!dropKeys.size) return savedTvs.slice();
-    return savedTvs.filter(item => {
-      if (!item || typeof item !== "object") return false;
-      const itemUrl = String(item.url || "").replace(/\/+$/, "").toLowerCase();
-      const itemId = normalizeTvIdentityKey(item.url || "", item.ip || "");
-      const itemIp = item.ip ? String(item.ip).trim() : "";
-      const itemRelay = item.relayPeerId ? ("relay:" + String(item.relayPeerId).trim().toLowerCase()) : "";
-      if (itemUrl && dropKeys.has(itemUrl)) return false;
-      if (itemId && dropKeys.has(itemId)) return false;
-      if (itemIp && dropKeys.has(itemIp)) return false;
-      if (itemRelay && dropKeys.has(itemRelay)) return false;
-      return true;
-    });
+    const dropTokens = extractTvIdentityTokens(target);
+    const targetName = normalizeTvDisplayNameKey(target.name);
+    if (!dropTokens.size && !targetName) return savedTvs.slice();
+    return savedTvs.filter(item => item && typeof item === "object" && !isSameTvEntry(item, target));
   };
   const removeSavedTvEntry = (target = {}) => {
     try {
@@ -4104,23 +4237,15 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
   const saveTvEntry = (name, url, extra = {}) => {
     if (!url) return;
     try {
-      const cleanUrl = url.replace(/\/+$/, "");
-      const idKey = normalizeTvIdentityKey(cleanUrl, extra.ip || "");
-      const list = loadSavedTvs().filter(x => {
-        const xu = (x.url || "").replace(/\/+$/, "");
-        if (xu === cleanUrl) return false;
-        const xk = normalizeTvIdentityKey(xu, x.ip || "");
-        return !idKey || !xk || xk !== idKey;
-      });
-      list.unshift({
-        name: name || cleanUrl,
-        url: cleanUrl,
-        ip: extra.ip || (/^\d{1,3}(\.\d{1,3}){3}$/.test(idKey) ? idKey : ""),
-        secureUrl: extra.secureUrl || "",
+      const next = upsertSavedTvEntry(loadSavedTvs(), {
+        name,
+        url,
+        ip: extra.ip || "",
+        secureUrl: extra.secureUrl || extra.secure || "",
         relayPeerId: extra.relayPeerId || "",
         lastSeen: Date.now()
-      });
-      localStorage.setItem(SAVED_TVS_KEY, JSON.stringify(list.slice(0, 12)));
+      }, 12);
+      localStorage.setItem(SAVED_TVS_KEY, JSON.stringify(next));
     } catch (_) {}
   };
   const currentTvBaseUrl = () => RELAY ? (location.origin + location.pathname + "#p=" + encodeURIComponent(PEER || "")) : location.origin;
@@ -4161,12 +4286,31 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
   const absorbPeers = peers => {
     if (!Array.isArray(peers)) return;
     latestTvInfo.peers = peers;
-    const selectOpts = { isRelay: RELAY, relayBaseUrl: location.origin + location.pathname };
-    peers.forEach(p => {
-      if (!p) return;
-      const pref = selectPreferredPeerUrl(p, location.protocol, selectOpts);
-      if (pref) saveTvEntry(p.name, pref, { ip: p.ip || "", secureUrl: p.secureUrl || p.secure || "", relayPeerId: p.relayPeerId || "" });
-    });
+    // Enrich already-saved TVs with freshly discovered LAN IP / secureUrl / relayPeerId without adding unknown peers as saved
+    try {
+      const saved = loadSavedTvs();
+      if (!saved.length) return;
+      const selectOpts = { isRelay: RELAY, relayBaseUrl: location.origin + location.pathname };
+      let changed = false;
+      const updated = saved.map(entry => {
+        const hit = peers.find(p => p && isSameTvEntry(entry, p));
+        if (!hit) return entry;
+        const pref = selectPreferredPeerUrl(hit, location.protocol, selectOpts) || entry.url;
+        const next = {
+          name: (hit.name && String(hit.name).trim()) || entry.name,
+          url: entry.url || pref,
+          ip: hit.ip || entry.ip || "",
+          secureUrl: hit.secureUrl || hit.secure || entry.secureUrl || "",
+          relayPeerId: hit.relayPeerId || entry.relayPeerId || "",
+          lastSeen: Date.now()
+        };
+        if (next.ip !== entry.ip || next.relayPeerId !== entry.relayPeerId || next.secureUrl !== entry.secureUrl || next.name !== entry.name) {
+          changed = true;
+        }
+        return next;
+      });
+      if (changed) localStorage.setItem(SAVED_TVS_KEY, JSON.stringify(updated));
+    } catch (_) {}
   };
   const refreshTvInfo = async () => {
     try {
@@ -4202,6 +4346,9 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
         if (selfIp) latestTvInfo.ip = selfIp;
         if (selfSecure) latestTvInfo.secure = selfSecure;
         if (selfRelay) latestTvInfo.relayPeerId = selfRelay;
+        if (selfName) {
+          saveTvEntry(selfName, currentTvBaseUrl(), { ip: latestTvInfo.ip, secureUrl: latestTvInfo.secure, relayPeerId: latestTvInfo.relayPeerId });
+        }
         if (res.peers.length || !active || !latestTvInfo.peers.length) {
           absorbPeers(res.peers);
         }
@@ -4258,8 +4405,9 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
     return cachedBarcodeDetector;
   };
   const decodeQrFromSource = async (source, width, height, canvasRef, opts = {}) => {
+    const digitalZoom = clampQrZoom((opts && opts.digitalZoom) || 1, 1, 6);
     const det = getBarcodeDetector();
-    if (det) {
+    if (det && digitalZoom <= 1.05) {
       try {
         const codes = await det.detect(source);
         if (codes && codes.length && codes[0].rawValue) return codes[0].rawValue;
@@ -4305,12 +4453,18 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       return hit && hit.data ? hit.data : "";
     };
 
-    const cw = Math.round(width * 0.64);
-    const ch = Math.round(height * 0.64);
-    const cx = Math.round((width - cw) / 2);
-    const cy = Math.round((height - ch) / 2);
+    const zoomRect = computeZoomCropRect(width, height, digitalZoom);
+    const cw = Math.round(zoomRect.sw * 0.64);
+    const ch = Math.round(zoomRect.sh * 0.64);
+    const cx = zoomRect.sx + Math.round((zoomRect.sw - cw) / 2);
+    const cy = zoomRect.sy + Math.round((zoomRect.sh - ch) / 2);
 
     if (opts && opts.live) {
+      if (digitalZoom > 1.05) {
+        return tryRegion(zoomRect.sx, zoomRect.sy, zoomRect.sw, zoomRect.sh, 1024, false)
+          || tryRegion(cx, cy, cw, ch, 900, false)
+          || tryRegion(zoomRect.sx, zoomRect.sy, zoomRect.sw, zoomRect.sh, 1024, true);
+      }
       if (opts.centerCrop) {
         return tryRegion(cx, cy, cw, ch, 900, false) || tryRegion(0, 0, width, height, 960, false);
       }
@@ -4334,6 +4488,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       currentUrl: disconnectedByUser ? "" : currentTvBaseUrl(),
       currentIp: disconnectedByUser ? "" : (latestTvInfo.ip || ""),
       currentRelayPeerId: disconnectedByUser ? "" : (latestTvInfo.relayPeerId || PEER || ""),
+      currentName: disconnectedByUser ? "" : (latestTvInfo.name || ""),
       livePeers: disconnectedByUser ? [] : (latestTvInfo.peers || []),
       savedTvs: loadSavedTvs(),
       currentProtocol: location.protocol,
@@ -4397,18 +4552,20 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
         return;
       }
       listEl.innerHTML = others.map(p => {
-        const subtitle = p.ip ? `${p.ip} · ${p.live ? "Aynı Wi-Fi" : "Kayıtlı"}` : p.url.replace(/^https?:\/\//, "");
+        const statusText = p.live ? (p.saved ? "Kayıtlı · Aynı Wi-Fi" : "Yeni · Aynı Wi-Fi") : "Kayıtlı";
+        const badgeText = p.live ? (p.saved ? "Kayıtlı · Ağda →" : "Ağda →") : "Kayıtlı →";
+        const subtitle = p.ip ? `${p.ip} · ${statusText}` : `${p.url.replace(/^https?:\/\//, "")} · ${statusText}`;
         return `
           <div class="tv-row">
-            <button type="button" class="tv-item" data-tv-url="${esc(p.url)}" data-tv-name="${esc(p.name)}" data-tv-ip="${esc(p.ip || "")}" data-tv-relay="${esc(p.relayPeerId || "")}">
+            <button type="button" class="tv-item" data-tv-url="${esc(p.url)}" data-tv-name="${esc(p.name)}" data-tv-ip="${esc(p.ip || "")}" data-tv-relay="${esc(p.relayPeerId || "")}" data-tv-saved="${p.saved ? "1" : "0"}">
               <span class="dot ${p.live ? "on" : ""}"></span>
               <div class="tv-item-info">
                 <b>${esc(p.name)}</b>
                 <small>${esc(subtitle)}</small>
               </div>
-              <span style="font-size:12px;font-weight:700;color:${p.live ? "#7dd3fc" : "var(--dim)"}">${p.live ? "Ağda →" : "Kayıtlı →"}</span>
+              <span style="font-size:12px;font-weight:700;color:${p.live ? (p.saved ? "#6ee7b7" : "#7dd3fc") : "var(--dim)"}">${badgeText}</span>
             </button>
-            ${p.live ? "" : `<button type="button" class="tv-remove-btn" title="Bu TV'yi unut" aria-label="Bu TV'yi unut" data-tv-remove="1" data-tv-url="${esc(p.url)}" data-tv-ip="${esc(p.ip || "")}" data-tv-relay="${esc(p.relayPeerId || "")}">✕</button>`}
+            ${p.saved ? `<button type="button" class="tv-remove-btn" title="Bu TV'yi unut" aria-label="Bu TV'yi unut" data-tv-remove="1" data-tv-name="${esc(p.name)}" data-tv-url="${esc(p.url)}" data-tv-ip="${esc(p.ip || "")}" data-tv-relay="${esc(p.relayPeerId || "")}">✕</button>` : ""}
           </div>`;
       }).join("");
       listEl.querySelectorAll("button.tv-item[data-tv-url]").forEach(btn => {
@@ -4426,6 +4583,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
         btn.onclick = ev => {
           ev.stopPropagation();
           removeSavedTvEntry({
+            name: btn.dataset.tvName || "",
             url: btn.dataset.tvUrl || "",
             ip: btn.dataset.tvIp || "",
             relayPeerId: btn.dataset.tvRelay || ""
@@ -4466,6 +4624,20 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
         <div class="tv-qr-stage" id="tvQrStage">
           <video id="tvQrVideo" playsinline muted autoplay></video>
           <div class="tv-qr-reticle"><div class="tv-qr-laser"></div></div>
+          <div class="tv-qr-zoom-badge" id="tvQrZoomBadge">1.0×</div>
+        </div>
+        <div class="tv-qr-zoom" id="tvQrZoomBar" aria-label="QR kamera yakınlaştırma">
+          <div class="tv-qr-zoom-row">
+            <button type="button" class="tv-qr-zoom-btn" id="tvQrZoomOut" aria-label="Uzaklaştır">−</button>
+            <input type="range" class="tv-qr-zoom-slider" id="tvQrZoomSlider" min="1" max="4" step="0.1" value="1" aria-label="Yakınlaştırma seviyesi">
+            <button type="button" class="tv-qr-zoom-btn" id="tvQrZoomIn" aria-label="Yakınlaştır">+</button>
+          </div>
+          <div class="tv-qr-zoom-presets" id="tvQrZoomPresets">
+            <button type="button" class="tv-qr-zoom-chip on" data-qr-zoom="1">1×</button>
+            <button type="button" class="tv-qr-zoom-chip" data-qr-zoom="1.5">1.5×</button>
+            <button type="button" class="tv-qr-zoom-chip" data-qr-zoom="2">2×</button>
+            <button type="button" class="tv-qr-zoom-chip" data-qr-zoom="3">3×</button>
+          </div>
         </div>
         <div class="tv-qr-actions">
           <button type="button" class="btn" id="tvQrStartBtn">QR Kod Tara</button>
@@ -4506,6 +4678,12 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       const stage = $("tvQrStage");
       const video = $("tvQrVideo");
       const startBtn = $("tvQrStartBtn");
+      const zoomBar = $("tvQrZoomBar");
+      const zoomSlider = $("tvQrZoomSlider");
+      const zoomBadge = $("tvQrZoomBadge");
+      const zoomInBtn = $("tvQrZoomIn");
+      const zoomOutBtn = $("tvQrZoomOut");
+      const zoomPresets = $("tvQrZoomPresets");
       if (!stage || !video || !startBtn) return;
       if (qrScannerCleanup) {
         stopQrScanner();
@@ -4540,9 +4718,89 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       startBtn.disabled = false;
       startBtn.textContent = "Kamerayı Kapat";
       stage.classList.add("on");
+      if (zoomBar) zoomBar.classList.add("on");
       video.srcObject = stream;
-      try { await video.play(); } catch (_) {}
-      setQrStatus("TV ekranındaki QR kodu çerçevenin içine tutun.");
+      try { const p = video.play(); if (p && typeof p.catch === "function") p.catch(() => {}); } catch (_) {}
+
+      const videoTrack = stream.getVideoTracks && stream.getVideoTracks()[0];
+      let hwZoomMin = 1, hwZoomMax = 1, supportsHwZoom = false;
+      try {
+        const caps = videoTrack && typeof videoTrack.getCapabilities === "function" ? videoTrack.getCapabilities() : null;
+        if (caps && caps.zoom && Number.isFinite(caps.zoom.max) && caps.zoom.max > 1) {
+          hwZoomMin = Math.max(1, Number(caps.zoom.min) || 1);
+          hwZoomMax = Math.min(6, Number(caps.zoom.max));
+          supportsHwZoom = hwZoomMax > hwZoomMin;
+        }
+      } catch (_) {}
+
+      const uiMaxZoom = Math.max(4, Math.min(6, Math.round(hwZoomMax * 10) / 10));
+      let currentZoom = 1;
+      let activeDigitalZoom = 1;
+      if (zoomSlider) {
+        zoomSlider.min = "1";
+        zoomSlider.max = String(uiMaxZoom);
+        zoomSlider.value = "1";
+      }
+
+      const applyQrZoom = async targetZoom => {
+        currentZoom = clampQrZoom(targetZoom, 1, uiMaxZoom);
+        if (zoomSlider) zoomSlider.value = String(currentZoom);
+        if (zoomBadge) zoomBadge.textContent = `${currentZoom.toFixed(1)}×`;
+        if (zoomPresets) {
+          zoomPresets.querySelectorAll("[data-qr-zoom]").forEach(ch => {
+            const val = Number(ch.dataset.qrZoom || 1);
+            ch.classList.toggle("on", Math.abs(val - currentZoom) < 0.06);
+          });
+        }
+        let hwApplied = 1;
+        if (supportsHwZoom && videoTrack && typeof videoTrack.applyConstraints === "function") {
+          const hwVal = clampQrZoom(currentZoom, hwZoomMin, hwZoomMax);
+          try {
+            await videoTrack.applyConstraints({ advanced: [{ zoom: hwVal }] });
+            hwApplied = hwVal;
+          } catch (_) {
+            supportsHwZoom = false;
+            hwApplied = 1;
+          }
+        }
+        activeDigitalZoom = clampQrZoom(currentZoom / Math.max(1, hwApplied), 1, 4);
+        video.style.transform = activeDigitalZoom > 1.02 ? `scale(${activeDigitalZoom})` : "";
+      };
+      applyQrZoom(1);
+
+      const onSliderInput = () => { applyQrZoom(Number(zoomSlider.value)); };
+      const onZoomIn = () => { applyQrZoom(currentZoom + 0.5); };
+      const onZoomOut = () => { applyQrZoom(currentZoom - 0.5); };
+      const onPresetClick = ev => {
+        const btn = ev.target && ev.target.closest("[data-qr-zoom]");
+        if (!btn) return;
+        applyQrZoom(Number(btn.dataset.qrZoom || 1));
+      };
+      let pinchStartDist = 0, pinchStartZoom = 1;
+      const touchDist = touches => Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY);
+      const onTouchStart = ev => {
+        if (ev.touches && ev.touches.length === 2) {
+          pinchStartDist = touchDist(ev.touches);
+          pinchStartZoom = currentZoom;
+        }
+      };
+      const onTouchMove = ev => {
+        if (ev.touches && ev.touches.length === 2 && pinchStartDist > 10) {
+          ev.preventDefault();
+          applyQrZoom(computePinchZoom(pinchStartZoom, pinchStartDist, touchDist(ev.touches), 1, uiMaxZoom));
+        }
+      };
+      const onTouchEnd = () => { pinchStartDist = 0; };
+
+      if (zoomSlider) zoomSlider.addEventListener("input", onSliderInput);
+      if (zoomInBtn) zoomInBtn.addEventListener("click", onZoomIn);
+      if (zoomOutBtn) zoomOutBtn.addEventListener("click", onZoomOut);
+      if (zoomPresets) zoomPresets.addEventListener("click", onPresetClick);
+      stage.addEventListener("touchstart", onTouchStart, { passive: true });
+      stage.addEventListener("touchmove", onTouchMove, { passive: false });
+      stage.addEventListener("touchend", onTouchEnd, { passive: true });
+
+      setQrStatus("TV ekranındaki QR kodu çerçevenin içine tutun. Uzaktaysa yakınlaştırabilirsiniz.");
 
       let alive = true;
       let timerId = 0;
@@ -4555,7 +4813,8 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
           if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
             const raw = await decodeQrFromSource(video, video.videoWidth, video.videoHeight, workCanvas, {
               live: true,
-              centerCrop: (frameIdx++ % 2 === 1)
+              centerCrop: (frameIdx++ % 2 === 1),
+              digitalZoom: activeDigitalZoom
             });
             if (!alive) return;
             if (raw) {
@@ -4572,9 +4831,17 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       qrScannerCleanup = () => {
         alive = false;
         clearTimeout(timerId);
+        if (zoomSlider) zoomSlider.removeEventListener("input", onSliderInput);
+        if (zoomInBtn) zoomInBtn.removeEventListener("click", onZoomIn);
+        if (zoomOutBtn) zoomOutBtn.removeEventListener("click", onZoomOut);
+        if (zoomPresets) zoomPresets.removeEventListener("click", onPresetClick);
+        stage.removeEventListener("touchstart", onTouchStart);
+        stage.removeEventListener("touchmove", onTouchMove);
+        stage.removeEventListener("touchend", onTouchEnd);
         try { stream.getTracks().forEach(tr => tr.stop()); } catch (_) {}
-        try { video.pause(); video.srcObject = null; } catch (_) {}
+        try { video.pause(); video.srcObject = null; video.style.transform = ""; } catch (_) {}
         if (stage) stage.classList.remove("on");
+        if (zoomBar) zoomBar.classList.remove("on");
         if (startBtn) {
           startBtn.disabled = false;
           startBtn.textContent = "QR Kod Tara";

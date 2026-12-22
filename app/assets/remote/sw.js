@@ -1,9 +1,9 @@
-// CineTV Service Worker v1.0.0.74
+// CineTV Service Worker v1.0.0.75
 // Implements resilient caching for movie posters (Cache-First + Stale-While-Revalidate + Mirror Fallback)
 // and movie metadata/catalog endpoints (Network-First with fast timeout + Stale-While-Revalidate + Catalog Synthesis)
 // so the CineTV launcher and companion remote remain functional and responsive on unstable connections.
 
-const SW_VERSION = "1.0.0.74-r2";
+const SW_VERSION = "1.0.0.75-r1";
 const SHELL_CACHE = `cinetv-shell-v${SW_VERSION}`;
 const METADATA_CACHE = `cinetv-metadata-v${SW_VERSION}`;
 const POSTER_CACHE = `cinetv-posters-v${SW_VERSION}`;
@@ -19,20 +19,25 @@ const CATALOG_SNAPSHOT_URL = "https://cinetv.local/__catalog_snapshot__";
 const SHELL_PRECACHE_URLS = [
   "./",
   "./index.html",
-  "./manifest.webmanifest?v=22",
+  "./manifest.webmanifest?v=23",
   "./remote-core.mjs",
   "./jsqr.min.js",
-  "./icon-192.png?v=22",
-  "./icon.png?v=22",
-  "./apple-touch-icon.png?v=22",
-  "./apple-touch-icon-precomposed.png?v=22",
-  "./icon-maskable-192.png?v=22",
-  "./icon-maskable-512.png?v=22"
+  "./icon-192.png?v=23",
+  "./icon.png?v=23",
+  "./apple-touch-icon.png?v=23",
+  "./apple-touch-icon-precomposed.png?v=23",
+  "./icon-maskable-192.png?v=23",
+  "./icon-maskable-512.png?v=23"
 ];
 
 const LIVE_BYPASS_PATHS = [
+  "/api/ping",
+  "/api/hello",
+  "/api/info",
+  "/api/status",
   "/api/key",
   "/api/mouse",
+  "/api/type",
   "/api/text",
   "/api/power",
   "/api/sleep",
@@ -58,9 +63,7 @@ const METADATA_PATH_PREFIXES = [
   "/api/catalog/details",
   "/api/catalog/similar",
   "/api/catalog/person",
-  "/api/watchlist",
-  "/api/info",
-  "/api/hello"
+  "/api/watchlist"
 ];
 
 function classifyRequest(request) {

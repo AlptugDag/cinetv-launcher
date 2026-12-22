@@ -692,104 +692,267 @@ export function clearPairingStateUrl(rawHref, { clearPeer = true } = {}) {
   }
 }
 
+function extractTvIdentityTokens(entry = {}) {
+  const tokens = new Set();
+  if (!entry || typeof entry !== "object") return tokens;
+  const rawUrls = [entry.url, entry.secureUrl, entry.secure].filter(Boolean);
+  for (const rawUrl of rawUrls) {
+    const clean = String(rawUrl).replace(/\/+$/, "").toLowerCase();
+    if (clean) tokens.add("url:" + clean);
+    const idKey = normalizeTvIdentityKey(rawUrl, entry.ip || "");
+    if (idKey) tokens.add("id:" + idKey);
+    if (/^\d{1,3}(\.\d{1,3}){3}$/.test(idKey)) tokens.add("ip:" + idKey);
+    try {
+      const u = new URL(rawUrl);
+      const hp = new URLSearchParams((u.hash || "").replace(/^#/, ""));
+      const p = (hp.get("p") || u.searchParams.get("p") || "").trim().toLowerCase();
+      if (p) tokens.add("relay:" + p);
+      const localMatch = u.hostname.toLowerCase().match(/^(\d{1,3})-(\d{1,3})-(\d{1,3})-(\d{1,3})\.local-ip\.sh$/);
+      if (localMatch) {
+        const ipFromHost = `${localMatch[1]}.${localMatch[2]}.${localMatch[3]}.${localMatch[4]}`;
+        tokens.add("ip:" + ipFromHost);
+        tokens.add("id:" + ipFromHost);
+      }
+    } catch (_) {}
+  }
+  const ip = typeof entry.ip === "string" ? entry.ip.trim() : "";
+  if (ip) {
+    tokens.add("ip:" + ip);
+    tokens.add("id:" + ip);
+  }
+  const relay = typeof entry.relayPeerId === "string" ? entry.relayPeerId.trim().toLowerCase() : "";
+  if (relay) {
+    tokens.add("relay:" + relay);
+    tokens.add("id:relay:" + relay);
+  }
+  return tokens;
+}
+
+function normalizeTvDisplayNameKey(name) {
+  const s = String(name || "").trim().toLowerCase().replace(/\s+/g, " ");
+  if (!s || s === "cinetv" || s === "cinetv relay" || s === "bağlı tv" || s === "tv" || /^\d{1,3}(\.\d{1,3}){3}(:\d+)?$/.test(s)) {
+    return "";
+  }
+  return s;
+}
+
+function hasSharedToken(aSet, bSet) {
+  for (const tok of aSet) {
+    if (bSet.has(tok)) return true;
+  }
+  return false;
+}
+
+/**
+ * Pure helper: checks whether two TV records represent the same physical TV across LAN/HTTPS/Relay.
+ */
+export function isSameTvEntry(a, b) {
+  if (!a || !b) return false;
+  const tokA = extractTvIdentityTokens(a);
+  const tokB = extractTvIdentityTokens(b);
+  if (hasSharedToken(tokA, tokB)) return true;
+  const nameA = normalizeTvDisplayNameKey(a.name);
+  const nameB = normalizeTvDisplayNameKey(b.name);
+  if (nameA && nameB && nameA === nameB) {
+    // Only merge by name when the two records do not contradict each other on both IP and relayPeerId
+    const ipA = (a.ip || "").trim();
+    const ipB = (b.ip || "").trim();
+    const rA = (a.relayPeerId || "").trim().toLowerCase();
+    const rB = (b.relayPeerId || "").trim().toLowerCase();
+    if (ipA && ipB && ipA !== ipB) return false;
+    if (rA && rB && rA !== rB) return false;
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Pure helper: inserts or updates a TV in the saved list, deduplicating across LAN IP, local-ip.sh,
+ * Relay peer ID, and normalized name while preserving known metadata from previous saves.
+ */
+export function upsertSavedTvEntry(savedTvs = [], incoming = {}, maxItems = 12) {
+  const list = Array.isArray(savedTvs) ? savedTvs.filter(x => x && typeof x === "object") : [];
+  if (!incoming || !incoming.url) return list.slice(0, maxItems);
+  const cleanUrl = String(incoming.url).replace(/\/+$/, "");
+  const idKey = normalizeTvIdentityKey(cleanUrl, incoming.ip || "");
+  const candidate = {
+    name: (incoming.name && String(incoming.name).trim()) || "",
+    url: cleanUrl,
+    ip: (incoming.ip && String(incoming.ip).trim()) || (/^\d{1,3}(\.\d{1,3}){3}$/.test(idKey) ? idKey : ""),
+    secureUrl: (incoming.secureUrl || incoming.secure || "").trim(),
+    relayPeerId: (incoming.relayPeerId || "").trim(),
+    lastSeen: incoming.lastSeen || Date.now()
+  };
+  let merged = { ...candidate };
+  const rest = [];
+  for (const item of list) {
+    if (isSameTvEntry(item, merged)) {
+      merged = {
+        name: normalizeTvDisplayNameKey(merged.name) ? merged.name : (item.name || merged.name || cleanUrl),
+        url: merged.url || item.url,
+        ip: merged.ip || item.ip || "",
+        secureUrl: merged.secureUrl || item.secureUrl || "",
+        relayPeerId: merged.relayPeerId || item.relayPeerId || "",
+        lastSeen: Math.max(merged.lastSeen || 0, item.lastSeen || 0)
+      };
+    } else {
+      rest.push(item);
+    }
+  }
+  if (!merged.name) merged.name = merged.ip || cleanUrl;
+  return [merged, ...rest].slice(0, maxItems);
+}
+
 /**
  * Merges live discovered LAN peers and saved TVs, removes the currently connected TV
- * (matching by URL, canonical IPv4, or Relay peer ID), deduplicates, and sorts live peers first.
+ * (matching across URL, canonical IPv4, local-ip.sh, Relay peer ID, or non-generic name),
+ * marks already-saved live TVs with `saved: true` instead of treating them as brand-new TVs,
+ * deduplicates, and sorts live peers first.
  */
 export function mergeDiscoveredTvs({
   currentUrl = "",
   currentIp = "",
   currentRelayPeerId = "",
+  currentName = "",
   livePeers = [],
   savedTvs = [],
   currentProtocol = "http:",
   isRelay = false,
   relayBaseUrl = ""
 } = {}) {
-  const currentKeys = new Set();
-  const curClean = String(currentUrl || "").replace(/\/+$/, "").toLowerCase();
-  if (curClean) currentKeys.add(curClean);
-  const curId = normalizeTvIdentityKey(currentUrl, currentIp);
-  if (curId) currentKeys.add(curId);
-  if (currentIp) currentKeys.add(String(currentIp).trim());
-  if (currentRelayPeerId) currentKeys.add("relay:" + String(currentRelayPeerId).trim().toLowerCase());
-
-  const seen = new Set(currentKeys);
-  const out = [];
+  const currentRecord = {
+    url: currentUrl,
+    ip: currentIp,
+    relayPeerId: currentRelayPeerId,
+    name: currentName
+  };
+  const hasCurrent = Boolean(currentUrl || currentIp || currentRelayPeerId);
   const selectOpts = { isRelay, relayBaseUrl };
+  const savedList = Array.isArray(savedTvs) ? savedTvs.filter(s => s && s.url) : [];
+  const consumedSaved = new Set();
+  const out = [];
 
   for (const p of (Array.isArray(livePeers) ? livePeers : [])) {
     if (!p) continue;
-    const url = selectPreferredPeerUrl(p, currentProtocol, selectOpts);
-    if (!url) continue;
-    const idKey = normalizeTvIdentityKey(url, p.ip);
-    const urlKey = url.replace(/\/+$/, "").toLowerCase();
-    const relayKey = p.relayPeerId ? ("relay:" + String(p.relayPeerId).trim().toLowerCase()) : "";
-    if (seen.has(idKey) || seen.has(urlKey) || (relayKey && seen.has(relayKey))) continue;
-    seen.add(idKey);
-    seen.add(urlKey);
-    if (relayKey) seen.add(relayKey);
-    out.push({
-      name: (p.name && String(p.name).trim()) || p.ip || url.replace(/^https?:\/\//, ""),
-      url,
-      ip: p.ip || (/^\d{1,3}(\.\d{1,3}){3}$/.test(idKey) ? idKey : ""),
+    const rawCandidate = {
+      name: (p.name && String(p.name).trim()) || "",
+      url: selectPreferredPeerUrl(p, currentProtocol, selectOpts),
+      ip: (p.ip && String(p.ip).trim()) || "",
       secureUrl: p.secureUrl || p.secure || "",
-      relayPeerId: p.relayPeerId || "",
+      relayPeerId: (p.relayPeerId && String(p.relayPeerId).trim()) || ""
+    };
+    if (!rawCandidate.url) continue;
+    if (hasCurrent && isSameTvEntry(rawCandidate, currentRecord)) continue;
+    if (out.some(existing => isSameTvEntry(existing, rawCandidate))) continue;
+
+    // Cross-match with saved TVs so an already-saved TV is recognized as saved (never shown as a duplicate new TV)
+    let matchedSaved = null;
+    for (let i = 0; i < savedList.length; i++) {
+      if (isSameTvEntry(savedList[i], rawCandidate)) {
+        consumedSaved.add(i);
+        if (!matchedSaved) matchedSaved = savedList[i];
+      }
+    }
+    const combined = matchedSaved ? {
+      name: rawCandidate.name || matchedSaved.name,
+      ip: rawCandidate.ip || matchedSaved.ip || "",
+      secureUrl: rawCandidate.secureUrl || matchedSaved.secureUrl || "",
+      relayPeerId: rawCandidate.relayPeerId || matchedSaved.relayPeerId || "",
+      url: rawCandidate.url
+    } : rawCandidate;
+    // Re-check against current TV after enriching relayPeerId/ip from saved record
+    if (hasCurrent && isSameTvEntry(combined, currentRecord)) continue;
+
+    const preferredUrl = selectPreferredPeerUrl(combined, currentProtocol, selectOpts) || combined.url;
+    const idKey = normalizeTvIdentityKey(preferredUrl, combined.ip);
+    out.push({
+      name: (combined.name && String(combined.name).trim()) || combined.ip || preferredUrl.replace(/^https?:\/\//, ""),
+      url: preferredUrl,
+      ip: combined.ip || (/^\d{1,3}(\.\d{1,3}){3}$/.test(idKey) ? idKey : ""),
+      secureUrl: combined.secureUrl || "",
+      relayPeerId: combined.relayPeerId || "",
       live: true,
+      saved: Boolean(matchedSaved),
       method: p.method || "lan"
     });
   }
 
-  for (const s of (Array.isArray(savedTvs) ? savedTvs : [])) {
-    if (!s || !s.url) continue;
-    const url = selectPreferredPeerUrl(s, currentProtocol, selectOpts);
-    if (!url) continue;
-    const idKey = normalizeTvIdentityKey(url, s.ip);
-    const urlKey = url.replace(/\/+$/, "").toLowerCase();
-    const relayKey = s.relayPeerId ? ("relay:" + String(s.relayPeerId).trim().toLowerCase()) : "";
-    if (seen.has(idKey) || seen.has(urlKey) || (relayKey && seen.has(relayKey))) continue;
-    seen.add(idKey);
-    seen.add(urlKey);
-    if (relayKey) seen.add(relayKey);
-    out.push({
-      name: (s.name && String(s.name).trim()) || s.ip || url.replace(/^https?:\/\//, ""),
-      url,
+  for (let i = 0; i < savedList.length; i++) {
+    if (consumedSaved.has(i)) continue;
+    const s = savedList[i];
+    const preferredUrl = selectPreferredPeerUrl(s, currentProtocol, selectOpts);
+    if (!preferredUrl) continue;
+    const idKey = normalizeTvIdentityKey(preferredUrl, s.ip);
+    const entry = {
+      name: (s.name && String(s.name).trim()) || s.ip || preferredUrl.replace(/^https?:\/\//, ""),
+      url: preferredUrl,
       ip: s.ip || (/^\d{1,3}(\.\d{1,3}){3}$/.test(idKey) ? idKey : ""),
       secureUrl: s.secureUrl || "",
       relayPeerId: s.relayPeerId || "",
       live: false,
+      saved: true,
       method: "saved"
-    });
+    };
+    if (hasCurrent && isSameTvEntry(entry, currentRecord)) continue;
+    if (out.some(existing => isSameTvEntry(existing, entry))) continue;
+    out.push(entry);
   }
 
   return out;
 }
 
 /**
- * Pure helper: removes a TV (matched by canonical identity key, URL, LAN IP, or Relay peer ID)
+ * Pure helper: clamps QR camera zoom factor to a safe supported range with 0.1x precision.
+ */
+export function clampQrZoom(zoom, min = 1, max = 4) {
+  const lo = Number.isFinite(Number(min)) && Number(min) > 0 ? Number(min) : 1;
+  const hi = Number.isFinite(Number(max)) && Number(max) >= lo ? Number(max) : Math.max(lo, 4);
+  const z = Number(zoom);
+  if (!Number.isFinite(z)) return lo;
+  return Math.round(Math.max(lo, Math.min(hi, z)) * 10) / 10;
+}
+
+/**
+ * Pure helper: computes the centered source crop rectangle for digital QR zoom decoding.
+ */
+export function computeZoomCropRect(width, height, zoom = 1) {
+  const w = Math.max(0, Math.round(Number(width) || 0));
+  const h = Math.max(0, Math.round(Number(height) || 0));
+  const z = clampQrZoom(zoom, 1, 6);
+  if (!w || !h || z <= 1) return { sx: 0, sy: 0, sw: w, sh: h };
+  const sw = Math.max(24, Math.round(w / z));
+  const sh = Math.max(24, Math.round(h / z));
+  const sx = Math.max(0, Math.round((w - sw) / 2));
+  const sy = Math.max(0, Math.round((h - sh) / 2));
+  return { sx, sy, sw, sh };
+}
+
+/**
+ * Pure helper: calculates next zoom level from two-finger pinch gesture distances.
+ */
+export function computePinchZoom(startZoom, startDist, currentDist, min = 1, max = 4) {
+  const sd = Number(startDist);
+  const cd = Number(currentDist);
+  if (!Number.isFinite(sd) || sd <= 10 || !Number.isFinite(cd) || cd <= 0) {
+    return clampQrZoom(startZoom, min, max);
+  }
+  const ratio = cd / sd;
+  return clampQrZoom((Number(startZoom) || 1) * ratio, min, max);
+}
+
+/**
+ * Pure helper: removes a TV (matched by canonical identity key, URL, LAN IP, Relay peer ID, or entry match)
  * from the saved TVs list without mutating the input array.
  */
 export function forgetTvFromSavedList(savedTvs = [], target = {}) {
   if (!Array.isArray(savedTvs)) return [];
-  const dropKeys = new Set();
-  const rawUrl = String(target.url || "").replace(/\/+$/, "").toLowerCase();
-  if (rawUrl) dropKeys.add(rawUrl);
-  const idKey = normalizeTvIdentityKey(target.url || "", target.ip || "");
-  if (idKey) dropKeys.add(idKey);
-  if (target.ip) dropKeys.add(String(target.ip).trim());
-  if (target.relayPeerId) dropKeys.add("relay:" + String(target.relayPeerId).trim().toLowerCase());
-  if (!dropKeys.size) return savedTvs.slice();
+  const dropTokens = extractTvIdentityTokens(target);
+  const targetName = normalizeTvDisplayNameKey(target.name);
+  if (!dropTokens.size && !targetName) return savedTvs.slice();
 
   return savedTvs.filter(item => {
     if (!item || typeof item !== "object") return false;
-    const itemUrl = String(item.url || "").replace(/\/+$/, "").toLowerCase();
-    const itemId = normalizeTvIdentityKey(item.url || "", item.ip || "");
-    const itemIp = item.ip ? String(item.ip).trim() : "";
-    const itemRelay = item.relayPeerId ? ("relay:" + String(item.relayPeerId).trim().toLowerCase()) : "";
-    if (itemUrl && dropKeys.has(itemUrl)) return false;
-    if (itemId && dropKeys.has(itemId)) return false;
-    if (itemIp && dropKeys.has(itemIp)) return false;
-    if (itemRelay && dropKeys.has(itemRelay)) return false;
+    if (isSameTvEntry(item, target)) return false;
     return true;
   });
 }

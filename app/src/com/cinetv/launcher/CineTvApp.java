@@ -41,12 +41,18 @@ public class CineTvApp extends Application {
         // An update that changes the remote-button service's capabilities makes Android switch it off:
         // switch it back on (CineTV holds WRITE_SECURE_SETTINGS).
         DeviceTweaks.ensureKeyService(this);
-        // The phone link, the key bridge and the sounds are not needed for the first picture: during the TV's own cold boot
-        // they wait 35 s so the CPU and I/O are 100% dedicated to fast boot and instant Home rendering.
+        // Start the lightweight HTTP/HTTPS mobile remote server immediately (tiny footprint, ~200 KB) so phones
+        // can always connect even right after boot or when CineTV's process wakes up behind Nuvio/YouTube.
+        try {
+            com.cinetv.launcher.remote.TvWebRemoteServer.start(this);
+        } catch (Throwable ignored) {}
+        // The key bridge and sounds wait during cold boot so CPU/IO stay dedicated to fast Home rendering.
         final boolean booting = SystemClock.elapsedRealtime() < 120_000L;
         Handler later = new Handler(Looper.getMainLooper());
         later.postDelayed(() -> {
             DeviceTweaks.ensureKeyService(this);
+            com.cinetv.launcher.remote.TvWebRemoteServer.start(this);
+            com.cinetv.launcher.remote.RelayHost.ensureRunning(this);
             // If Android restarted CineTV's process in the background while the user is inside Nuvio or YouTube,
             // do NOT spawn heavy daemons (KeyBridge app_process JVM, SoundPool, ADB shell) during stream scraping!
             boolean inMedia = !MainActivity.isInFront()
@@ -58,11 +64,10 @@ public class CineTvApp extends Application {
             if (!HomeGuard.isDefault(this)) {
                 HomeGuard.ensureDefaultHome(this);
             }
-            com.cinetv.launcher.remote.TvWebRemoteServer.start(this);
             com.cinetv.launcher.device.NightCare.start(this);
             com.cinetv.launcher.device.SystemAudio.warmUp(this);
             new Thread(() -> com.cinetv.launcher.remote.KeyBridge.warmUp(this), "cinetv-keys").start();
-        }, booting ? 35_000L : 0L);
+        }, booting ? 12_000L : 0L);
         if (SystemClock.elapsedRealtime() > DeviceTweaks.BOOT_GUARD_MS
                 || com.cinetv.launcher.device.Uninstaller.isRemoving(this)
                 || TvKeyInterceptorService.wasMediaAppRecentlyActive(this, TvKeyInterceptorService.MEDIA_ACTIVE_WINDOW_MS)) {

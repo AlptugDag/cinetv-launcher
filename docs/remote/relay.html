@@ -9,7 +9,7 @@
     "https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js",
     "https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"
   ];
-  var conns = {}, seq = 0, activePeer = null, restartTimer = 0;
+  var conns = {}, seq = 0, activePeer = null, restartTimer = 0, watchdogTimer = 0;
 
   function loadPeerScript(idx, cb) {
     if (window.Peer) return cb(true);
@@ -36,12 +36,26 @@
     } catch (e) {}
   };
 
+  window.ensureRelayHealthy = function () {
+    try {
+      if (!activePeer || activePeer.destroyed) {
+        if (window.Peer) start();
+        return;
+      }
+      if (activePeer.disconnected) {
+        activePeer.reconnect();
+      }
+    } catch (e) {
+      scheduleRestart(2500);
+    }
+  };
+
   function scheduleRestart(delayMs) {
     if (restartTimer) clearTimeout(restartTimer);
     restartTimer = setTimeout(function () {
       restartTimer = 0;
       start();
-    }, delayMs || 6000);
+    }, delayMs || 4500);
   }
 
   function start() {
@@ -53,6 +67,10 @@
       {urls: "stun:stun.l.google.com:19302"}, {urls: "stun:stun1.l.google.com:19302"}]}});
     activePeer = peer;
     peer.on("connection", function (conn) {
+      try { if (Cine.onClientConnected) Cine.onClientConnected(); } catch (x) {}
+      conn.on("open", function () {
+        try { if (Cine.onClientConnected) Cine.onClientConnected(); } catch (x) {}
+      });
       conn.on("data", function (d) {
         if (!d || typeof d !== "object" || typeof d.p !== "string") return;
         var id = "r" + (++seq);
@@ -63,20 +81,29 @@
       conn.on("error", function () { cleanupConnEntries(conn); });
     });
     peer.on("disconnected", function () {
-      try { if (!peer.destroyed) peer.reconnect(); } catch (e) { scheduleRestart(5000); }
+      try { if (!peer.destroyed) peer.reconnect(); } catch (e) { scheduleRestart(4000); }
+    });
+    peer.on("close", function () {
+      if (activePeer === peer) activePeer = null;
+      scheduleRestart(4000);
     });
     peer.on("error", function (e) {
       if (e && (e.type === "unavailable-id" || e.type === "network" || e.type === "server-error" || e.type === "socket-error")) {
         try { peer.destroy(); } catch (x) {}
         if (activePeer === peer) activePeer = null;
-        scheduleRestart(6000);
+        scheduleRestart(5000);
       }
     });
+    if (!watchdogTimer) {
+      watchdogTimer = setInterval(window.ensureRelayHealthy, 25000);
+    }
   }
+
+  window.addEventListener("online", function () { window.ensureRelayHealthy(); });
 
   loadPeerScript(0, function (ok) {
     if (ok) start();
-    else setTimeout(function () { location.reload(); }, 12000);
+    else setTimeout(function () { location.reload(); }, 10000);
   });
 })();
 </script>

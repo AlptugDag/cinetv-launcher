@@ -86,22 +86,59 @@ public final class LlmClient {
         return System.currentTimeMillis() < quotaOutUntil;
     }
 
+    private static final String PREF_MODEL_404_PREFIX = "llm_model_404_until_";
+    private static volatile boolean persistedCooldownsLoaded;
+
+    private static void ensurePersistedCooldownsLoaded(Context ctx) {
+        if (persistedCooldownsLoaded || ctx == null) return;
+        persistedCooldownsLoaded = true;
+        try {
+            android.content.SharedPreferences prefs = Prefs.get(ctx);
+            long now = System.currentTimeMillis();
+            for (String m : new String[]{
+                    DEFAULT_GEMINI_MODEL, FAST_GEMINI_MODEL, DEEP_GEMINI_MODEL,
+                    GA_FAST_GEMINI_MODEL, GA_LITE_GEMINI_MODEL, GA_DEEP_GEMINI_MODEL, GA_LEGACY_GEMINI_MODEL}) {
+                long until = prefs.getLong(PREF_MODEL_404_PREFIX + m, 0L);
+                if (until > now) {
+                    modelCooldownUntil.put(m, until);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     public static boolean isModelCoolingDown(String model) {
         if (model == null) return false;
         Long until = modelCooldownUntil.get(model);
         return until != null && System.currentTimeMillis() < until;
     }
 
+    public static boolean isModelCoolingDown(Context ctx, String model) {
+        ensurePersistedCooldownsLoaded(ctx);
+        return isModelCoolingDown(model);
+    }
+
     public static void clearCooldownsForTest() {
         quotaOutUntil = 0L;
+        persistedCooldownsLoaded = false;
         modelCooldownUntil.clear();
     }
 
     /** Records per-model cooldowns on 429/404 so free-tier and standard keys switch to an available model immediately. */
     static void noteQuota(String model, int status, String body) {
+        noteQuota(null, model, status, body);
+    }
+
+    static void noteQuota(Context ctx, String model, int status, String body) {
         long now = System.currentTimeMillis();
         if (status == 404 && model != null) {
-            modelCooldownUntil.put(model, now + 6 * 60 * 60_000L);
+            long until = now + 24 * 60 * 60_000L;
+            modelCooldownUntil.put(model, until);
+            if (ctx != null) {
+                try {
+                    Prefs.get(ctx).edit().putLong(PREF_MODEL_404_PREFIX + model, until).apply();
+                } catch (Throwable ignored) {}
+            }
             return;
         }
         if (status != 429) return;
@@ -189,10 +226,11 @@ public final class LlmClient {
                 ? new String[]{FAST_GEMINI_MODEL, GA_FAST_GEMINI_MODEL, GA_LITE_GEMINI_MODEL, DEEP_GEMINI_MODEL, GA_LEGACY_GEMINI_MODEL}
                 : new String[]{primary, DEEP_GEMINI_MODEL, GA_FAST_GEMINI_MODEL, GA_DEEP_GEMINI_MODEL, GA_LITE_GEMINI_MODEL, DEFAULT_GEMINI_MODEL, GA_LEGACY_GEMINI_MODEL};
 
+        ensurePersistedCooldownsLoaded(ctx);
         Result r = null;
         java.util.Set<String> tried = new java.util.HashSet<>();
         for (String model : chain) {
-            if (!tried.add(model) || isModelCoolingDown(model)) continue;
+            if (!tried.add(model) || isModelCoolingDown(ctx, model)) continue;
             r = callGemini(ctx, model, key, system, user, maxTokens, fast, wantsJson, useSearchGrounding);
             if (r.status == 400 && useSearchGrounding) {
                 // Retry once without search grounding if the key/region rejects search tools
@@ -207,7 +245,7 @@ public final class LlmClient {
             Log.w(TAG, "Gemini model " + model + " failed (" + st + "), failing over");
         }
         if (r == null) {
-            String rescue = isModelCoolingDown(DEFAULT_GEMINI_MODEL) ? GA_FAST_GEMINI_MODEL : DEFAULT_GEMINI_MODEL;
+            String rescue = isModelCoolingDown(ctx, DEFAULT_GEMINI_MODEL) ? GA_FAST_GEMINI_MODEL : DEFAULT_GEMINI_MODEL;
             r = callGemini(ctx, rescue, key, system, user, maxTokens, fast, wantsJson, false);
         }
         return r;
@@ -235,14 +273,15 @@ public final class LlmClient {
             chain = new String[]{DEFAULT_GEMINI_MODEL, GA_FAST_GEMINI_MODEL, DEEP_GEMINI_MODEL, GA_LITE_GEMINI_MODEL, GA_LEGACY_GEMINI_MODEL};
         }
 
+        ensurePersistedCooldownsLoaded(ctx);
         Result r = null;
         java.util.Set<String> tried = new java.util.HashSet<>();
         for (String model : chain) {
-            if (!tried.add(model) || isModelCoolingDown(model)) continue;
+            if (!tried.add(model) || isModelCoolingDown(ctx, model)) continue;
             r = callGeminiMultiTurn(ctx, model, key, system, history, userMessage, maxTokens, fast, wantsJson, deep);
             if (r.status == 503 || r.status == 429) {
                 try { Thread.sleep(250); } catch (Throwable ignored) {}
-                if (!isModelCoolingDown(model)) {
+                if (!isModelCoolingDown(ctx, model)) {
                     r = callGeminiMultiTurn(ctx, model, key, system, history, userMessage, maxTokens, true, wantsJson, false);
                 }
             }
@@ -268,13 +307,14 @@ public final class LlmClient {
                                 boolean liteOnly, boolean wantsJson) {
         String key = SecretStore.get(ctx, SecretStore.AI_KEY);
         if (key == null || key.isEmpty()) return new Result(false, ctx.getString(R.string.ai_err_no_key), 401);
+        ensurePersistedCooldownsLoaded(ctx);
         String b64 = Base64.encodeToString(jpeg, Base64.NO_WRAP);
         String[] models = liteOnly
                 ? new String[]{FAST_GEMINI_MODEL, GA_FAST_GEMINI_MODEL, GA_LITE_GEMINI_MODEL, DEEP_GEMINI_MODEL, GA_LEGACY_GEMINI_MODEL}
                 : new String[]{DEEP_GEMINI_MODEL, GA_FAST_GEMINI_MODEL, DEFAULT_GEMINI_MODEL, GA_DEEP_GEMINI_MODEL, GA_LITE_GEMINI_MODEL};
         Result r = null;
         for (String model : models) {
-            if (isModelCoolingDown(model)) continue;
+            if (isModelCoolingDown(ctx, model)) continue;
             r = callGeminiVision(ctx, model, key, system, user, b64, maxTokens, wantsJson, false);
             if (r.status == 400) {
                 r = callGeminiVision(ctx, model, key, system, user, b64, maxTokens, wantsJson, true);
@@ -287,7 +327,7 @@ public final class LlmClient {
             }
         }
         if (r == null) {
-            String rescue = isModelCoolingDown(DEFAULT_GEMINI_MODEL) ? GA_FAST_GEMINI_MODEL : DEFAULT_GEMINI_MODEL;
+            String rescue = isModelCoolingDown(ctx, DEFAULT_GEMINI_MODEL) ? GA_FAST_GEMINI_MODEL : DEFAULT_GEMINI_MODEL;
             r = callGeminiVision(ctx, rescue, key, system, user, b64, maxTokens, wantsJson, false);
         }
         return r;
@@ -547,7 +587,7 @@ public final class LlmClient {
                 String errBody = "";
                 try { if (conn.getErrorStream() != null) errBody = read(conn.getErrorStream()); } catch (Throwable ignored) {}
                 Log.w(TAG, "Gemini HTTP " + status + " for " + model + " -> " + errBody);
-                noteQuota(model, status, errBody);
+                noteQuota(ctx, model, status, errBody);
                 return new Result(false, errorText(ctx, status, errBody), status);
             }
             return parseGoogleGeminiResponse(ctx, read(conn.getInputStream()));
@@ -605,7 +645,7 @@ public final class LlmClient {
             if (status != 200) {
                 String errBody = "";
                 try { if (conn.getErrorStream() != null) errBody = read(conn.getErrorStream()); } catch (Throwable ignored) {}
-                noteQuota(model, status, errBody);
+                noteQuota(ctx, model, status, errBody);
                 return new Result(false, errorText(ctx, status, errBody), status);
             }
             return parseGoogleGeminiResponse(ctx, read(conn.getInputStream()));
@@ -648,7 +688,7 @@ public final class LlmClient {
                 String errBody = "";
                 try { if (conn.getErrorStream() != null) errBody = read(conn.getErrorStream()); } catch (Throwable ignored) {}
                 Log.w(TAG, "Gemini Vision HTTP " + status + " for " + model + " -> " + (errBody.length() > 400 ? errBody.substring(0, 400) : errBody));
-                noteQuota(model, status, errBody);
+                noteQuota(ctx, model, status, errBody);
                 return new Result(false, errorText(ctx, status, errBody), status);
             }
             return parseGoogleGeminiResponse(ctx, read(conn.getInputStream()));
