@@ -9,9 +9,20 @@ SRC="$DIR/app/assets/remote"
 OUT="$DIR/docs/remote"
 rm -rf "$OUT"
 mkdir -p "$OUT/static"
-sed -e 's#"/static/#"static/#g' -e "s#'/static/#'static/#g" "$SRC/index.html" > "$OUT/index.html"
-cp "$SRC/sw.js" "$OUT/sw.js"
-sed -e 's#"/static/#"#g' -e 's#"start_url": "/"#"start_url": "../", "scope": "../"#' "$SRC/manifest.webmanifest" > "$OUT/static/manifest.webmanifest"
-for f in icon.png icon-192.png signature.png creator.jpg; do [ -f "$SRC/$f" ] && cp "$SRC/$f" "$OUT/static/$f"; done
+cp -f "$SRC/index.html" "$OUT/index.html"
+cp -f "$SRC/sw.js" "$OUT/sw.js"
+for f in relay.html remote-core.mjs remote-core.test.mjs jsqr.min.js manifest.webmanifest; do
+  [ -f "$SRC/$f" ] && cp -f "$SRC/$f" "$OUT/$f"
+done
+cp -f "$SRC/manifest.webmanifest" "$OUT/static/manifest.webmanifest"
+for f in "$SRC"/*.png "$SRC"/*.jpg; do
+  [ -f "$f" ] || continue
+  base="$(basename "$f")"
+  cp -f "$f" "$OUT/$base"
+  cp -f "$f" "$OUT/static/$base"
+done
+for root_icon in cinetv-ios-icon-180.png cinetv-touch-icon-180.png apple-touch-icon.png apple-touch-icon-precomposed.png icon-192.png icon.png; do
+  [ -f "$SRC/$root_icon" ] && cp -f "$SRC/$root_icon" "$DIR/docs/$root_icon"
+done
 touch "$DIR/docs/.nojekyll"
 echo "docs/remote ready"

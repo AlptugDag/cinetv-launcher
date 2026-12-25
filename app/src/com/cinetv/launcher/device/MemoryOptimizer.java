@@ -187,6 +187,13 @@ public final class MemoryOptimizer {
         return swapTotalMb > 64L && swapFreeMb >= 0L && swapFreeMb < 48L;
     }
 
+    /** Pure helper: tight OS cached-process ceiling for low-RAM TVs so Android keeps foreground & CineTV alive. */
+    public static int lowRamMaxCachedProcesses(boolean ultraLow, boolean lowMem, int planDefault) {
+        if (ultraLow) return Math.min(2, Math.max(2, planDefault));
+        if (lowMem) return Math.min(4, Math.max(2, planDefault));
+        return Math.max(4, Math.min(16, planDefault));
+    }
+
     public static void kill(Context ctx, String pkg) {
         if (isProtected(pkg)) return;
         try {
@@ -283,7 +290,8 @@ public final class MemoryOptimizer {
         final boolean isNuvioOrStremio = targetPkg != null && (targetPkg.toLowerCase(Locale.ROOT).contains("nuvio")
                 || targetPkg.toLowerCase(Locale.ROOT).contains("stremio")
                 || targetPkg.toLowerCase(Locale.ROOT).contains("torrserve"));
-        final boolean lowOrMidMem = PerformanceProfile.ultraLowRam(app) || PerformanceProfile.lowMemory(app)
+        final boolean ultraLow = PerformanceProfile.ultraLowRam(app);
+        final boolean lowOrMidMem = ultraLow || PerformanceProfile.lowMemory(app)
                 || PerformanceProfile.lowProfile(app);
         if (isTorrentOrMedia) {
             NetworkOptimizer.acquireStreamingWifiLock(app);
@@ -291,11 +299,12 @@ public final class MemoryOptimizer {
         if (lowOrMidMem || isTorrentOrMedia) {
             com.cinetv.launcher.service.PosterCache.evictAllForPlayback();
             com.cinetv.launcher.ui.DvdCase.trimCaches();
+            com.cinetv.launcher.ui.AppArtwork.clearCache();
             com.cinetv.launcher.ui.Glow.clear();
             com.cinetv.launcher.remote.KeyBridge.stopForPlayback();
-            com.cinetv.launcher.remote.RelayHost.stopForMemory(false);
+            com.cinetv.launcher.remote.RelayHost.stopForMemory(ultraLow);
             android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
-            mainHandler.postDelayed(() -> com.cinetv.launcher.MainActivity.releaseBackgroundMemoryStatic(app), 250L);
+            mainHandler.postDelayed(() -> com.cinetv.launcher.MainActivity.releaseBackgroundMemoryStatic(app), 150L);
         }
         new Thread(() -> {
             try {
@@ -674,16 +683,26 @@ public final class MemoryOptimizer {
                         "pm disable com.google.android.katniss/com.google.android.apps.search.assistant.surfaces.voice.ui.host.activity.VoiceActivity 2>/dev/null; " +
                         "pm disable com.google.android.katniss/com.google.android.apps.search.assistant.surfaces.voice.ui.host.activity.AssistantActivity 2>/dev/null", 2500);
 
-                // 2. Board-safe compaction / freezer & process caps from OptimizationPlan
+                // 2. Board-safe compaction / freezer, immediate CineTV cache budgets, & OS process caps
+                com.cinetv.launcher.service.PosterCache.configure(app);
+                com.cinetv.launcher.ui.AppArtwork.configure(app);
+                applyVirtualRamProperties(app);
                 applyCompaction(app);
-                int maxCached = plan != null ? Math.max(4, Math.min(16, plan.maxCachedProcesses))
-                        : (PerformanceProfile.lowMemory(app) ? 6 : 12);
-                int maxPhantom = plan != null ? Math.max(4, Math.min(12, plan.maxPhantomProcesses))
-                        : (PerformanceProfile.lowMemory(app) ? 4 : 8);
+                boolean ultraLow = PerformanceProfile.ultraLowRam(app);
+                boolean lowMem = PerformanceProfile.lowMemory(app);
+                int planCached = plan != null ? plan.maxCachedProcesses : (lowMem ? 4 : 12);
+                int maxCached = lowRamMaxCachedProcesses(ultraLow, lowMem, planCached);
+                int maxPhantom = ultraLow ? 2 : (plan != null ? Math.max(2, Math.min(12, plan.maxPhantomProcesses))
+                        : (lowMem ? 4 : 8));
 
                 StringBuilder protectCmd = new StringBuilder();
                 protectCmd.append("device_config put activity_manager max_cached_processes ").append(maxCached).append(" 2>/dev/null; ");
                 protectCmd.append("device_config put activity_manager max_phantom_processes ").append(maxPhantom).append(" 2>/dev/null; ");
+                if (ultraLow || lowMem) {
+                    // Android 9/10/11 TVs often read activity_manager_constants rather than device_config
+                    protectCmd.append("settings put global activity_manager_constants max_cached_processes=").append(maxCached).append(" 2>/dev/null; ");
+                    protectCmd.append("pm trim-caches 512M 2>/dev/null; ");
+                }
                 protectCmd.append("cmd deviceidle whitelist +").append(app.getPackageName()).append(" 2>/dev/null; ");
                 protectCmd.append("appops set ").append(app.getPackageName()).append(" RUN_IN_BACKGROUND allow 2>/dev/null; ");
                 protectCmd.append("appops set ").append(app.getPackageName()).append(" RUN_ANY_IN_BACKGROUND allow 2>/dev/null; ");
@@ -696,7 +715,7 @@ public final class MemoryOptimizer {
                     protectCmd.append("appops set ").append(pkg).append(" WAKE_LOCK allow 2>/dev/null; ");
                     protectCmd.append("am set-standby-bucket ").append(pkg).append(" active 2>/dev/null; ");
                 }
-                LocalAdb.shell(app, protectCmd.toString(), 3000);
+                LocalAdb.shell(app, protectCmd.toString(), 3500);
 
                 // 3. If TorrServer is running locally on the TV, push RAM-safe torrent buffer & peer limits
                 int tRam = plan != null ? plan.torrentRamCacheMb : (PerformanceProfile.lowMemory(app) ? 24 : 64);

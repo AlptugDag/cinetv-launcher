@@ -42,13 +42,17 @@ public final class RelayHost {
     private static volatile long lastActivityMs;
     /** Keep Relay WebView alive without pausing JS while a phone used it within the last 45 minutes. */
     static final long ACTIVE_SESSION_GRACE_MS = 45 * 60_000L;
+    /** On ultra-low-RAM TVs under critical memory pressure, only keep the heavy Chromium WebView if used within 12 min. */
+    static final long CRITICAL_ULTRA_LOW_GRACE_MS = 12 * 60_000L;
 
     /**
      * Pure testable policy: returns true when the Relay WebView must remain running (and never paused)
-     * so mobile remote connections do not drop while switching into or out of apps like Nuvio or YouTube.
+     * so mobile remote connections do not drop while switching into or out of apps like Nuvio or YouTube,
+     * while still tearing down an idle 50-80 MB WebView under critical memory pressure on ultra-low-RAM TVs.
      */
     public static boolean shouldKeepAliveOnMemoryTrim(long nowMs, long lastUsedMs, boolean ultraLowRam, boolean criticalTrim) {
-        if (lastUsedMs > 0L && nowMs >= lastUsedMs && (nowMs - lastUsedMs) < ACTIVE_SESSION_GRACE_MS) {
+        long grace = (ultraLowRam && criticalTrim) ? CRITICAL_ULTRA_LOW_GRACE_MS : ACTIVE_SESSION_GRACE_MS;
+        if (lastUsedMs > 0L && nowMs >= lastUsedMs && (nowMs - lastUsedMs) < grace) {
             return true;
         }
         return !ultraLowRam && !criticalTrim;
@@ -149,16 +153,27 @@ public final class RelayHost {
 
     private static final String USED_AT = "relay_used_at";
 
+    private static boolean isRecentlyPaired(Context ctx, long windowMs) {
+        if (ctx == null) return false;
+        long used = latestUsedTimestamp(ctx);
+        return used > 0L && (System.currentTimeMillis() - used) < windowMs;
+    }
+
     /**
-     * After start-up: starts quickly (12 s) when a phone used Relay in the last two weeks so the mobile remote
-     * connects reliably even if the viewer immediately opens Nuvio or YouTube.
+     * After start-up: on normal TVs starts in 12 s when used within 14 days; on ultra-low-RAM TVs only
+     * auto-spawns the heavy Chromium WebView if Relay was actually used within the last 24 hours (LAN
+     * TvWebRemoteServer stays on immediately using ~200 KB with zero WebView).
      */
     public static void startLater(Context ctx) {
         final Context a = ctx.getApplicationContext();
         app = a;
-        boolean recent = isRecentlyPaired(a);
+        boolean ultraLow = com.cinetv.launcher.device.PerformanceProfile.ultraLowRam(a);
+        boolean recent = ultraLow ? isRecentlyPaired(a, 24L * 3600_000L) : isRecentlyPaired(a);
         if (recent) {
-            main.postDelayed(() -> start(a), 12_000L);
+            main.postDelayed(() -> {
+                if (ultraLow && !com.cinetv.launcher.MainActivity.isInFront()) return;
+                start(a);
+            }, ultraLow ? 25_000L : 12_000L);
             return;
         }
         long wait = Math.max(40_000L, 120_000L - android.os.SystemClock.elapsedRealtime());

@@ -113,14 +113,17 @@ public final class DvdCase {
     /** With the film's own title logo, printed down the spine like a studio release. */
     public static DvdCase bake(Context ctx, Bitmap poster, Bitmap logo, String title, int year, int accent, int w, int h, int glowPad, boolean asCase) {
         boolean gotPoster = poster != null && !poster.isRecycled();
-        boolean compactMemory = ctx != null && com.cinetv.launcher.device.PerformanceProfile.lowMemory(ctx);
+        boolean ultraLow = ctx != null && com.cinetv.launcher.device.PerformanceProfile.ultraLowRam(ctx);
+        boolean compactMemory = ultraLow || (ctx != null && com.cinetv.launcher.device.PerformanceProfile.lowMemory(ctx));
+        // On ultra-low-RAM TVs skip building extra DoF soft mip copies (saves 1-4 extra ARGB_8888 bitmaps + blur CPU per case)
+        boolean buildSoft = !ultraLow;
         if (!asCase) {
             return new DvdCase(bakePoster(ctx, poster, title, year, accent, w, h), null, accent,
-                    glowPad > 0 ? Glow.bloom(w, h, glowPad, w * 0.085f, accent) : null, false, gotPoster, true, compactMemory);
+                    glowPad > 0 ? Glow.bloom(w, h, glowPad, w * 0.085f, accent) : null, false, gotPoster, buildSoft, compactMemory);
         }
         return new DvdCase(bakeCover(ctx, poster, title, year, accent, w, h),
                 bakeSpine(ctx, poster, title, logo, year, accent, Math.max(6, Math.round(w * DEPTH)), h), accent,
-                glowPad > 0 ? bakeHalo(accent) : null, true, gotPoster, true, compactMemory);
+                glowPad > 0 ? bakeHalo(accent) : null, true, gotPoster, buildSoft, compactMemory);
     }
 
     /**
@@ -436,7 +439,8 @@ public final class DvdCase {
 
     static Bitmap bakeCover(Context ctx, Bitmap poster, String title, int year, int accent, int w, int h) {
         Bitmap[] shell = shell(themeKey(ctx), w, h);
-        boolean rgb565 = ctx != null && com.cinetv.launcher.device.PerformanceProfile.ultraLowRam(ctx);
+        boolean rgb565 = ctx != null && (com.cinetv.launcher.device.PerformanceProfile.ultraLowRam(ctx)
+                || com.cinetv.launcher.device.PerformanceProfile.lowMemory(ctx));
         Bitmap out;
         Canvas c;
         if (rgb565) {

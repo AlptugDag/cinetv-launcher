@@ -36,13 +36,20 @@ final class ThemeArt {
 
     static Bitmap render(Context ctx, String scene) {
         if ("closet".equals(scene)) return Closet.render(ctx);
+        boolean ultraLow = PerformanceProfile.ultraLowRam(ctx);
+        boolean lowMem = PerformanceProfile.lowMemory(ctx);
+        int targetW = PerformanceProfile.wallpaperMaxWidthFor(ultraLow, lowMem);
+        int targetH = PerformanceProfile.wallpaperMaxHeightFor(ultraLow, lowMem);
         java.io.File dir = new java.io.File(ctx.getCacheDir(), "themeart");
-        java.io.File f = new java.io.File(dir, scene + "_v" + ART_VERSION + "_" + PerformanceProfile.tier(ctx) + ".png");
+        java.io.File f = new java.io.File(dir, scene + "_v" + ART_VERSION + "_" + targetW + "x" + targetH + ".png");
         if (f.isFile()) {
-            Bitmap cached = android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath());
+            android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+            o.inPreferredConfig = ultraLow ? Bitmap.Config.RGB_565 : Bitmap.Config.ARGB_8888;
+            o.inDither = true;
+            Bitmap cached = android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath(), o);
             if (cached != null) return cached;
         }
-        Bitmap drawn = draw(ctx, scene);
+        Bitmap drawn = draw(ctx, scene, targetW, targetH, ultraLow);
         if (drawn != null) {
             final Bitmap keep = drawn;
             new Thread(() -> {
@@ -62,11 +69,14 @@ final class ThemeArt {
         return drawn;
     }
 
-    private static Bitmap draw(Context ctx, String scene) {
+    private static Bitmap draw(Context ctx, String scene, int targetW, int targetH, boolean ultraLow) {
         if ("closet".equals(scene)) return Closet.render(ctx);
         try {
-            Bitmap b = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
+            Bitmap b = Bitmap.createBitmap(targetW, targetH, ultraLow ? Bitmap.Config.RGB_565 : Bitmap.Config.ARGB_8888);
             Canvas c = new Canvas(b);
+            if (targetW != W || targetH != H) {
+                c.scale(targetW / (float) W, targetH / (float) H);
+            }
             switch (scene) {
                 case "glass": glass(ctx, c); break;
                 case "metal": metal(ctx, c); break;
@@ -75,7 +85,9 @@ final class ThemeArt {
                 case "redcarpet": redcarpet(ctx, c); break;
                 default: glass(ctx, c); break;
             }
-            applyTriangularDither(b);
+            if (!ultraLow) {
+                applyTriangularDither(b);
+            }
             return b;
         } catch (Throwable t) {
             return null;

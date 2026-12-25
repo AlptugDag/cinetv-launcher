@@ -207,15 +207,17 @@ public class DvdOpeningView extends View {
         if (sw <= 16 || sh <= 16) return;
         try {
             Context ctx = getContext();
+            boolean ultraLow = com.cinetv.launcher.device.PerformanceProfile.ultraLowRam(ctx);
+            boolean lowMem = ultraLow || com.cinetv.launcher.device.PerformanceProfile.lowMemory(ctx);
             int[] spec = computeApertureBlurSpec(
                     com.cinetv.launcher.device.PerformanceProfile.tier(ctx),
                     com.cinetv.launcher.device.PerformanceProfile.gpuLimited(ctx));
-            int div = Math.min(3, Math.max(2, spec[0]));
-            int rad = spec[1];
+            int div = ultraLow ? 4 : (lowMem ? 3 : Math.min(3, Math.max(2, spec[0])));
+            int rad = ultraLow ? Math.min(6, spec[1]) : spec[1];
             int bw = Math.max(96, sw / div);
             int bh = Math.max(54, sh / div);
             Bitmap snap;
-            if (div > 2) {
+            if (!lowMem && div > 2) {
                 // Two-step optical downsample (1/2 -> 1/div) eliminates bilinear grid aliasing on sharp UI edges
                 int mw = Math.max(bw, sw / 2);
                 int mh = Math.max(bh, sh / 2);
@@ -256,8 +258,10 @@ public class DvdOpeningView extends View {
                     sc.restoreToCount(save);
                 }
             }
-            Blur.opticalBokeh(snap, rad, 2);
-            ThemeArt.applyTriangularDither(snap);
+            Blur.opticalBokeh(snap, rad, ultraLow ? 1 : 2);
+            if (!lowMem) {
+                ThemeArt.applyTriangularDither(snap);
+            }
             blurredStageFallback = snap;
         } catch (Throwable ignored) {
             blurredStageFallback = null;

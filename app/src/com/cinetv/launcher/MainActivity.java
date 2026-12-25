@@ -282,10 +282,12 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
                 com.cinetv.launcher.device.AmbilightSync.updateColor(MainActivity.this, accent);
                 final Movie m = home.shelf.focusedMovie();
                 if (m != null) prefetchMovie(m);
-                // the trailer starts buffering while the viewer is still looking at the case
+                // the trailer starts buffering while the viewer is still looking at the case (skipped on low-RAM TVs)
                 handler.removeCallbacks(preloadTrailer);
                 preloadFor = m;
-                if (m != null) handler.postDelayed(preloadTrailer, 1200);
+                if (m != null && PerformanceProfile.canPreloadTrailer(MainActivity.this)) {
+                    handler.postDelayed(preloadTrailer, 1200);
+                }
                 scheduleProactiveDwell();
             }
 
@@ -403,7 +405,7 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         com.cinetv.launcher.party.CinePartyManager.get(this).addListener(partyLauncher);
         final boolean coldBooting = android.os.SystemClock.elapsedRealtime() < DeviceTweaks.BOOT_GUARD_MS;
         handler.postDelayed(() -> {
-            if (!isFinishing() && inFront) {
+            if (!isFinishing() && inFront && !PerformanceProfile.ultraLowRam(this)) {
                 com.cinetv.launcher.ai.EmaLightningTts.prewarmFillers(this);
             }
         }, coldBooting ? 60_000L : 25_000L);
@@ -1067,7 +1069,7 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
     @Override
     protected void onStop() {
         super.onStop();
-        if (!inFront && (PerformanceProfile.ultraLowRam(this) || PerformanceProfile.lowMemory(this))) {
+        if (!inFront && (PerformanceProfile.ultraLowRam(this) || PerformanceProfile.lowMemory(this) || PerformanceProfile.lowProfile(this))) {
             releaseHeavyMemoryForPlayback();
         }
     }
@@ -1095,7 +1097,7 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         AppArtwork.trimCache();
         Glow.clear();
         com.cinetv.launcher.remote.KeyBridge.stopForPlayback();
-        com.cinetv.launcher.remote.RelayHost.stopForMemory(false);
+        com.cinetv.launcher.remote.RelayHost.stopForMemory(PerformanceProfile.ultraLowRam(this));
         MemoryOptimizer.releaseAirPlayLocks();
         trimWindowHardwareMemory();
     }
@@ -1107,7 +1109,7 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         AppArtwork.trimCache();
         Glow.clear();
         com.cinetv.launcher.remote.KeyBridge.stopForPlayback();
-        com.cinetv.launcher.remote.RelayHost.stopForMemory(false);
+        com.cinetv.launcher.remote.RelayHost.stopForMemory(ctx != null && PerformanceProfile.ultraLowRam(ctx));
         MemoryOptimizer.releaseAirPlayLocks();
         final MainActivity act = instance;
         if (act != null && !inFront) {
@@ -1157,7 +1159,8 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
         if (!inFront && (level >= TRIM_MEMORY_UI_HIDDEN || level >= TRIM_MEMORY_RUNNING_LOW)) {
-            if (PerformanceProfile.ultraLowRam(this) || PerformanceProfile.lowMemory(this) || level >= TRIM_MEMORY_RUNNING_CRITICAL || level >= TRIM_MEMORY_BACKGROUND) {
+            if (PerformanceProfile.ultraLowRam(this) || PerformanceProfile.lowMemory(this) || PerformanceProfile.lowProfile(this)
+                    || level >= TRIM_MEMORY_RUNNING_CRITICAL || level >= TRIM_MEMORY_BACKGROUND) {
                 releaseHeavyMemoryForPlayback();
                 return;
             }
@@ -2667,6 +2670,7 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         @Override
         public void run() {
             if (home == null || preloadFor == null || home.opening.isPlaying() || preloadFor != home.shelf.focusedMovie()) return;
+            if (!PerformanceProfile.canPreloadTrailer(MainActivity.this)) return;
             // only a case the viewer has stopped on: while the arrows are moving, nothing is fetched
             long since = android.os.SystemClock.uptimeMillis() - lastKeyAt;
             if (since < 900 || !PerformanceProfile.calm()) {
@@ -3468,8 +3472,15 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
     @Override
     public void onPerformanceChanged() {
         // in place: rebuilding the activity is what let the TV's old launcher step in on some TVs
+        PosterCache.configure(this);
+        AppArtwork.configure(this);
+        PosterCache.trimMemory();
+        DvdCase.trimCaches();
+        Glow.clear();
         handler.postDelayed(() -> {
+            if (isFinishing()) return;
             home.environment.apply(ThemeManager.current(this), ThemeManager.isLight(this));
+            home.shelf.refreshPerformanceProfile();
             loadApps(true);
         }, 300);
     }

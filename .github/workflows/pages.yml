@@ -4,7 +4,7 @@ name: Pages
 on:
   push:
     branches: [main]
-    paths: ["docs/**", ".github/workflows/pages.yml"]
+    paths: ["docs/**", "app/assets/remote/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
@@ -22,6 +22,39 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+      - name: Sync & verify remote PWA/iOS icons
+        run: |
+          set -euo pipefail
+          SRC="app/assets/remote"
+          [ -d "$SRC" ] || SRC="launcher/assets/remote"
+          mkdir -p docs/remote docs/remote/static
+          for f in "$SRC"/*.png; do
+            [ -f "$f" ] || continue
+            base="$(basename "$f")"
+            cp -f "$f" "docs/remote/$base"
+            cp -f "$f" "docs/remote/static/$base"
+          done
+          # Ensure canonical iOS touch icon exists at both /remote/ and Pages root
+          if [ ! -s "docs/remote/cinetv-ios-icon-180.png" ] && [ -s "docs/remote/apple-touch-icon.png" ]; then
+            cp -f "docs/remote/apple-touch-icon.png" "docs/remote/cinetv-ios-icon-180.png"
+            cp -f "docs/remote/apple-touch-icon.png" "docs/remote/static/cinetv-ios-icon-180.png"
+          fi
+          for root_icon in cinetv-ios-icon-180.png cinetv-touch-icon-180.png apple-touch-icon.png apple-touch-icon-precomposed.png icon-192.png icon.png; do
+            if [ -s "docs/remote/$root_icon" ]; then
+              cp -f "docs/remote/$root_icon" "docs/$root_icon"
+            fi
+          done
+          # Fail loudly if any required iPhone/PWA icon is missing or not a valid PNG
+          for req in cinetv-ios-icon-180.png cinetv-touch-icon-180.png apple-touch-icon.png icon-192.png icon.png; do
+            target="docs/remote/$req"
+            test -s "$target"
+            magic="$(od -An -tx1 -N8 "$target" | tr -d ' \n')"
+            if [ "$magic" != "89504e470d0a1a0a" ]; then
+              echo "::error::Invalid PNG header in $target ($magic)"
+              exit 1
+            fi
+          done
+          echo "Verified all remote PWA/iOS PNG icons in docs/remote/ and docs/"
       - name: Setup Pages
         uses: actions/configure-pages@v6
       - name: Upload Pages artifact

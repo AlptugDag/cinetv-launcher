@@ -58,17 +58,24 @@ final class Closet {
     private Closet() {}
 
     static Bitmap render(Context ctx) {
-        File cached = new File(ctx.getCacheDir(), "closet-v" + VERSION + ".png");
+        boolean ultraLow = com.cinetv.launcher.device.PerformanceProfile.ultraLowRam(ctx);
+        boolean lowMem = com.cinetv.launcher.device.PerformanceProfile.lowMemory(ctx);
+        int targetW = com.cinetv.launcher.device.PerformanceProfile.wallpaperMaxWidthFor(ultraLow, lowMem);
+        int targetH = com.cinetv.launcher.device.PerformanceProfile.wallpaperMaxHeightFor(ultraLow, lowMem);
+        Bitmap.Config cfg = ultraLow ? Bitmap.Config.RGB_565 : Bitmap.Config.ARGB_8888;
+        File cached = new File(ctx.getCacheDir(), "closet-v" + VERSION + "-" + targetW + "x" + targetH + ".png");
         if (cached.isFile()) {
             BitmapFactory.Options o = new BitmapFactory.Options();
-            o.inPreferredConfig = Bitmap.Config.ARGB_8888;
+            o.inPreferredConfig = cfg;
             Bitmap b = BitmapFactory.decodeFile(cached.getPath(), o);
             if (b != null) return b;
         }
         try {
-            Bitmap out = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
-            draw(ctx, out);
-            ThemeArt.applyTriangularDither(out);
+            Bitmap out = Bitmap.createBitmap(targetW, targetH, cfg);
+            draw(ctx, out, ultraLow);
+            if (!ultraLow) {
+                ThemeArt.applyTriangularDither(out);
+            }
             try (FileOutputStream f = new FileOutputStream(cached)) {
                 out.compress(Bitmap.CompressFormat.PNG, 100, f);
             } catch (Throwable ignored) {
@@ -87,9 +94,11 @@ final class Closet {
     private static final float VX = W / 2f, VY = H * 0.47f;
     private static final int LEVELS = 7;
 
-    private static void draw(Context ctx, Bitmap out) {
+    private static void draw(Context ctx, Bitmap out, boolean ultraLow) {
         Canvas c = new Canvas(out);
-        Bitmap photo = com.cinetv.launcher.service.PosterCache.decodeAsset(ctx, "themes/closet.webp", W, H);
+        int ow = out.getWidth(), oh = out.getHeight();
+        c.scale(ow / (float) W, oh / (float) H);
+        Bitmap photo = com.cinetv.launcher.service.PosterCache.decodeAsset(ctx, "themes/closet.webp", ow, oh);
         if (photo != null && !photo.isRecycled()) {
             c.drawBitmap(photo, null, new RectF(0, 0, W, H), p());
             // Subtle architectural depth veil so foreground 3D DVD cases & UI stand out cleanly in front of the Criterion Closet
@@ -174,7 +183,9 @@ final class Closet {
                 new float[]{0f, 0.18f, 0.78f, 1f}, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, W, H, fall);
 
-        depthOfField(out, c);
+        if (!ultraLow) {
+            depthOfField(out, c);
+        }
 
         // Fine 35mm gallery chalk/plaster grain (scaled per performance tier)
         Paint grain = new Paint();
@@ -310,18 +321,19 @@ final class Closet {
     /** The lens focuses on the back wall: the side walls soften towards the door. */
     private static void depthOfField(Bitmap out, Canvas c) {
         try {
-            Bitmap small = Bitmap.createScaledBitmap(out, W / 4, H / 4, true);
+            int ow = out.getWidth(), oh = out.getHeight();
+            Bitmap small = Bitmap.createScaledBitmap(out, Math.max(1, ow / 4), Math.max(1, oh / 4), true);
             Bitmap soft = Blur.stack(small, 5);
-            Bitmap layer = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
+            Bitmap layer = Bitmap.createBitmap(ow, oh, Bitmap.Config.ARGB_8888);
             Canvas lc = new Canvas(layer);
-            lc.drawBitmap(soft, null, new RectF(0, 0, W, H), p());
+            lc.drawBitmap(soft, null, new RectF(0, 0, ow, oh), p());
             Paint mask = new Paint();
             mask.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
-            mask.setShader(new LinearGradient(0, 0, W, 0,
+            mask.setShader(new LinearGradient(0, 0, ow, 0,
                     new int[]{Color.argb(255, 0, 0, 0), Color.argb(0, 0, 0, 0), Color.argb(0, 0, 0, 0), Color.argb(255, 0, 0, 0)},
                     new float[]{0f, BL / W, BR / W, 1f}, Shader.TileMode.CLAMP));
-            lc.drawRect(0, 0, W, H, mask);
-            c.drawBitmap(layer, 0, 0, null);
+            lc.drawRect(0, 0, ow, oh, mask);
+            c.drawBitmap(layer, null, new RectF(0, 0, W, H), null);
             small.recycle();
             layer.recycle();
         } catch (Throwable ignored) {

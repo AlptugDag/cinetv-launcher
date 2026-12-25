@@ -144,27 +144,33 @@ public final class PerformanceProfile {
 
     /** Pure helper for hardware-tuned decoded poster RAM cache ceiling in MB. */
     public static int posterCacheMbFor(String prof, long ram) {
-        if ("sinchon".equals(prof) || (ram > 0 && ram <= 1650)) return 10;
-        if ("akropoli".equals(prof) || (ram > 0 && ram < 2300)) return 14;
-        if (ram >= 3500) return 28;
-        return 20;
+        if ("sinchon".equals(prof) || (ram > 0 && ram <= 1650)) return 4;
+        if ("akropoli".equals(prof) || (ram > 0 && ram < 2300)) return 6;
+        if (ram >= 3500) return 24;
+        return 14;
     }
 
     /** Hardware-tuned decoded poster RAM cache ceiling in MB. */
     public static int posterCacheMb(Context ctx) {
+        if (ctx != null && MODE_LOW.equals(mode(ctx))) {
+            return Math.min(4, posterCacheMbFor(boardProfile(ctx), totalRamMb(ctx)));
+        }
         return posterCacheMbFor(boardProfile(ctx), totalRamMb(ctx));
     }
 
-    /** Pure helper for hardware-tuned compressed (zRAM-style) poster RAM cache ceiling in MB. */
+    /** Pure helper for hardware-tuned compressed (zRAM-style) poster RAM cache ceiling in MB (0 on ultra-low-RAM so disk page cache is not duplicated in heap). */
     public static int packedCacheMbFor(String prof, long ram) {
-        if ("sinchon".equals(prof) || (ram > 0 && ram <= 1650)) return 6;
-        if ("akropoli".equals(prof) || (ram > 0 && ram < 2300)) return 10;
-        if (ram >= 3500) return 18;
-        return 12;
+        if ("sinchon".equals(prof) || (ram > 0 && ram <= 1650)) return 0;
+        if ("akropoli".equals(prof) || (ram > 0 && ram < 2300)) return 3;
+        if (ram >= 3500) return 14;
+        return 8;
     }
 
     /** Hardware-tuned compressed (zRAM-style) poster RAM cache ceiling in MB. */
     public static int packedCacheMb(Context ctx) {
+        if (ctx != null && MODE_LOW.equals(mode(ctx))) {
+            return Math.min(2, packedCacheMbFor(boardProfile(ctx), totalRamMb(ctx)));
+        }
         return packedCacheMbFor(boardProfile(ctx), totalRamMb(ctx));
     }
 
@@ -172,10 +178,10 @@ public final class PerformanceProfile {
     public static int playerTargetBufferBytes(Context ctx) {
         long ram = totalRamMb(ctx);
         String prof = boardProfile(ctx);
-        if ("sinchon".equals(prof) || (ram > 0 && ram <= 1650)) return 16 * 1024 * 1024;
-        if ("akropoli".equals(prof) || (ram > 0 && ram < 2600)) return 28 * 1024 * 1024;
+        if ("sinchon".equals(prof) || (ram > 0 && ram <= 1650)) return 12 * 1024 * 1024;
+        if ("akropoli".equals(prof) || (ram > 0 && ram < 2600)) return 20 * 1024 * 1024;
         if (ram >= 3500) return 64 * 1024 * 1024;
-        return 36 * 1024 * 1024;
+        return 32 * 1024 * 1024;
     }
 
     /** What currently holds this TV back (LIMIT_* bits), as measured while it runs. */
@@ -500,20 +506,93 @@ public final class PerformanceProfile {
         return limited(ctx, LIMIT_GPU) ? (ms * 92 / 100) : ms;
     }
 
-    /** Pure helper for shelf size by tier. */
+    /** Pure helper for shelf size by hardware RAM class and tier. */
     public static int shelfSizeFor(boolean ultraLow, Tier t) {
-        if (t == Tier.LOW) return 20;
-        if (t == Tier.MID) return 24;
+        if (ultraLow) return 12;
+        if (t == Tier.LOW) return 16;
+        if (t == Tier.MID) return 22;
         return 28;
     }
 
-    /** Films on the shelf: 20 / 24 / 28 by mode. */
+    /** Films on the shelf: 12 on ultra-low-RAM, 16 / 22 / 28 by tier. */
     public static int shelfSize(Context ctx) {
-        return shelfSizeFor(false, tier(ctx));
+        return shelfSizeFor(ultraLowRam(ctx), tier(ctx));
     }
 
-    /** Downscale factor for the blurred environment bitmap: coarser when graphics are the bottleneck. */
+    /** Pure helper: DVD case texture scale factor (visual layout stays full size; backing pixels shrink on low-RAM TVs). */
+    public static float caseTextureScaleFor(boolean ultraLow, boolean lowMem) {
+        if (ultraLow) return 0.72f;
+        if (lowMem) return 0.85f;
+        return 1.0f;
+    }
+
+    public static float caseTextureScale(Context ctx) {
+        return caseTextureScaleFor(ultraLowRam(ctx), lowMemory(ctx));
+    }
+
+    /** Pure helper: max wallpaper decode/render dimensions so low-RAM TVs never allocate 8.3 MB 1080p backdrops. */
+    public static int wallpaperMaxWidthFor(boolean ultraLow, boolean lowMem) {
+        if (ultraLow) return 960;
+        if (lowMem) return 1280;
+        return 1920;
+    }
+
+    public static int wallpaperMaxHeightFor(boolean ultraLow, boolean lowMem) {
+        if (ultraLow) return 540;
+        if (lowMem) return 720;
+        return 1080;
+    }
+
+    /** Pure helper: maximum cases allowed when appending search/genre results. */
+    public static int maxAppendedShelfFor(boolean ultraLow, boolean lowMem) {
+        if (ultraLow) return 24;
+        if (lowMem) return 36;
+        return 100;
+    }
+
+    public static int maxAppendedShelf(Context ctx) {
+        return maxAppendedShelfFor(ultraLowRam(ctx), lowMemory(ctx));
+    }
+
+    /** Pure helper: sliding-window bake radius around focused slot on low-RAM TVs (0 = keep all slots warm). */
+    public static int activeBakeWindowRadiusFor(boolean ultraLow, boolean lowMem) {
+        if (ultraLow) return 6;
+        if (lowMem) return 8;
+        return 0;
+    }
+
+    public static int activeBakeWindowRadius(Context ctx) {
+        return activeBakeWindowRadiusFor(ultraLowRam(ctx), lowMemory(ctx));
+    }
+
+    /** Pure helper: cap simultaneous DVD case baking threads to prevent heap spikes on low-RAM TVs. */
+    public static int maxConcurrentBakersFor(boolean ultraLow, boolean lowMem) {
+        if (ultraLow) return 1;
+        if (lowMem) return 2;
+        return 4;
+    }
+
+    /** Pure helper: App Dock card bitmap target width (px) and LruCache budget (KB). */
+    public static int appCardWidthFor(boolean ultraLow, boolean lowMem) {
+        if (ultraLow) return 240;
+        if (lowMem) return 280;
+        return 320;
+    }
+
+    public static int appCardCacheKbFor(boolean ultraLow, boolean lowMem) {
+        if (ultraLow) return 1536;
+        if (lowMem) return 2560;
+        return 6144;
+    }
+
+    /** Background trailer preloading & 800x450 backdrop prefetching are skipped on low-RAM TVs (still plays on open). */
+    public static boolean canPreloadTrailer(Context ctx) {
+        return ctx != null && !ultraLowRam(ctx) && !lowMemory(ctx);
+    }
+
+    /** Downscale factor for the blurred environment bitmap: coarser when graphics or RAM are the bottleneck. */
     public static int blurDownscale(Context ctx) {
+        if (ultraLowRam(ctx)) return 24;
         int d = tier(ctx) == Tier.HIGH ? 10 : tier(ctx) == Tier.MID ? 14 : 20;
         return limited(ctx, LIMIT_GPU) ? d + 4 : d;
     }

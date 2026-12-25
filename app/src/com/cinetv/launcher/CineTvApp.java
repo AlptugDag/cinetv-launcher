@@ -35,6 +35,7 @@ public class CineTvApp extends Application {
                     .remove("letterboxd_history_json").apply();
         }
         com.cinetv.launcher.service.PosterCache.configure(this);
+        com.cinetv.launcher.ui.AppArtwork.configure(this);
         HomeGuard.install(this);
         // The phone remote works whatever is on screen: its server and key bridge live with the process
         // (kept alive by the remote-button service), not with the home screen.
@@ -65,7 +66,9 @@ public class CineTvApp extends Application {
                 HomeGuard.ensureDefaultHome(this);
             }
             com.cinetv.launcher.device.NightCare.start(this);
-            com.cinetv.launcher.device.SystemAudio.warmUp(this);
+            if (!com.cinetv.launcher.device.PerformanceProfile.ultraLowRam(this) || MainActivity.isInFront()) {
+                com.cinetv.launcher.device.SystemAudio.warmUp(this);
+            }
             new Thread(() -> com.cinetv.launcher.remote.KeyBridge.warmUp(this), "cinetv-keys").start();
         }, booting ? 12_000L : 0L);
         if (SystemClock.elapsedRealtime() > DeviceTweaks.BOOT_GUARD_MS
@@ -97,6 +100,7 @@ public class CineTvApp extends Application {
         super.onTrimMemory(level);
         if (!MainActivity.isInFront() && (level >= TRIM_MEMORY_UI_HIDDEN || level >= TRIM_MEMORY_RUNNING_LOW)) {
             if (com.cinetv.launcher.device.PerformanceProfile.lowMemory(this)
+                    || com.cinetv.launcher.device.PerformanceProfile.lowProfile(this)
                     || level >= TRIM_MEMORY_RUNNING_CRITICAL
                     || level >= TRIM_MEMORY_BACKGROUND) {
                 MainActivity.releaseBackgroundMemoryStatic(this);

@@ -56,6 +56,9 @@ docs/media/posters/
 !app/assets/**/*.png
 !launcher/res/**/*.png
 !launcher/assets/**/*.png
+!docs/*.png
+!docs/remote/*.png
+!docs/remote/**/*.png
 
 # Local tooling
 .claude/

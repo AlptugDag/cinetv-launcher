@@ -124,21 +124,14 @@ public class SpatialEnvironment extends View {
     private Bitmap loadWallpaperForCurrentTheme() {
         if (theme == null) return null;
         Context ctx = getContext();
+        boolean ultraLow = PerformanceProfile.ultraLowRam(ctx);
         boolean lowMem = PerformanceProfile.lowMemory(ctx);
-        int targetW = lowMem ? Math.min(960, wallW()) : wallW();
-        int targetH = lowMem ? Math.min(540, wallH()) : wallH();
+        int targetW = Math.min(PerformanceProfile.wallpaperMaxWidthFor(ultraLow, lowMem), wallW());
+        int targetH = Math.min(PerformanceProfile.wallpaperMaxHeightFor(ultraLow, lowMem), wallH());
         if (ThemeManager.usesCustomWallpaper(ctx)) {
             java.io.File wpFile = ThemeManager.customWallpaper(ctx);
-            try {
-                BitmapFactory.Options opts = new BitmapFactory.Options();
-                opts.inJustDecodeBounds = false;
-                opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
-                opts.inDither = true;
-                opts.inScaled = false;
-                return BitmapFactory.decodeFile(wpFile.getAbsolutePath(), opts);
-            } catch (Throwable t) {
-                return PosterCache.decodeFile(wpFile, targetW, targetH);
-            }
+            // Always subsample custom wallpapers to display/RAM-safe bounds so 4K phone uploads never OOM 1-2 GB TVs
+            return PosterCache.decodeFile(wpFile, targetW, targetH);
         } else if (theme.scene != null) {
             return ThemeArt.render(ctx, theme.scene);
         } else {
@@ -178,7 +171,8 @@ public class SpatialEnvironment extends View {
         final boolean wantPattern = !PerformanceProfile.lowMemory(getContext()) && theme.signaturePattern && !theme.pureBlack && pattern == null;
         final boolean comp = composited;
         final boolean customWp = ThemeManager.usesCustomWallpaper(getContext());
-        final boolean lowMem = PerformanceProfile.lowMemory(getContext());
+        final boolean ultraLow = PerformanceProfile.ultraLowRam(getContext());
+        final boolean lowMem = ultraLow || PerformanceProfile.lowMemory(getContext());
         builder.execute(() -> {
             try {
                 if (wallpaper == null && !theme.pureBlack) {
@@ -190,14 +184,14 @@ public class SpatialEnvironment extends View {
                 Canvas c = new Canvas(small);
                 c.scale(small.getWidth() / (float) w, small.getHeight() / (float) h);
                 drawBaseThreadSafe(c, w, h);
-                final Bitmap blur = Blur.opticalBokeh(small, 6);
+                final Bitmap blur = Blur.opticalBokeh(small, ultraLow ? 4 : 6);
                 Bitmap cache = null;
                 if (comp && !customWp) {
-                    // Always ARGB_8888 to prevent 16-bit RGB_565 green/magenta contour banding on dark TV gradients.
-                    // On low-RAM TVs, 1280x720 ARGB_8888 uses less RAM than 1080p RGB_565 while staying completely band-free.
-                    int cw = lowMem ? Math.min(960, w) : Math.round(w * OVERSIZE);
-                    int ch = lowMem ? Math.min(540, h) : Math.round(h * OVERSIZE);
-                    cache = Bitmap.createBitmap(cw, ch, Bitmap.Config.ARGB_8888);
+                    int maxW = ultraLow ? 800 : (lowMem ? 960 : Math.round(w * OVERSIZE));
+                    int maxH = ultraLow ? 450 : (lowMem ? 540 : Math.round(h * OVERSIZE));
+                    int cw = Math.min(maxW, Math.max(1, lowMem ? w : maxW));
+                    int ch = Math.min(maxH, Math.max(1, lowMem ? h : maxH));
+                    cache = Bitmap.createBitmap(cw, ch, ultraLow ? Bitmap.Config.RGB_565 : Bitmap.Config.ARGB_8888);
                     Canvas cc = new Canvas(cache);
                     cc.scale(cw / (float) w, ch / (float) h);
                     drawBaseThreadSafe(cc, w, h);
@@ -218,6 +212,11 @@ public class SpatialEnvironment extends View {
                     if (wantPattern) pattern = pat;
                     blurred = blur;
                     baseCache = done;
+                    // On low-RAM TVs, baseCache already holds the complete composited room: drop the
+                    // intermediate wallpaper reference immediately so we never hold two full backdrops in RAM!
+                    if (lowMem && done != null && !customWp) {
+                        wallpaper = null;
+                    }
                     firstRevealDone = true;
                     setAlpha(1f);
                     invalidate();
@@ -359,9 +358,10 @@ public class SpatialEnvironment extends View {
 
     public void resume() {
         if (theme == null) return;
-        boolean missingBackdrop = (composited && (baseCache == null || baseCache.isRecycled()))
-                || (!theme.pureBlack && (wallpaper == null || wallpaper.isRecycled()))
-                || (theme.signaturePattern && !theme.pureBlack && (pattern == null || pattern.isRecycled()));
+        boolean customWp = ThemeManager.usesCustomWallpaper(getContext());
+        boolean missingBackdrop = (composited && !customWp && (baseCache == null || baseCache.isRecycled()))
+                || ((!composited || customWp) && !theme.pureBlack && (wallpaper == null || wallpaper.isRecycled()))
+                || (!PerformanceProfile.lowMemory(getContext()) && theme.signaturePattern && !theme.pureBlack && (pattern == null || pattern.isRecycled()));
         if (missingBackdrop && !rebuilding && getWidth() > 0 && getHeight() > 0) {
             rebuild(getWidth(), getHeight());
         }
@@ -402,10 +402,11 @@ public class SpatialEnvironment extends View {
         super.onDetachedFromWindow();
     }
 
-    /** Frees heavy backdrop bitmaps (~20-25 MB) when CineTV is hidden behind Nuvio or a video player on low-RAM TVs. */
+    /** Frees heavy backdrop bitmaps (~10-25 MB) when CineTV is hidden behind Nuvio or a video player on low-RAM TVs. */
     public void trimMemory() {
         if (focusAnimator != null) focusAnimator.cancel();
-        if (PerformanceProfile.ultraLowRam(getContext()) || PerformanceProfile.lowMemory(getContext())) {
+        if (genreAnimator != null) genreAnimator.cancel();
+        if (PerformanceProfile.ultraLowRam(getContext()) || PerformanceProfile.lowMemory(getContext()) || PerformanceProfile.lowProfile(getContext())) {
             wallpaper = null;
             if (pattern != null && !pattern.isRecycled()) {
                 try { pattern.recycle(); } catch (Throwable ignored) {}

@@ -606,14 +606,56 @@ public class LogicTest {
 
     @Test
     public void arcelik13GbUltraLowRamProfileLimits() {
-        // 1381 MB Arçelik sinchon (MediaTek MT7322) profile limits
-        assertEquals(10, PerformanceProfile.posterCacheMbFor("sinchon", 1381L));
-        assertEquals(6, PerformanceProfile.packedCacheMbFor("sinchon", 1381L));
-        assertEquals(20, PerformanceProfile.shelfSizeFor(true, PerformanceProfile.Tier.LOW));
-        // Standard 2 GB+ devices
-        assertEquals(14, PerformanceProfile.posterCacheMbFor("akropoli", 2048L));
-        assertEquals(10, PerformanceProfile.packedCacheMbFor("akropoli", 2048L));
-        assertEquals(20, PerformanceProfile.shelfSizeFor(false, PerformanceProfile.Tier.LOW));
+        // 1381 MB Arçelik sinchon (MediaTek MT7322) ultra-low-RAM profile limits
+        assertEquals(4, PerformanceProfile.posterCacheMbFor("sinchon", 1381L));
+        assertEquals(0, PerformanceProfile.packedCacheMbFor("sinchon", 1381L));
+        assertEquals(12, PerformanceProfile.shelfSizeFor(true, PerformanceProfile.Tier.LOW));
+        assertEquals(0.72f, PerformanceProfile.caseTextureScaleFor(true, true), 0.001f);
+        assertEquals(960, PerformanceProfile.wallpaperMaxWidthFor(true, true));
+        assertEquals(540, PerformanceProfile.wallpaperMaxHeightFor(true, true));
+        assertEquals(24, PerformanceProfile.maxAppendedShelfFor(true, true));
+        assertEquals(6, PerformanceProfile.activeBakeWindowRadiusFor(true, true));
+        assertEquals(1, PerformanceProfile.maxConcurrentBakersFor(true, true));
+        assertEquals(240, PerformanceProfile.appCardWidthFor(true, true));
+        assertEquals(1536, PerformanceProfile.appCardCacheKbFor(true, true));
+
+        // 2 GB low-memory TVs (e.g. akropoli 2048 MB)
+        assertEquals(6, PerformanceProfile.posterCacheMbFor("akropoli", 2048L));
+        assertEquals(3, PerformanceProfile.packedCacheMbFor("akropoli", 2048L));
+        assertEquals(16, PerformanceProfile.shelfSizeFor(false, PerformanceProfile.Tier.LOW));
+        assertEquals(0.85f, PerformanceProfile.caseTextureScaleFor(false, true), 0.001f);
+        assertEquals(1280, PerformanceProfile.wallpaperMaxWidthFor(false, true));
+        assertEquals(720, PerformanceProfile.wallpaperMaxHeightFor(false, true));
+        assertEquals(36, PerformanceProfile.maxAppendedShelfFor(false, true));
+        assertEquals(8, PerformanceProfile.activeBakeWindowRadiusFor(false, true));
+        assertEquals(2, PerformanceProfile.maxConcurrentBakersFor(false, true));
+        assertEquals(280, PerformanceProfile.appCardWidthFor(false, true));
+        assertEquals(2560, PerformanceProfile.appCardCacheKbFor(false, true));
+
+        // 4 GB high-tier devices remain full quality
+        assertEquals(24, PerformanceProfile.posterCacheMbFor("shield", 4096L));
+        assertEquals(14, PerformanceProfile.packedCacheMbFor("shield", 4096L));
+        assertEquals(28, PerformanceProfile.shelfSizeFor(false, PerformanceProfile.Tier.HIGH));
+        assertEquals(1.0f, PerformanceProfile.caseTextureScaleFor(false, false), 0.001f);
+        assertEquals(1920, PerformanceProfile.wallpaperMaxWidthFor(false, false));
+        assertEquals(1080, PerformanceProfile.wallpaperMaxHeightFor(false, false));
+        assertEquals(100, PerformanceProfile.maxAppendedShelfFor(false, false));
+        assertEquals(0, PerformanceProfile.activeBakeWindowRadiusFor(false, false));
+        assertEquals(4, PerformanceProfile.maxConcurrentBakersFor(false, false));
+
+        // MemoryOptimizer cached-process caps tighten on ultra-low / low-RAM TVs
+        assertEquals(2, com.cinetv.launcher.device.MemoryOptimizer.lowRamMaxCachedProcesses(true, true, 8));
+        assertEquals(4, com.cinetv.launcher.device.MemoryOptimizer.lowRamMaxCachedProcesses(false, true, 8));
+        assertEquals(8, com.cinetv.launcher.device.MemoryOptimizer.lowRamMaxCachedProcesses(false, false, 8));
+
+        // Sliding-window eviction on low-RAM shelves (circular wrap-around and linear)
+        assertTrue(com.cinetv.launcher.ui.PosterShelf.isWithinBakeWindow(0, 0, 24, true, 6));
+        assertTrue(com.cinetv.launcher.ui.PosterShelf.isWithinBakeWindow(22, 0, 24, true, 6)); // wraps to dist 2
+        assertFalse(com.cinetv.launcher.ui.PosterShelf.isWithinBakeWindow(12, 0, 24, true, 6)); // opposite side dist 12
+        assertTrue(com.cinetv.launcher.ui.PosterShelf.isWithinBakeWindow(6, 0, 24, false, 6));
+        assertFalse(com.cinetv.launcher.ui.PosterShelf.isWithinBakeWindow(7, 0, 24, false, 6));
+        assertFalse(com.cinetv.launcher.ui.PosterShelf.isWithinBakeWindow(23, 0, 24, false, 6)); // linear never wraps
+        assertTrue(com.cinetv.launcher.ui.PosterShelf.isWithinBakeWindow(12, 0, 24, true, 0)); // radius 0 = keep all
     }
 
     @Test
@@ -1481,9 +1523,10 @@ public class LogicTest {
         explicitZero.ratings = "IMDb 3.1 · RT 0%";
         assertEquals(0, com.cinetv.launcher.ui.DvdOpeningView.extractRatings(explicitZero).rtPercent);
 
-        // 5. RelayHost must stay alive across app switches whenever used within 45 min (even on ultraLowRam)
+        // 5. RelayHost keeps active sessions alive while reclaiming idle (>12 min) WebView on ultraLowRam critical trims
         long now = 10_000_000L;
         assertTrue(com.cinetv.launcher.remote.RelayHost.shouldKeepAliveOnMemoryTrim(now, now - 10 * 60_000L, true, true));
+        assertFalse(com.cinetv.launcher.remote.RelayHost.shouldKeepAliveOnMemoryTrim(now, now - 20 * 60_000L, true, true));
         assertTrue(com.cinetv.launcher.remote.RelayHost.shouldKeepAliveOnMemoryTrim(now, now - 40 * 60_000L, true, false));
         // Idle > 45 min can be released on ultraLowRam or criticalTrim, kept on normal non-critical trim
         assertFalse(com.cinetv.launcher.remote.RelayHost.shouldKeepAliveOnMemoryTrim(now, now - 60 * 60_000L, true, false));

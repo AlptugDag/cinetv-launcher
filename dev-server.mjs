@@ -186,7 +186,7 @@ const server = http.createServer((req, res) => {
         ip: '192.168.1.50',
         port: 3000,
         relayPeerId: 'cinetv-preview-salon01',
-        version: '1.0.0.76',
+        version: '1.0.0.77',
         theme: 'glass',
         themeName: 'Liquid Glass',
         accent: '#8AD8FF',
@@ -528,8 +528,8 @@ const server = http.createServer((req, res) => {
   let filePath;
   if (urlPath === '/splash' || urlPath === '/splash/') {
     filePath = path.join(__dirname, 'app', 'assets', 'splash', 'intro.html');
-  } else if (/\/(apple-touch-icon[^/]*|cinetv-touch-icon[^/]*)\.png$/i.test(urlPath)) {
-    filePath = path.join(remoteDir, 'cinetv-touch-icon-180.png');
+  } else if (/\/(apple-touch-icon[^/]*|cinetv-(?:touch|ios)-icon[^/]*)\.png$/i.test(urlPath)) {
+    filePath = path.join(remoteDir, 'cinetv-ios-icon-180.png');
   } else if (/\/(icon-192|icon|icon-maskable-192|icon-maskable-512)\.png$/i.test(urlPath)) {
     filePath = path.join(remoteDir, path.basename(urlPath));
   } else if (/\/manifest\.(webmanifest|json)$/i.test(urlPath)) {

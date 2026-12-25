@@ -306,8 +306,8 @@ public final class TvWebRemoteServer {
                 assetCacheable(out, "remote/icon.png", "image/png", headOnly);
                 return;
             }
-            // iPhone and Android home-screen icons (including iOS automatic size probes and cache-fresh cinetv-touch-icon-180.png)
-            if (path.matches(".*/(apple-touch-icon[^/]*|cinetv-touch-icon[^/]*)\\.png")) {
+            // iPhone and Android home-screen icons (including iOS automatic size probes and cache-fresh cinetv-ios-icon-180.png)
+            if (path.matches(".*/(apple-touch-icon[^/]*|cinetv-(?:touch|ios)-icon[^/]*)\\.png")) {
                 assetCacheable(out, "remote/apple-touch-icon.png", "image/png", headOnly);
                 return;
             }

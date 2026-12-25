@@ -42,13 +42,37 @@ public final class AppArtwork {
     public static final int CARD_H = 360;
     private static final float CORNER = 36f;
 
-    private static final LruCache<String, Bitmap> CARD_CACHE = new LruCache<String, Bitmap>(6 * 1024) {
-        @Override
-        protected int sizeOf(String key, Bitmap value) {
-            return value.getByteCount() / 1024;
-        }
-    };
+    private static volatile int targetCardW = 320;
+    private static volatile int targetCardH = 180;
+
+    private static LruCache<String, Bitmap> CARD_CACHE = buildCardCache(6 * 1024);
     private static Bitmap cachedAddCard;
+
+    private static LruCache<String, Bitmap> buildCardCache(int maxKb) {
+        return new LruCache<String, Bitmap>(Math.max(1024, maxKb)) {
+            @Override
+            protected int sizeOf(String key, Bitmap value) {
+                return Math.max(1, value.getByteCount() / 1024);
+            }
+        };
+    }
+
+    /** Re-sizes App Dock card bitmaps & LruCache ceiling for the device's RAM tier. */
+    public static synchronized void configure(Context ctx) {
+        if (ctx == null) return;
+        boolean ultraLow = com.cinetv.launcher.device.PerformanceProfile.ultraLowRam(ctx);
+        boolean lowMem = com.cinetv.launcher.device.PerformanceProfile.lowMemory(ctx);
+        int nextW = com.cinetv.launcher.device.PerformanceProfile.appCardWidthFor(ultraLow, lowMem);
+        int nextH = Math.max(90, Math.round(nextW * 9f / 16f));
+        int nextKb = com.cinetv.launcher.device.PerformanceProfile.appCardCacheKbFor(ultraLow, lowMem);
+        targetCardW = nextW;
+        targetCardH = nextH;
+        if (CARD_CACHE != null) {
+            try { CARD_CACHE.evictAll(); } catch (Throwable ignored) {}
+        }
+        CARD_CACHE = buildCardCache(nextKb);
+        cachedAddCard = null;
+    }
 
     private AppArtwork() {}
 
@@ -64,7 +88,7 @@ public final class AppArtwork {
     /** Trims card cache to half on memory pressure without breaking active tiles. */
     public static synchronized void trimCache() {
         try {
-            CARD_CACHE.trimToSize(Math.max(1024, CARD_CACHE.size() / 2));
+            CARD_CACHE.trimToSize(Math.max(512, CARD_CACHE.size() / 2));
         } catch (Throwable ignored) {
             CARD_CACHE.evictAll();
         }
@@ -481,12 +505,12 @@ public final class AppArtwork {
      */
     public static Bitmap scaleDownToTargetCard(Bitmap rawCard) {
         if (rawCard == null) return null;
-        int targetW = 320;
-        int targetH = 180;
-        if (rawCard.getWidth() == targetW && rawCard.getHeight() == targetH) {
+        int w = targetCardW;
+        int h = targetCardH;
+        if (rawCard.getWidth() == w && rawCard.getHeight() == h) {
             return rawCard;
         }
-        Bitmap scaled = Bitmap.createScaledBitmap(rawCard, targetW, targetH, true);
+        Bitmap scaled = Bitmap.createScaledBitmap(rawCard, w, h, true);
         if (scaled != rawCard && !rawCard.isRecycled()) {
             rawCard.recycle();
         }

@@ -39,8 +39,15 @@ public final class PosterCache {
         sixteenBit = low;
         customDecodedMb = com.cinetv.launcher.device.PerformanceProfile.posterCacheMb(ctx);
         customPackedMb = com.cinetv.launcher.device.PerformanceProfile.packedCacheMb(ctx);
-        memory = null;
-        packed = null;
+        if (memory != null) {
+            try { memory.evictAll(); } catch (Throwable ignored) {}
+            memory = null;
+        }
+        if (packed != null) {
+            try { packed.evictAll(); } catch (Throwable ignored) {}
+            packed = null;
+        }
+        URL_INDEX.clear();
     }
 
     private PosterCache() {}
@@ -51,12 +58,13 @@ public final class PosterCache {
 
     private static synchronized LruCache<String, Bitmap> memory() {
         if (memory == null) {
-            int targetKb = customDecodedMb > 0 ? customDecodedMb * 1024 : (lowMemory ? 8 * 1024 : 20 * 1024);
-            int maxKb = (int) Math.min(targetKb, Runtime.getRuntime().maxMemory() / 1024 / 8);
-            memory = new LruCache<String, Bitmap>(Math.max(4 * 1024, maxKb)) {
+            int targetKb = customDecodedMb > 0 ? customDecodedMb * 1024 : (lowMemory ? 4 * 1024 : 16 * 1024);
+            int heapCapKb = (int) Math.max(2 * 1024, Runtime.getRuntime().maxMemory() / 1024 / (lowMemory ? 12 : 8));
+            int maxKb = Math.max(2 * 1024, Math.min(targetKb, heapCapKb));
+            memory = new LruCache<String, Bitmap>(maxKb) {
                 @Override
                 protected int sizeOf(String key, Bitmap value) {
-                    return value.getByteCount() / 1024;
+                    return Math.max(1, value.getByteCount() / 1024);
                 }
             };
         }
@@ -112,27 +120,31 @@ public final class PosterCache {
         Bitmap hit = memory().get(key);
         if (hit != null && !hit.isRecycled()) return hit;
         File f = fileFor(ctx, url);
-        synchronized (lockFor(url)) {
-            hit = memory().get(key);
-            if (hit != null && !hit.isRecycled()) return hit;
-            if (!f.exists() || f.length() < 512) {
-                if (!downloadWithFallbacks(ctx, url, f)) return null;
-            }
-            Bitmap bmp = decodeFile(f, reqW, reqH);
-            if (bmp == null) {
-                f.delete();
-                if (!downloadWithFallbacks(ctx, url, f)) return null;
-                bmp = decodeFile(f, reqW, reqH);
+        Object lock = lockFor(url);
+        try {
+            synchronized (lock) {
+                hit = memory().get(key);
+                if (hit != null && !hit.isRecycled()) return hit;
+                if (!f.exists() || f.length() < 512) {
+                    if (!downloadWithFallbacks(ctx, url, f)) return null;
+                }
+                Bitmap bmp = decodeFile(f, reqW, reqH);
                 if (bmp == null) {
                     f.delete();
-                    return null;
+                    if (!downloadWithFallbacks(ctx, url, f)) return null;
+                    bmp = decodeFile(f, reqW, reqH);
+                    if (bmp == null) {
+                        f.delete();
+                        return null;
+                    }
                 }
+                f.setLastModified(System.currentTimeMillis());
+                memory().put(key, bmp);
+                URL_INDEX.put(url, key);
+                return bmp;
             }
-            f.setLastModified(System.currentTimeMillis());
-            memory().put(key, bmp);
-            URL_INDEX.put(url, key);
-            if (IN_FLIGHT.size() > 256) IN_FLIGHT.remove(url);
-            return bmp;
+        } finally {
+            IN_FLIGHT.remove(url, lock);
         }
     }
 
@@ -206,9 +218,10 @@ public final class PosterCache {
     private static LruCache<String, byte[]> packed;
 
     private static synchronized LruCache<String, byte[]> packed() {
+        if (customPackedMb == 0) return null;
         if (packed == null) {
-            int targetKb = customPackedMb > 0 ? customPackedMb * 1024 : (lowMemory ? 6 * 1024 : 12 * 1024);
-            packed = new LruCache<String, byte[]>(Math.max(4 * 1024, targetKb)) {
+            int targetKb = customPackedMb > 0 ? customPackedMb * 1024 : (lowMemory ? 3 * 1024 : 8 * 1024);
+            packed = new LruCache<String, byte[]>(Math.max(1024, targetKb)) {
                 @Override
                 protected int sizeOf(String key, byte[] value) {
                     return Math.max(1, value.length / 1024);
@@ -220,15 +233,17 @@ public final class PosterCache {
 
     /** The compressed bytes of a cached file: from the compressed layer, else read once from disk and kept there. */
     private static byte[] packedBytes(File f) {
+        LruCache<String, byte[]> p = packed();
+        if (p == null) return null;
         String key = f.getAbsolutePath();
-        byte[] b = packed().get(key);
+        byte[] b = p.get(key);
         if (b != null) return b;
         try (java.io.FileInputStream in = new java.io.FileInputStream(f)) {
             b = Http.readAll(in);
         } catch (Throwable t) {
             return null;
         }
-        if (b != null && b.length > 0 && b.length < 1024 * 1024) packed().put(key, b);
+        if (b != null && b.length > 0 && b.length < 512 * 1024) p.put(key, b);
         return b;
     }
 
@@ -263,7 +278,7 @@ public final class PosterCache {
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inTempStorage = DECODE_STORAGE.get();
         // Photos have no alpha: 16-bit halves their memory for small posters. Full wallpapers (>=1200) keep 32-bit ARGB_8888.
-        if (sixteenBit && !f.getName().endsWith(".png") && reqW < 1200) o.inPreferredConfig = Bitmap.Config.RGB_565;
+        if (sixteenBit && !f.getName().endsWith(".png") && reqW <= 1280) o.inPreferredConfig = Bitmap.Config.RGB_565;
         o.inJustDecodeBounds = true;
         BitmapFactory.decodeFile(f.getAbsolutePath(), o);
         if (o.outWidth <= 0) return null;

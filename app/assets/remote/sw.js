@@ -1,9 +1,9 @@
-// CineTV Service Worker v1.0.0.76
+// CineTV Service Worker v1.0.0.77
 // Implements resilient caching for movie posters (Cache-First + Stale-While-Revalidate + Mirror Fallback)
 // and movie metadata/catalog endpoints (Network-First with fast timeout + Stale-While-Revalidate + Catalog Synthesis)
 // so the CineTV launcher and companion remote remain functional and responsive on unstable connections.
 
-const SW_VERSION = "1.0.0.76-r1";
+const SW_VERSION = "1.0.0.77";
 const SHELL_CACHE = `cinetv-shell-v${SW_VERSION}`;
 const METADATA_CACHE = `cinetv-metadata-v${SW_VERSION}`;
 const POSTER_CACHE = `cinetv-posters-v${SW_VERSION}`;
@@ -19,9 +19,10 @@ const CATALOG_SNAPSHOT_URL = "https://cinetv.local/__catalog_snapshot__";
 const SHELL_PRECACHE_URLS = [
   "./",
   "./index.html",
-  "./manifest.webmanifest?v=24",
+  "./manifest.webmanifest?v=25",
   "./remote-core.mjs",
   "./jsqr.min.js",
+  "./cinetv-ios-icon-180.png",
   "./cinetv-touch-icon-180.png",
   "./apple-touch-icon.png",
   "./icon-192.png",
