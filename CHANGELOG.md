@@ -3,6 +3,8 @@
 ## 1.0.0.76
 
 - **EMA-Lightning TTS Kesin Kilit ve Varsayılan TTS Engelleyici (`EmaLightningTts`, `Panels`):** Ayarlarda EMA-Lightning seçiliyken anlık ağ gecikmesi, TV uyanma anı veya HuggingFace Space yoğunluğu nedeniyle sessizce Android'in varsayılan sistem TTS sesine düşme sorunu tamamen kaldırıldı (`shouldUseNativeSystemTts`). Android sistem TTS'i artık yalnızca kullanıcı Ayarlar'dan açıkça *"Çevrimdışı TV Sistem Sesi"* seçeneğini seçtiğinde başlatılır ve kullanılır. EMA-Lightning tarafında TV uyanma sonrası ağ beklemesi, kademeli yeniden deneme ve uzatılmış zaman aşımlarıyla seslendirme kararlılığı artırıldı.
+- **Açık DVD Kutusu Tam Merkez Hizalama (`DvdOpeningView`):** Açık DVD kutusunda orta omurga genişliği ve 174° açılan sol kapağın 3B perspektif uzaması hesaba katılarak (`computeOpenCenterShiftX`) hem yatay fragman modunda hem dikey disk modunda kutunun tüm gövdesi, fragman çerçevesi ve gölgesi ekranın tam yatay ortasına hizalandı.
+- **Fotorealistik 3B Hollywood Açılış Animasyonu (`CinematicSplashView`, `HomeScreen`, `window_splash.xml`):** Çok renkli neon daireler kaldırıldı; yerine yalnızca CineTV logosunun sinyal kırmızısı (`#FF1E1E`), fırçalanmış platin ve sinema siyahı kullanılarak gerçek 3B perspektifli metalik sinema diyafram halkaları, hacimsel stüdyo projektör ışıkları, parlak siyah zemin yansıması, anamorfik lens parlaması ve 3B kabartmalı metalik CineTV logosundan oluşan Hollywood tarzı tekil açılış sahnesi eklendi.
 
 ## 1.0.0.75
 

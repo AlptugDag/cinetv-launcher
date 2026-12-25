@@ -1606,7 +1606,56 @@ public class LogicTest {
         assertTrue(com.cinetv.launcher.ai.EmaLightningTts.shouldUseNativeSystemTts("system"));
         assertTrue(com.cinetv.launcher.ai.EmaLightningTts.shouldUseNativeSystemTts("SYSTEM"));
     }
+
+    @Test
+    public void openDvdCaseIsSymmetricallyCenteredInLandscapeAndPortraitModes() {
+        float screenW = 1920f;
+        float openAngle = 174f;
+        float[][] modes = {
+                {836f, 594f}, // Landscape trailer mode on 1080p
+                {522f, 734f}  // Portrait disc mode on 1080p
+        };
+        for (float[] dim : modes) {
+            float cw = dim[0], ch = dim[1];
+            // Closed case has zero shift
+            assertEquals(0f, com.cinetv.launcher.ui.DvdOpeningView.computeOpenCenterShiftX(cw, ch, 0f, openAngle), 0.001f);
+
+            // Fully open case: compute real projected left cover edge & right tray edge
+            float shift = com.cinetv.launcher.ui.DvdOpeningView.computeOpenCenterShiftX(cw, ch, 1f, openAngle);
+            float trayLeft = (screenW * 0.5f + shift) - cw * 0.5f;
+            float trayRight = trayLeft + cw;
+            double a = Math.toRadians(openAngle);
+            float d = ch * 3.4f;
+            float spineW = cw * 0.054f;
+            float freeX = (trayLeft - spineW) + (float) Math.cos(a) * cw * (d / (d + (float) -Math.sin(a) * cw));
+
+            float leftMargin = freeX;
+            float rightMargin = screenW - trayRight;
+            assertTrue("Left margin must be positive", leftMargin > 0f);
+            assertEquals("Open DVD case left and right screen margins must match", leftMargin, rightMargin, 0.25f);
+        }
+    }
+
+    @Test
+    public void cinematicSplash3dProjectionAndLogoRedIdentity() {
+        assertEquals(com.cinetv.launcher.ui.Brand.TV_RED, com.cinetv.launcher.ui.CinematicSplashView.LOGO_RED);
+
+        float cx = 960f, cy = 540f, focal = 1500f, radius = 400f;
+        float pitch = (float) Math.toRadians(68.0);
+        // Near side (theta = -90 deg -> ly = -radius -> z < 0) must project with larger perspective scale than far side (+90 deg -> z > 0)
+        float[] nearPt = com.cinetv.launcher.ui.CinematicSplashView.project3DRingPoint(
+                radius, (float) (-Math.PI * 0.5), 0f, pitch, 0f, cx, cy, focal);
+        float[] farPt = com.cinetv.launcher.ui.CinematicSplashView.project3DRingPoint(
+                radius, (float) (Math.PI * 0.5), 0f, pitch, 0f, cx, cy, focal);
+        assertTrue("Near side depth z < 0", nearPt[2] < 0f);
+        assertTrue("Far side depth z > 0", farPt[2] > 0f);
+        assertTrue("Near side perspective scale > 1", nearPt[3] > 1f);
+        assertTrue("Far side perspective scale < 1", farPt[3] < 1f);
+        assertTrue("Near side scales larger than far side", nearPt[3] > farPt[3]);
+    }
 }
+
+
 
 
 

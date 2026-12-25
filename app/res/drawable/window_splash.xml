@@ -2,5 +2,5 @@
 <!-- Clean obsidian backdrop with no duplicate static logo so Android hands off directly into
      the single dynamic looping CinematicSplashView without two loading animations back-to-back. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="#05060C" />
+    <solid android:color="#040406" />
 </shape>

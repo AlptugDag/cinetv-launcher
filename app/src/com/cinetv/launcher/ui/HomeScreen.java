@@ -1329,37 +1329,145 @@ public class HomeScreen {
         }
     }
 
-    /** Single modern, colorful, 60fps continuously looping cinema loader with signature, CineTV mark & credit. */
+    /**
+     * Photorealistic 3D extruded cinema wordmark ("Cine" in brushed platinum, "TV" in Brand.TV_RED):
+     * renders multi-slice 3D metallic depth extrusion, soft studio drop shadow, subtle crimson
+     * optical bloom behind "TV", and glossy studio-lit top bevel gradients.
+     */
+    private static final class SplashWordmarkView extends View {
+        private final android.text.TextPaint tp = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
+        private final android.text.TextPaint glowTp = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
+        private float cineW, tvW, textBaseline, startX, textH;
+        private LinearGradient platinumFace, crimsonFace;
+        private int cachedH = -1;
+
+        SplashWordmarkView(Context ctx) {
+            super(ctx);
+            android.graphics.Typeface tf = FontManager.getBlack(ctx);
+            float sz = UiKit.pxf(92f);
+            tp.setTypeface(tf);
+            tp.setTextSize(sz);
+            tp.setLetterSpacing(0.025f);
+            glowTp.setTypeface(tf);
+            glowTp.setTextSize(sz);
+            glowTp.setLetterSpacing(0.025f);
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            Paint.FontMetrics fm = tp.getFontMetrics();
+            float cw = tp.measureText("Cine");
+            float tw = tp.measureText("TV");
+            int padX = UiKit.px(28);
+            int padY = UiKit.px(22);
+            int w = Math.round(cw + tw) + padX * 2;
+            int h = Math.round(fm.descent - fm.ascent) + padY * 2;
+            setMeasuredDimension(resolveSize(w, widthMeasureSpec), resolveSize(h, heightMeasureSpec));
+        }
+
+        private void ensureMetrics(int w, int h) {
+            if (h == cachedH && platinumFace != null) return;
+            cachedH = h;
+            Paint.FontMetrics fm = tp.getFontMetrics();
+            cineW = tp.measureText("Cine");
+            tvW = tp.measureText("TV");
+            startX = (w - (cineW + tvW)) * 0.5f;
+            textH = fm.descent - fm.ascent;
+            textBaseline = (h - textH) * 0.5f - fm.ascent;
+
+            float topY = textBaseline + fm.ascent;
+            float botY = textBaseline + fm.descent;
+            platinumFace = new LinearGradient(0f, topY, 0f, botY,
+                    new int[]{0xFFFFFFFF, 0xFFF1F5F9, 0xFFCBD5E1, 0xFFE2E8F0},
+                    new float[]{0f, 0.36f, 0.78f, 1f}, Shader.TileMode.CLAMP);
+            crimsonFace = new LinearGradient(0f, topY, 0f, botY,
+                    new int[]{0xFFFF5252, Brand.TV_RED, 0xFFCC1016, 0xFFE6191E},
+                    new float[]{0f, 0.34f, 0.80f, 1f}, Shader.TileMode.CLAMP);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            int w = getWidth(), h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            ensureMetrics(w, h);
+
+            float tvX = startX + cineW;
+            // 1. Deep studio floor-cast shadow + restrained Brand.TV_RED rear bloom behind "TV"
+            glowTp.setColor(Color.argb(190, 0, 0, 0));
+            glowTp.setShadowLayer(UiKit.pxf(22f), UiKit.pxf(3f), UiKit.pxf(12f), Color.argb(210, 0, 0, 0));
+            canvas.drawText("Cine", startX, textBaseline, glowTp);
+            canvas.drawText("TV", tvX, textBaseline, glowTp);
+
+            glowTp.setColor(Color.argb(120, 255, 30, 30));
+            glowTp.setShadowLayer(UiKit.pxf(26f), 0f, 0f, Color.argb(165, 255, 30, 30));
+            canvas.drawText("TV", tvX, textBaseline, glowTp);
+            glowTp.clearShadowLayer();
+
+            // 2. Real 3D beveled metallic extrusion slices receding downward-right
+            int layers = 7;
+            float stepX = UiKit.pxf(0.45f);
+            float stepY = UiKit.pxf(0.95f);
+            tp.setShader(null);
+            for (int i = layers; i >= 1; i--) {
+                float frac = i / (float) layers;
+                float ox = stepX * i;
+                float oy = stepY * i;
+                int metal = Math.round(52f - 34f * frac);
+                tp.setColor(Color.rgb(metal, metal + 1, metal + 5));
+                canvas.drawText("Cine", startX + ox, textBaseline + oy, tp);
+
+                int r = Math.round(146f - 86f * frac);
+                int g = Math.round(14f - 10f * frac);
+                int b = Math.round(18f - 12f * frac);
+                tp.setColor(Color.rgb(r, g, b));
+                canvas.drawText("TV", tvX + ox, textBaseline + oy, tp);
+            }
+
+            // 3. Subtle upper specular bevel catchlight (top edge highlight)
+            float bevelOff = Math.max(0.8f, UiKit.pxf(1.0f));
+            tp.setColor(Color.argb(125, 255, 255, 255));
+            canvas.drawText("Cine", startX, textBaseline - bevelOff, tp);
+            tp.setColor(Color.argb(135, 255, 165, 165));
+            canvas.drawText("TV", tvX, textBaseline - bevelOff, tp);
+
+            // 4. Primary glossy studio-lit front face
+            tp.setShader(platinumFace);
+            canvas.drawText("Cine", startX, textBaseline, tp);
+            tp.setShader(crimsonFace);
+            canvas.drawText("TV", tvX, textBaseline, tp);
+            tp.setShader(null);
+        }
+    }
+
+    /** Single photorealistic Hollywood 3D cinema studio loader matching CineTV's crimson & obsidian identity. */
     private static FrameLayout buildSplash(Context ctx) {
         FrameLayout f = new FrameLayout(ctx);
-        f.setBackgroundColor(Color.parseColor("#05060C"));
+        f.setBackgroundColor(Color.parseColor("#040406"));
         f.setVisibility(View.GONE);
         f.setClickable(true);
 
-        // Child 0: Dynamic multi-chromatic 60fps looping cinema aurora, prism aperture rings & liquid progress wave
+        // Child 0: 60fps photorealistic 3D Hollywood studio stage (crimson backlight, volumetric beams, 3D floor & 3D gimbal rings)
         CinematicSplashView cinema = new CinematicSplashView(ctx);
         f.addView(cinema, match());
 
-        // Child 1: Unified cinematic centerpiece lockup
+        // Child 1: Unified 3D sculpted centerpiece lockup
         LinearLayout stage = new LinearLayout(ctx);
         stage.setOrientation(LinearLayout.VERTICAL);
         stage.setGravity(Gravity.CENTER);
+        stage.setCameraDistance(ctx.getResources().getDisplayMetrics().density * 9000f);
 
         SignatureRevealView sig = new SignatureRevealView(ctx);
         LinearLayout.LayoutParams sigLp = new LinearLayout.LayoutParams(UiKit.px(164), UiKit.px(64));
         sigLp.gravity = Gravity.CENTER_HORIZONTAL;
-        sigLp.bottomMargin = UiKit.px(10);
+        sigLp.bottomMargin = UiKit.px(6);
         stage.addView(sig, sigLp);
 
         SplashLogoLayout wordBox = new SplashLogoLayout(ctx);
         wordBox.setOrientation(LinearLayout.VERTICAL);
         wordBox.setGravity(Gravity.CENTER);
 
-        TextView word = UiKit.text(ctx, 88, Color.parseColor("#F8FAFC"), FontManager.getBlack(ctx));
-        word.setGravity(Gravity.CENTER);
-        word.setText(Brand.wordmark());
-        word.setLetterSpacing(0.02f);
-        word.setShadowLayer(UiKit.pxf(22), 0, UiKit.pxf(4), Color.argb(165, 0, 0, 0));
+        SplashWordmarkView word = new SplashWordmarkView(ctx);
         LinearLayout.LayoutParams wordLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         wordLp.gravity = Gravity.CENTER_HORIZONTAL;
         wordBox.addView(word, wordLp);
@@ -1373,22 +1481,23 @@ public class HomeScreen {
                 android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
                 new int[]{
                         Color.TRANSPARENT,
-                        Color.argb(210, 255, 31, 75),
-                        Color.argb(220, 251, 191, 36),
-                        Color.argb(210, 56, 189, 248),
+                        Color.argb(95, 226, 232, 240),
+                        Color.argb(235, 255, 30, 30),
+                        Color.argb(95, 226, 232, 240),
                         Color.TRANSPARENT
                 });
         rule.setBackground(ruleGrad);
-        LinearLayout.LayoutParams ruleLp = new LinearLayout.LayoutParams(UiKit.px(116), Math.max(2, UiKit.px(2)));
+        LinearLayout.LayoutParams ruleLp = new LinearLayout.LayoutParams(UiKit.px(148), Math.max(2, UiKit.px(2)));
         ruleLp.gravity = Gravity.CENTER_HORIZONTAL;
-        ruleLp.topMargin = UiKit.px(16);
+        ruleLp.topMargin = UiKit.px(8);
         ruleLp.bottomMargin = UiKit.px(12);
         stage.addView(rule, ruleLp);
 
         TextView credit = UiKit.label(ctx, 16, Color.parseColor("#CBD5E1"));
         credit.setGravity(Gravity.CENTER);
         credit.setText("by " + Brand.AUTHOR);
-        credit.setLetterSpacing(0.18f);
+        credit.setLetterSpacing(0.22f);
+        credit.setShadowLayer(UiKit.pxf(12f), 0f, UiKit.pxf(2f), Color.argb(180, 0, 0, 0));
         LinearLayout.LayoutParams creditLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         creditLp.gravity = Gravity.CENTER_HORIZONTAL;
         stage.addView(credit, creditLp);
@@ -1403,6 +1512,12 @@ public class HomeScreen {
         }
 
         cinema.setSheenListener(wordBox::setSheenProgress);
+        cinema.setStageMotionListener((scale, rotY, ty) -> {
+            stage.setScaleX(scale);
+            stage.setScaleY(scale);
+            stage.setRotationY(rotY);
+            stage.setTranslationY(ty);
+        });
         f.addView(stage, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         return f;
     }

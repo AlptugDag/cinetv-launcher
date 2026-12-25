@@ -403,8 +403,8 @@ public class DvdOpeningView extends View {
             float maxH = h * 0.74f;
             float targetH = h * 0.68f;
             float targetW = targetH * DvdCase.ASPECT;
-            if (targetW > maxW) { targetW = maxW; targetH = targetW * DvdCase.ASPECT; }
-            if (targetH > maxH) { targetH = maxH; targetW = targetH / DvdCase.ASPECT; }
+            if (targetW > maxW) { targetW = maxW; targetH = targetW / DvdCase.ASPECT; }
+            if (targetH > maxH) { targetH = maxH; targetW = targetH * DvdCase.ASPECT; }
             caseH = Math.max(2, Math.round(targetH));
             caseW = Math.max(2, Math.round(targetW));
 
@@ -499,6 +499,23 @@ public class DvdOpeningView extends View {
         float dy = (float) Math.sin(phaseRad) * ampY * w;
         float tilt = (float) Math.cos(phaseRad + 0.55f) * ampTiltDeg * w;
         return new float[]{dx, dy, tilt};
+    }
+
+    /**
+     * Computes the exact horizontal offset of the right tray center from screen center ({@code w / 2})
+     * so the full open DVD spread (3D perspective-projected left cover + spine gutter + right tray)
+     * sits dead-center on screen in both landscape trailer mode and portrait disc mode.
+     */
+    public static float computeOpenCenterShiftX(float caseW, float caseH, float open, float openAngleDeg) {
+        if (caseW <= 0f || caseH <= 0f || open <= 0f) return 0f;
+        double a = Math.toRadians(openAngleDeg);
+        float d = caseH * 3.4f;
+        float spineFull = caseW * 0.054f;
+        float fx = (float) Math.cos(a) * caseW;
+        float fz = (float) -Math.sin(a) * caseW;
+        float f = d / Math.max(1f, d + fz);
+        float fullLeftExtent = Math.max(caseW, spineFull - fx * f);
+        return (fullLeftExtent * 0.5f) * Math.max(0f, Math.min(1f, open));
     }
 
     /** Pre-baked feathered Gaussian drop-shadow 9-style sprite for photorealistic soft penumbra on all TV GPUs. */
@@ -838,7 +855,8 @@ public class DvdOpeningView extends View {
         float floatX = (float) Math.sin(hoverPhase) * UiKit.pxf(0.65f) * hoverWeight;
         float floatY = (float) Math.sin(hoverPhase) * UiKit.pxf(1.45f) * hoverWeight;
         float floatTilt = (landscape ? 0f : (float) Math.sin(hoverPhase + 0.65f) * 0.24f * hoverWeight);
-        float tx = w / 2f + caseW / 2f * open;
+        float openShiftX = computeOpenCenterShiftX(caseW, caseH, open, OPEN_ANGLE);
+        float tx = w / 2f + openShiftX;
         float cx = from.centerX() + (w / 2f - from.centerX()) * fly + (tx - w / 2f) + floatX;
         float arcLiftY = -UiKit.pxf(16) * (float) Math.sin(fly * Math.PI);
         float cy = from.centerY() + (h / 2f - from.centerY()) * fly + arcLiftY + floatY;
@@ -875,7 +893,7 @@ public class DvdOpeningView extends View {
                 Bitmap shadowBmp = ensureSoftShadowBitmap();
                 float liftNorm = -floatY / Math.max(1f, UiKit.pxf(1.5f));
                 float alphaFactor = open * (caseAlpha / 255f);
-                float caseL = left - spineW - cw * open * 0.98f;
+                float caseL = left - computeOpenCenterShiftX(cw, ch, open, OPEN_ANGLE) * 2f;
                 float caseR = left + cw;
                 float caseSpanW = Math.max(cw, caseR - caseL);
                 caseShadowPaint.setFilterBitmap(true);
