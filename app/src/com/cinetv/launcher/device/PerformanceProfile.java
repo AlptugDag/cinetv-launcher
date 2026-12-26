@@ -508,13 +508,13 @@ public final class PerformanceProfile {
 
     /** Pure helper for shelf size by hardware RAM class and tier. */
     public static int shelfSizeFor(boolean ultraLow, Tier t) {
-        if (ultraLow) return 12;
+        if (ultraLow) return 16;
         if (t == Tier.LOW) return 16;
         if (t == Tier.MID) return 22;
         return 28;
     }
 
-    /** Films on the shelf: 12 on ultra-low-RAM, 16 / 22 / 28 by tier. */
+    /** Films on the shelf: 16 on ultra-low/low RAM (fills 1080p edge-to-edge), 22 / 28 on mid/high. */
     public static int shelfSize(Context ctx) {
         return shelfSizeFor(ultraLowRam(ctx), tier(ctx));
     }
@@ -556,7 +556,7 @@ public final class PerformanceProfile {
 
     /** Pure helper: sliding-window bake radius around focused slot on low-RAM TVs (0 = keep all slots warm). */
     public static int activeBakeWindowRadiusFor(boolean ultraLow, boolean lowMem) {
-        if (ultraLow) return 6;
+        if (ultraLow) return 7;
         if (lowMem) return 8;
         return 0;
     }

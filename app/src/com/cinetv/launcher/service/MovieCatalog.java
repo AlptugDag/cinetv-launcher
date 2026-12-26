@@ -263,9 +263,11 @@ public final class MovieCatalog {
                     if (spin > 0 && poolList.size() > 4) {
                         Collections.rotate(poolList, -((spin * 5) % poolList.size()));
                     }
-                    List<Movie> fresh = ShowcaseHistory.filterFresh(ctx, poolList, max);
-                    fillImdbIds(ctx, fresh);
-                    return fresh;
+                    List<Movie> fresh = ShowcaseHistory.filterFresh(ctx, poolList, Math.max(max + 8, 24));
+                    List<Movie> curated = com.cinetv.launcher.ai.MovieAssistant.rerankAndDiversify(
+                            fresh, max, ShowcaseTasteProfile.snapshot(ctx));
+                    fillImdbIds(ctx, curated);
+                    return curated;
                 }
             } catch (Throwable t) {
                 Log.w(TAG, "TMDB category failed: " + t.getMessage());
@@ -273,20 +275,22 @@ public final class MovieCatalog {
         }
         if (category.cinemetaUrl != null && category.cinemetaUrl.startsWith("curated:")) {
             List<Movie> reg = curatedRegionalCategory(category.cinemetaUrl.substring("curated:".length()), max + 8, slot + spin);
-            return ShowcaseHistory.filterFresh(ctx, reg, max);
+            List<Movie> fresh = ShowcaseHistory.filterFresh(ctx, reg, max + 8);
+            return com.cinetv.launcher.ai.MovieAssistant.rerankAndDiversify(fresh, max, ShowcaseTasteProfile.snapshot(ctx));
         }
         String url = category.cinemetaUrl;
         int skip = ((slot * 2 + spin * 3) % 12) * 15;
         if (skip > 0 && url != null && url.endsWith(".json")) {
             url = url.substring(0, url.length() - 5) + "/skip=" + skip + ".json";
         }
-        List<Movie> cm = cinemetaList(url, "movie", max + 10);
+        List<Movie> cm = cinemetaList(url, "movie", max + 12);
         if (cm.size() < max && skip > 0) {
-            List<Movie> fallback = cinemetaList(category.cinemetaUrl, "movie", max + 10);
+            List<Movie> fallback = cinemetaList(category.cinemetaUrl, "movie", max + 12);
             cm.addAll(fallback);
             if (cm.size() > 4 && spin > 0) Collections.rotate(cm, -((spin * 3) % cm.size()));
         }
-        return ShowcaseHistory.filterFresh(ctx, cm, max);
+        List<Movie> freshCm = ShowcaseHistory.filterFresh(ctx, cm, max + 10);
+        return com.cinetv.launcher.ai.MovieAssistant.rerankAndDiversify(freshCm, max, ShowcaseTasteProfile.snapshot(ctx));
     }
 
     private static List<Movie> curatedRegionalCategory(String key, int max, int rotationSeed) {

@@ -609,12 +609,12 @@ public class LogicTest {
         // 1381 MB Arçelik sinchon (MediaTek MT7322) ultra-low-RAM profile limits
         assertEquals(4, PerformanceProfile.posterCacheMbFor("sinchon", 1381L));
         assertEquals(0, PerformanceProfile.packedCacheMbFor("sinchon", 1381L));
-        assertEquals(12, PerformanceProfile.shelfSizeFor(true, PerformanceProfile.Tier.LOW));
+        assertEquals(16, PerformanceProfile.shelfSizeFor(true, PerformanceProfile.Tier.LOW));
         assertEquals(0.72f, PerformanceProfile.caseTextureScaleFor(true, true), 0.001f);
         assertEquals(960, PerformanceProfile.wallpaperMaxWidthFor(true, true));
         assertEquals(540, PerformanceProfile.wallpaperMaxHeightFor(true, true));
         assertEquals(24, PerformanceProfile.maxAppendedShelfFor(true, true));
-        assertEquals(6, PerformanceProfile.activeBakeWindowRadiusFor(true, true));
+        assertEquals(7, PerformanceProfile.activeBakeWindowRadiusFor(true, true));
         assertEquals(1, PerformanceProfile.maxConcurrentBakersFor(true, true));
         assertEquals(240, PerformanceProfile.appCardWidthFor(true, true));
         assertEquals(1536, PerformanceProfile.appCardCacheKbFor(true, true));
@@ -649,13 +649,21 @@ public class LogicTest {
         assertEquals(8, com.cinetv.launcher.device.MemoryOptimizer.lowRamMaxCachedProcesses(false, false, 8));
 
         // Sliding-window eviction on low-RAM shelves (circular wrap-around and linear)
-        assertTrue(com.cinetv.launcher.ui.PosterShelf.isWithinBakeWindow(0, 0, 24, true, 6));
-        assertTrue(com.cinetv.launcher.ui.PosterShelf.isWithinBakeWindow(22, 0, 24, true, 6)); // wraps to dist 2
-        assertFalse(com.cinetv.launcher.ui.PosterShelf.isWithinBakeWindow(12, 0, 24, true, 6)); // opposite side dist 12
-        assertTrue(com.cinetv.launcher.ui.PosterShelf.isWithinBakeWindow(6, 0, 24, false, 6));
-        assertFalse(com.cinetv.launcher.ui.PosterShelf.isWithinBakeWindow(7, 0, 24, false, 6));
-        assertFalse(com.cinetv.launcher.ui.PosterShelf.isWithinBakeWindow(23, 0, 24, false, 6)); // linear never wraps
+        assertTrue(com.cinetv.launcher.ui.PosterShelf.isWithinBakeWindow(0, 0, 24, true, 7));
+        assertTrue(com.cinetv.launcher.ui.PosterShelf.isWithinBakeWindow(22, 0, 24, true, 7)); // wraps to dist 2
+        assertFalse(com.cinetv.launcher.ui.PosterShelf.isWithinBakeWindow(12, 0, 24, true, 7)); // opposite side dist 12
+        assertTrue(com.cinetv.launcher.ui.PosterShelf.isWithinBakeWindow(7, 0, 24, false, 7));
+        assertFalse(com.cinetv.launcher.ui.PosterShelf.isWithinBakeWindow(8, 0, 24, false, 7));
+        assertFalse(com.cinetv.launcher.ui.PosterShelf.isWithinBakeWindow(23, 0, 24, false, 7)); // linear never wraps
         assertTrue(com.cinetv.launcher.ui.PosterShelf.isWithinBakeWindow(12, 0, 24, true, 0)); // radius 0 = keep all
+
+        // Full-bleed curved shelf always reaches past both screen edges regardless of movie count
+        int slots1080 = com.cinetv.launcher.ui.PosterShelf.computeShelfCurveSlots(1920, 283f, 118f, 345f);
+        assertTrue(slots1080 >= 10 && slots1080 <= 16);
+        assertTrue(283f + (slots1080 - 1) * 118f >= 960f + 345f);
+        int slotsRest = com.cinetv.launcher.ui.PosterShelf.computeShelfCurveSlots(1920, 170f, 118f, 345f);
+        assertTrue(slotsRest >= 11 && slotsRest <= 16);
+        assertTrue(170f + (slotsRest - 1) * 118f >= 960f + 345f);
     }
 
     @Test
@@ -1695,6 +1703,93 @@ public class LogicTest {
         assertTrue("Near side perspective scale > 1", nearPt[3] > 1f);
         assertTrue("Far side perspective scale < 1", farPt[3] < 1f);
         assertTrue("Near side scales larger than far side", nearPt[3] > farPt[3]);
+    }
+
+    @Test
+    public void cinematicSplashCameraDollyStaysWithinSafeOverscan() {
+        float[] samples = { -2f, 0f, 1.5f, 4.2f, 7.5f, 15.0f, 42.7f };
+        for (float t : samples) {
+            float[] d = com.cinetv.launcher.ui.CinematicSplashView.computeCameraDolly(t);
+            assertEquals(3, d.length);
+            assertTrue("Dolly zoom scale >= 1.02 for full-bleed overscan", d[0] >= 1.02f && d[0] <= 1.06f);
+            assertTrue("Horizontal pan stays within overscan margin", Math.abs(d[1]) < (d[0] - 1f) * 0.45f);
+            assertTrue("Vertical pan stays within overscan margin", Math.abs(d[2]) < (d[0] - 1f) * 0.45f);
+        }
+    }
+
+    @Test
+    public void vitrinRecommendationEngineQualityTasteAndCenterSpotlight() {
+        // 1. Quality gate drops posterless & sub-6.0 filler while accepting classics
+        com.cinetv.launcher.service.MovieCatalog.Movie noPoster = new com.cinetv.launcher.service.MovieCatalog.Movie();
+        noPoster.tmdbId = 101; noPoster.title = "Blank Case"; noPoster.year = 2020; noPoster.rating = 8.4; noPoster.posterUrl = "";
+        assertFalse(com.cinetv.launcher.ai.MovieAssistant.passesShowcaseQualityGate(noPoster, true, 6.0));
+
+        com.cinetv.launcher.service.MovieCatalog.Movie lowRated = new com.cinetv.launcher.service.MovieCatalog.Movie();
+        lowRated.tmdbId = 102; lowRated.title = "Weak Filler"; lowRated.year = 2022; lowRated.rating = 4.9; lowRated.posterUrl = "https://img/low.jpg";
+        assertFalse(com.cinetv.launcher.ai.MovieAssistant.passesShowcaseQualityGate(lowRated, true, 6.0));
+
+        com.cinetv.launcher.service.MovieCatalog.Movie classic = new com.cinetv.launcher.service.MovieCatalog.Movie();
+        classic.tmdbId = 103; classic.title = "Persona"; classic.year = 1966; classic.director = "Ingmar Bergman";
+        classic.rating = 8.1; classic.posterUrl = "https://img/persona.jpg"; classic.genreIds = new int[]{18};
+        assertTrue(com.cinetv.launcher.ai.MovieAssistant.passesShowcaseQualityGate(classic, true, 6.0));
+
+        // 2. ShowcaseTasteProfile suppresses watched movies and computes bounded positive affinity
+        java.util.Map<Integer, Double> gw = new java.util.HashMap<>();
+        gw.put(878, 5.0);
+        java.util.Map<String, Double> dw = new java.util.HashMap<>();
+        dw.put("andrei tarkovsky", 4.0);
+        java.util.Map<Integer, Double> ew = new java.util.HashMap<>();
+        ew.put(1970, 3.0);
+        java.util.Set<String> watched = new java.util.HashSet<>();
+        watched.add("tmdb:104");
+        com.cinetv.launcher.service.ShowcaseTasteProfile.TasteSnapshot taste =
+                new com.cinetv.launcher.service.ShowcaseTasteProfile.TasteSnapshot(gw, dw, ew, watched, null, null);
+
+        com.cinetv.launcher.service.MovieCatalog.Movie watchedHit = new com.cinetv.launcher.service.MovieCatalog.Movie();
+        watchedHit.tmdbId = 104; watchedHit.title = "Arrival"; watchedHit.year = 2016; watchedHit.rating = 9.1;
+        watchedHit.posterUrl = "https://img/arr.jpg"; watchedHit.genreIds = new int[]{878};
+        assertTrue(taste.isWatched(watchedHit));
+
+        com.cinetv.launcher.service.MovieCatalog.Movie solaris = new com.cinetv.launcher.service.MovieCatalog.Movie();
+        solaris.tmdbId = 105; solaris.title = "Solaris"; solaris.year = 1972; solaris.director = "Andrei Tarkovsky";
+        solaris.rating = 8.0; solaris.posterUrl = "https://img/sol.jpg"; solaris.genreIds = new int[]{878, 18};
+        double affinity = taste.affinityBonus(solaris);
+        assertTrue("Taste affinity must be positive and strictly bounded <= 1.5", affinity > 0.8 && affinity <= 1.5);
+
+        com.cinetv.launcher.service.MovieCatalog.Movie parisTexas = new com.cinetv.launcher.service.MovieCatalog.Movie();
+        parisTexas.tmdbId = 106; parisTexas.title = "Paris, Texas"; parisTexas.year = 1984; parisTexas.director = "Wim Wenders";
+        parisTexas.rating = 8.1; parisTexas.posterUrl = "https://img/pt.jpg"; parisTexas.genreIds = new int[]{18};
+
+        java.util.List<com.cinetv.launcher.service.MovieCatalog.Movie> cand = new java.util.ArrayList<>();
+        cand.add(noPoster); cand.add(lowRated); cand.add(watchedHit); cand.add(classic); cand.add(solaris); cand.add(parisTexas);
+        java.util.List<com.cinetv.launcher.service.MovieCatalog.Movie> ranked =
+                com.cinetv.launcher.ai.MovieAssistant.rerankAndDiversify(cand, 3, taste);
+        assertEquals(3, ranked.size());
+        assertEquals("Highest taste+quality unwatched pick leads ranked order", 105, ranked.get(0).tmdbId);
+        for (com.cinetv.launcher.service.MovieCatalog.Movie m : ranked) {
+            assertFalse("Already-watched film must be excluded when fresh quality picks fill shelf", m.tmdbId == 104);
+            assertFalse("Posterless film must be excluded", m.tmdbId == 101);
+            assertFalse("Low-rated filler must be excluded", m.tmdbId == 102);
+        }
+
+        // 3. Center-outward arrangement puts Rank #1 dead center (index size / 2) and #2/#3 flanking it
+        java.util.List<com.cinetv.launcher.service.MovieCatalog.Movie> staged =
+                com.cinetv.launcher.ai.MovieAssistant.arrangeForCurvedStage(ranked);
+        assertEquals(3, staged.size());
+        assertEquals("Rank #1 must sit dead center on curved shelf", ranked.get(0).tmdbId, staged.get(1).tmdbId);
+        assertEquals("Rank #2 must flank right of center", ranked.get(1).tmdbId, staged.get(2).tmdbId);
+        assertEquals("Rank #3 must flank left of center", ranked.get(2).tmdbId, staged.get(0).tmdbId);
+
+        // 4. Franchise stem normalization + moment-aware lens anti-repetition
+        assertEquals(
+                com.cinetv.launcher.service.ShowcaseHistory.franchiseStem("Dune"),
+                com.cinetv.launcher.service.ShowcaseHistory.franchiseStem("Dune: Part Two"));
+        java.util.List<String> usedLenses = new java.util.ArrayList<>();
+        for (int i = 0; i < 8; i++) {
+            String lens = com.cinetv.launcher.ai.MovieAssistant.pickLensForMoment(23, "Yağmurlu", usedLenses, i * 3 + 1);
+            assertFalse("Lens picker must never repeat recent lenses", usedLenses.contains(lens));
+            usedLenses.add(lens);
+        }
     }
 }
 

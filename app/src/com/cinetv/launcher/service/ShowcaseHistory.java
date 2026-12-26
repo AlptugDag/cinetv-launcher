@@ -30,6 +30,7 @@ public final class ShowcaseHistory {
     private static final String PREF_MOMENTS_KEY = "showcase_moments_v1";
     private static final int MAX_ENTRIES = 360;
     private static final long WINDOW_MS = 14L * 24L * 60L * 60L * 1000L; // 14 days
+    private static final long FRANCHISE_COOLDOWN_MS = 3L * 24L * 60L * 60L * 1000L; // 72 hours
 
     private static final Object LOCK = new Object();
     private static List<Entry> cached;
@@ -38,13 +39,15 @@ public final class ShowcaseHistory {
         final String key;
         final String tmdbKey;
         final String imdbKey;
+        final String franchiseKey;
         final String title;
         final long shownAt;
 
-        Entry(String key, String tmdbKey, String imdbKey, String title, long shownAt) {
+        Entry(String key, String tmdbKey, String imdbKey, String franchiseKey, String title, long shownAt) {
             this.key = key;
             this.tmdbKey = tmdbKey;
             this.imdbKey = imdbKey;
+            this.franchiseKey = franchiseKey != null ? franchiseKey : "";
             this.title = title;
             this.shownAt = shownAt;
         }
@@ -58,6 +61,27 @@ public final class ShowcaseHistory {
         if (t == null) t = "";
         t = t.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+", " ").trim();
         return t + "|" + (m.year > 1900 ? m.year : 0);
+    }
+
+    /** Normalized franchise/series stem (strips subtitles and sequel markers) for cross-refresh anti-clustering. */
+    public static String franchiseStem(String rawTitle) {
+        if (rawTitle == null) return "";
+        String s = rawTitle.trim().toLowerCase(Locale.ROOT);
+        int colon = s.indexOf(':');
+        if (colon >= 3) s = s.substring(0, colon);
+        int dash = s.indexOf(" - ");
+        if (dash >= 3) s = s.substring(0, dash);
+        s = s.replaceAll("\\s+(part|chapter|vol\\.?|volume|episode)\\s+[0-9ivx]+$", "");
+        s = s.replaceAll("\\s+([0-9]+|ii|iii|iv|v|vi)$", "");
+        s = s.replaceAll("[^\\p{L}\\p{N}]+", " ").trim();
+        return s.length() >= 3 ? s : "";
+    }
+
+    private static String franchiseKey(Movie m) {
+        if (m == null) return "";
+        String t = (m.originalTitle != null && !m.originalTitle.trim().isEmpty()) ? m.originalTitle : m.title;
+        String stem = franchiseStem(t);
+        return stem.isEmpty() ? "" : ("fran:" + stem);
     }
 
     private static String tmdbKey(Movie m) {
@@ -82,11 +106,18 @@ public final class ShowcaseHistory {
                         if (o == null) continue;
                         long at = o.optLong("at", 0L);
                         if (at > 0 && at < cutoff) continue;
+                        String storedTitle = o.optString("n", "");
+                        String fk = o.optString("f", "");
+                        if (fk.isEmpty() && !storedTitle.isEmpty()) {
+                            String st = franchiseStem(storedTitle);
+                            if (!st.isEmpty()) fk = "fran:" + st;
+                        }
                         list.add(new Entry(
                                 o.optString("k", ""),
                                 o.optString("t", ""),
                                 o.optString("i", ""),
-                                o.optString("n", ""),
+                                fk,
+                                storedTitle,
                                 at));
                     }
                 }
@@ -106,6 +137,7 @@ public final class ShowcaseHistory {
                 o.put("k", e.key);
                 if (!e.tmdbKey.isEmpty()) o.put("t", e.tmdbKey);
                 if (!e.imdbKey.isEmpty()) o.put("i", e.imdbKey);
+                if (!e.franchiseKey.isEmpty()) o.put("f", e.franchiseKey);
                 if (!e.title.isEmpty()) o.put("n", e.title);
                 o.put("at", e.shownAt);
                 arr.put(o);
@@ -147,7 +179,7 @@ public final class ShowcaseHistory {
                 String title = (m.originalTitle != null && !m.originalTitle.trim().isEmpty())
                         ? m.originalTitle.trim() : (m.title != null ? m.title.trim() : "");
                 if (title.isEmpty()) continue;
-                pruned.add(new Entry(normalizeKey(m), tmdbKey(m), imdbKey(m), title, now));
+                pruned.add(new Entry(normalizeKey(m), tmdbKey(m), imdbKey(m), franchiseKey(m), title, now));
             }
             while (pruned.size() > MAX_ENTRIES) {
                 pruned.remove(0);
@@ -185,16 +217,24 @@ public final class ShowcaseHistory {
     public static List<Movie> filterFresh(Context ctx, List<Movie> candidates, int desiredCount) {
         if (candidates == null || candidates.isEmpty()) return new ArrayList<>();
         Map<String, Long> seenAt = new HashMap<>();
+        Map<String, Long> recentFranchises = new HashMap<>();
+        long now = System.currentTimeMillis();
+        long franchiseCutoff = now - FRANCHISE_COOLDOWN_MS;
         synchronized (LOCK) {
-            long cutoff = System.currentTimeMillis() - WINDOW_MS;
+            long cutoff = now - WINDOW_MS;
             for (Entry e : loadLocked(ctx)) {
                 if (e.shownAt > 0 && e.shownAt < cutoff) continue;
                 if (!e.key.isEmpty()) seenAt.put(e.key, e.shownAt);
                 if (!e.tmdbKey.isEmpty()) seenAt.put(e.tmdbKey, e.shownAt);
                 if (!e.imdbKey.isEmpty()) seenAt.put(e.imdbKey, e.shownAt);
+                if (!e.franchiseKey.isEmpty() && e.shownAt >= franchiseCutoff) {
+                    Long prev = recentFranchises.get(e.franchiseKey);
+                    if (prev == null || e.shownAt > prev) recentFranchises.put(e.franchiseKey, e.shownAt);
+                }
             }
         }
         List<Movie> fresh = new ArrayList<>();
+        List<Movie> cooledFranchise = new ArrayList<>();
         List<Movie> aged = new ArrayList<>();
         Map<Movie, Long> agedTimestamp = new HashMap<>();
         Set<String> localKeys = new HashSet<>();
@@ -213,7 +253,12 @@ public final class ShowcaseHistory {
             if (last == null && !tk.isEmpty()) last = seenAt.get(tk);
             if (last == null && !ik.isEmpty()) last = seenAt.get(ik);
             if (last == null) {
-                fresh.add(m);
+                String fk = franchiseKey(m);
+                if (!fk.isEmpty() && recentFranchises.containsKey(fk)) {
+                    cooledFranchise.add(m);
+                } else {
+                    fresh.add(m);
+                }
             } else {
                 aged.add(m);
                 agedTimestamp.put(m, last);
@@ -222,6 +267,12 @@ public final class ShowcaseHistory {
 
         List<Movie> out = new ArrayList<>(Math.max(desiredCount, fresh.size()));
         out.addAll(fresh);
+        if (out.size() < desiredCount && !cooledFranchise.isEmpty()) {
+            for (Movie m : cooledFranchise) {
+                if (out.size() >= desiredCount) break;
+                out.add(m);
+            }
+        }
         if (out.size() < desiredCount && !aged.isEmpty()) {
             // Backfill oldest-shown first so nothing shown recently reappears prematurely
             Collections.sort(aged, (a, b) -> {

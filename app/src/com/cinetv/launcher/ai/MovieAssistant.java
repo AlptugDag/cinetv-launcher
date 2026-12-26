@@ -646,6 +646,49 @@ public final class MovieAssistant {
             "Büyülü Orman, Folklorik Efsaneler & Doğaüstü Gizem"
     };
 
+    /**
+     * Pure JVM-testable moment-aware cinema lens picker: prioritizes lenses whose atmosphere fits
+     * the real time of day and weather while strictly avoiding recently used lenses.
+     */
+    public static String pickLensForMoment(int hour, String weatherRaw, List<String> recentLenses, int seed) {
+        Set<String> recent = new HashSet<>();
+        if (recentLenses != null) {
+            for (String s : recentLenses) {
+                if (s != null && !s.trim().isEmpty()) recent.add(s.trim());
+            }
+        }
+        String w = weatherRaw == null ? "" : weatherRaw.toLowerCase(new Locale("tr"));
+        boolean rainyOrFog = w.contains("yağmur") || w.contains("sağanak") || w.contains("rain")
+                || w.contains("sis") || w.contains("pus") || w.contains("fog") || w.contains("fırtına");
+        boolean lateNight = (hour >= 22 || hour < 4);
+        boolean daytime = (hour >= 7 && hour < 17);
+
+        List<String> momentMatched = new ArrayList<>();
+        List<String> allFresh = new ArrayList<>();
+        for (String lens : CINEMA_LENSES) {
+            if (recent.contains(lens)) continue;
+            allFresh.add(lens);
+            String l = lens.toLowerCase(new Locale("tr"));
+            boolean fitsRain = rainyOrFog && (l.contains("yağmur") || l.contains("noir") || l.contains("iskandinav")
+                    || l.contains("melankol") || l.contains("gölge") || l.contains("kuzey"));
+            boolean fitsNight = lateNight && (l.contains("gece") || l.contains("noir") || l.contains("rüya")
+                    || l.contains("klostrofob") || l.contains("gotik") || l.contains("giallo") || l.contains("siber")
+                    || l.contains("gizem") || l.contains("yalnızlık"));
+            boolean fitsDay = daytime && (l.contains("yazı") || l.contains("akdeniz") || l.contains("mizah")
+                    || l.contains("yolculuğu") || l.contains("doğa") || l.contains("yeni dalga")
+                    || l.contains("diyalog") || l.contains("bilim kurgu") || l.contains("başyapıt"));
+            if (fitsRain || fitsNight || fitsDay) {
+                momentMatched.add(lens);
+            }
+        }
+        List<String> chosenPool = !momentMatched.isEmpty() ? momentMatched : allFresh;
+        if (chosenPool.isEmpty()) {
+            chosenPool = java.util.Arrays.asList(CINEMA_LENSES);
+        }
+        int idx = Math.floorMod(seed, chosenPool.size());
+        return chosenPool.get(idx);
+    }
+
     private static String pickFreshLens(Context ctx) {
         String recentStr = Prefs.get(ctx).getString(PREF_RECENT_LENSES, "");
         List<String> recentList = new ArrayList<>();
@@ -654,18 +697,14 @@ public final class MovieAssistant {
                 if (!s.trim().isEmpty()) recentList.add(s.trim());
             }
         }
-        List<String> pool = new ArrayList<>();
-        for (String lens : CINEMA_LENSES) {
-            if (!recentList.contains(lens)) pool.add(lens);
-        }
-        if (pool.isEmpty()) {
-            pool.addAll(java.util.Arrays.asList(CINEMA_LENSES));
-            recentList.clear();
-        }
-        Collections.shuffle(pool);
-        String picked = pool.get(0);
+        Calendar c = Calendar.getInstance();
+        int hour = c.get(Calendar.HOUR_OF_DAY);
+        String weather = com.cinetv.launcher.service.WeatherService.getLastCondition();
+        int seed = (int) (System.currentTimeMillis() / 1000L) ^ (c.get(Calendar.DAY_OF_YEAR) * 31 + hour * 7);
+        String picked = pickLensForMoment(hour, weather, recentList, seed);
+        if (recentList.contains(picked)) recentList.clear();
         recentList.add(picked);
-        while (recentList.size() > 8) recentList.remove(0);
+        while (recentList.size() > 10) recentList.remove(0);
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < recentList.size(); i++) {
             if (i > 0) sb.append(";;;");
@@ -691,7 +730,7 @@ public final class MovieAssistant {
             }
         }
         list.add(clean);
-        while (list.size() > 10) list.remove(0);
+        while (list.size() > 12) list.remove(0);
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < list.size(); i++) {
             if (i > 0) sb.append(";;;");
@@ -736,10 +775,11 @@ public final class MovieAssistant {
 
     /**
      * A shelf for the moment: hour, weekday, city, atmospheric weather, month, season,
-     * and a rotating deep cinema lens, strictly preventing repetition across refreshes.
+     * a moment-matched rotating cinephile lens, and bounded viewer taste signals — strictly
+     * preventing repetition, low-rated filler, or already-watched titles.
      */
     public static Shelf curate(Context ctx, String mood, String context, int max) {
-        String recent = com.cinetv.launcher.service.ShowcaseHistory.recentTitlesForPrompt(ctx, 90);
+        String recent = com.cinetv.launcher.service.ShowcaseHistory.recentTitlesForPrompt(ctx, 110);
         if (recent.isEmpty()) recent = getRecentCurated(ctx);
         String recentTitles = getRecentShelfTitles(ctx);
         String recentInstruction = "";
@@ -749,29 +789,38 @@ public final class MovieAssistant {
         if (!recentTitles.isEmpty()) {
             recentInstruction += " CRITICAL TITLE RULE: DO NOT use or imitate any of these previous shelf titles: [" + recentTitles.replace(";;;", " | ") + "]. ";
         }
-        int askCount = Math.min(18, Math.max(12, max + 3));
+        int askCount = Math.min(22, Math.max(16, max + 4));
 
         boolean wish = mood != null && !mood.trim().isEmpty();
+        boolean isRefreshPrompt = wish && mood.contains("Çeşitlilik #");
+        String lensHint = (!wish || isRefreshPrompt)
+                ? ("Editorial cinephile lens for this showcase (adapt naturally to the moment): " + pickFreshLens(ctx) + "\n")
+                : "";
+        com.cinetv.launcher.service.ShowcaseTasteProfile.TasteSnapshot taste =
+                com.cinetv.launcher.service.ShowcaseTasteProfile.snapshot(ctx);
+
         String request = "The moment, as the TV knows it (use only these facts; a city, month, weekday, season or time of day "
                 + "that is not listed here must never appear):\n" + context + "\n"
+                + lensHint
                 + GamzeMemory.formatForPrompt(ctx)
-                + "\nTreat every saved preference as a mild ranking hint, never a rule or filter. Keep variety, honor the current request first, and do not infer new personal facts from generated picks. "
+                + taste.formatHintForPrompt()
+                + "\nTreat every saved preference as a mild ranking hint, never a rigid filter. Keep discovery exciting, honor any explicit Wish first, and never repeat already-watched titles. "
                 + (wish ? "Wish: " + mood.trim() + "\n" : "")
                 + recentInstruction
                 + "\nInfer the mood this moment calls for (weekday evening fatigue, weekend freedom, late-night solitude, a cold rainy "
-                + "afternoon, a crisp autumn evening...). Invent ONE specific shelf selection that fuses the viewer's current moment "
+                + "afternoon, a crisp autumn evening...). Invent ONE razor-sharp, unforgettable shelf selection that fuses the viewer's current moment "
                 + "(combining at least two of: city, weather condition, season/month, weekday, and time of day) with a specific regional, stylistic, or thematic cinema selection "
                 + "for " + askCount + " varied films, and pick them.\n"
                 + "category_title: 5 to 9 words in " + language().toUpperCase(Locale.ROOT) + ", formatted like: "
                 + "'PAZAR GECE YARISI İÇİN JAPON KORKU KUŞAĞI' or 'YAĞMURLU SONBAHAR İKİNDİSİ İÇİN DOĞU AVRUPA DRAMLARI' or 'SERİN KASIM AKŞAMI İÇİN İSKANDİNAV SUÇ SEÇKİSİ'. "
                 + "Never use generic labels like 'GAMZE'NİN SEÇİMİ', 'ÖNERİLER', or 'FİLMLER' alone, and never include numerical clock times.\n"
                 + "theme: the specific cinematic selection in 2-4 words without the time/place prefix (e.g. 'JAPON KORKU KUŞAĞI' or 'DOĞU AVRUPA DRAMLARI').\n"
-                + "Films: every one must clearly belong to the theme in the title (a viewer reading the title must nod at each "
-                + "film); dig deep beyond the obvious top-50 cliches—include acclaimed hidden gems, festival winners, international auteurs, and different eras (1960s-2025). Well rated (IMDb >= 7), different decades and countries, at most "
-                + "one per director, mostly films, a series only when it truly fits.";
-        String system = "You are a world-class film curator. Reply ONLY with compact JSON: "
+                + "Films: every single one must clearly belong to the theme in the title (a viewer reading the title must nod at each "
+                + "film); dig deep beyond the obvious top-50 cliches—blend 30% iconic cornerstones with 70% acclaimed hidden gems, festival winners, international auteurs, and varied eras (1955-2025). "
+                + "High quality only (IMDb >= 7.0), different decades and countries, strictly at most ONE per director and ONE per franchise/series, mostly feature films, a series only when it truly elevates the theme.";
+        String system = "You are a world-class Criterion/MUBI-caliber film curator. Reply ONLY with compact JSON: "
                 + "{\"category_title\":\"...\",\"theme\":\"...\",\"movies\":[{\"title\":\"original or international title\",\"year\":1999,\"tv\":false}]}";
-        LlmClient.Result r = LlmClient.generateQuick(ctx, system, request, 1200);
+        LlmClient.Result r = LlmClient.generateQuick(ctx, system, request, 1450);
         if (!r.success) return null;
         try {
             JSONObject o = LlmClient.extractJsonObject(r.text);
@@ -789,7 +838,7 @@ public final class MovieAssistant {
             }
             List<Movie> resolved = collect(jobs, askCount);
             List<Movie> freshPool = com.cinetv.launcher.service.ShowcaseHistory.filterFresh(ctx, resolved, askCount);
-            resolved = rerankAndDiversify(freshPool, max);
+            resolved = rerankAndDiversify(freshPool, max, taste);
             String rawTitle = o.optString("category_title", "");
             String theme = cleanShelfTitle(o.optString("theme", ""));
             String title = cleanShelfTitle(rawTitle);
@@ -810,35 +859,75 @@ public final class MovieAssistant {
         }
     }
 
+    /**
+     * Pure JVM-testable showcase quality gate: ensures every Vitrin DVD case has crisp poster artwork
+     * and meets the minimum editorial rating bar (allowing classics whose rating hasn't been hydrated yet).
+     */
+    public static boolean passesShowcaseQualityGate(Movie m, boolean requirePoster, double minRating) {
+        if (m == null) return false;
+        String title = m.coverTitle();
+        if (title == null || title.trim().isEmpty()) return false;
+        if (requirePoster && (m.posterUrl == null || m.posterUrl.trim().isEmpty())) return false;
+        double effRating = m.imdbScore > 0 ? m.imdbScore : m.rating;
+        if (effRating > 0 && effRating < minRating) return false;
+        return true;
+    }
 
     /**
-     * Cinephile showcase re-ranker & diversity interleaver:
+     * Cinephile showcase re-ranker & diversity interleaver (backward-compatible default without taste profile).
+     */
+    public static List<Movie> rerankAndDiversify(List<Movie> candidates, int max) {
+        return rerankAndDiversify(candidates, max, null);
+    }
+
+    /**
+     * Cinephile showcase re-ranker & multi-axis diversity interleaver:
      * <ul>
-     *   <li>Computes composite quality score from rating / IMDb / RT / Letterboxd + poster completeness.</li>
+     *   <li>Enforces strict quality gate (poster art completeness + minimum rating floor) and
+     *       suppresses already-watched titles to last-resort backfill.</li>
+     *   <li>Combines multi-source ratings (IMDb / RT / Letterboxd / TMDB), poster/backdrop polish,
+     *       classic balance, and bounded {@link com.cinetv.launcher.service.ShowcaseTasteProfile.TasteSnapshot} affinity.</li>
      *   <li>Enforces strict director and franchise-stem de-clustering (max 1 per director / series stem).</li>
      *   <li>Applies greedy Maximal Marginal Relevance (MMR) interleaving across decades and genres so
      *       adjacent DVD cases offer rich visual, tonal, and era variety.</li>
      * </ul>
      */
-    public static List<Movie> rerankAndDiversify(List<Movie> candidates, int max) {
+    public static List<Movie> rerankAndDiversify(
+            List<Movie> candidates, int max,
+            com.cinetv.launcher.service.ShowcaseTasteProfile.TasteSnapshot taste) {
         if (candidates == null || candidates.isEmpty() || max <= 0) return new ArrayList<>();
-        List<Movie> pool = new ArrayList<>();
+        List<Movie> primaryPool = new ArrayList<>();
+        List<Movie> fallbackPool = new ArrayList<>();
         Set<String> seenIds = new HashSet<>();
         for (Movie m : candidates) {
             if (m == null) continue;
             String key = m.imdbId != null && !m.imdbId.isEmpty() ? ("imdb:" + m.imdbId)
                     : (m.tmdbId > 0 ? ("tmdb:" + m.tmdbId)
                     : ("t:" + normalizeFranchiseStem(m.coverTitle()) + ":" + m.year));
-            if (seenIds.add(key)) pool.add(m);
-        }
-        if (pool.size() <= 1) return pool;
+            if (!seenIds.add(key)) continue;
 
-        List<Movie> selected = new ArrayList<>(Math.min(max, pool.size()));
+            boolean watched = taste != null && taste.isWatched(m);
+            boolean dismissed = taste != null && taste.isDismissed(m);
+            boolean qualityOk = passesShowcaseQualityGate(m, true, 6.0);
+            if (qualityOk && !watched && !dismissed) {
+                primaryPool.add(m);
+            } else if (m.posterUrl != null && !m.posterUrl.trim().isEmpty() && !dismissed) {
+                // Keep watched or slightly lower-rated items only as emergency backfill if primary pool is tiny
+                fallbackPool.add(m);
+            }
+        }
+        if (primaryPool.isEmpty() && !fallbackPool.isEmpty()) {
+            primaryPool.addAll(fallbackPool);
+            fallbackPool.clear();
+        }
+        if (primaryPool.size() <= 1 && fallbackPool.isEmpty()) return primaryPool;
+
+        List<Movie> selected = new ArrayList<>(Math.min(max, primaryPool.size() + fallbackPool.size()));
         Set<String> usedDirectors = new HashSet<>();
         Set<String> usedFranchises = new HashSet<>();
         java.util.Map<Integer, Integer> decadeCounts = new java.util.HashMap<>();
         java.util.Map<Integer, Integer> genreCounts = new java.util.HashMap<>();
-        List<Movie> remaining = new ArrayList<>(pool);
+        List<Movie> remaining = new ArrayList<>(primaryPool);
         List<Movie> deferred = new ArrayList<>();
 
         while (selected.size() < max && !remaining.isEmpty()) {
@@ -856,6 +945,9 @@ public final class MovieAssistant {
                     continue;
                 }
                 double score = baseQualityScore(m);
+                if (taste != null) {
+                    score += taste.affinityBonus(m);
+                }
                 int dec = decadeOf(m.year);
                 if (dec > 0) {
                     int dc = decadeCounts.containsKey(dec) ? decadeCounts.get(dec) : 0;
@@ -892,10 +984,13 @@ public final class MovieAssistant {
             if (pg > 0) genreCounts.put(pg, (genreCounts.containsKey(pg) ? genreCounts.get(pg) : 0) + 1);
         }
 
-        // Only if the candidate pool was too narrow to fill `max` without relaxing constraints, top up by quality
-        if (selected.size() < max && !deferred.isEmpty()) {
-            Collections.sort(deferred, (a, b) -> Double.compare(baseQualityScore(b), baseQualityScore(a)));
-            for (Movie m : deferred) {
+        // Only if the primary pool could not fill `max` without relaxing constraints, top up gently
+        if (selected.size() < max && (!deferred.isEmpty() || !fallbackPool.isEmpty())) {
+            List<Movie> extra = new ArrayList<>(deferred.size() + fallbackPool.size());
+            extra.addAll(deferred);
+            extra.addAll(fallbackPool);
+            Collections.sort(extra, (a, b) -> Double.compare(baseQualityScore(b), baseQualityScore(a)));
+            for (Movie m : extra) {
                 if (selected.size() >= max) break;
                 selected.add(m);
             }
@@ -903,13 +998,49 @@ public final class MovieAssistant {
         return selected;
     }
 
+    /**
+     * Center-outward spotlight arrangement for CineTV's 3D curved DVD stage:
+     * because the curved shelf opens focused on the CENTER slot ({@code size / 2}),
+     * places Rank #1 dead center, Rank #2 immediately to the right, Rank #3 immediately to the left,
+     * Rank #4 at {@code center + 2}, Rank #5 at {@code center - 2}, and so on—so the viewer's very
+     * first focal showcase trio are ALWAYS the strongest, highest-scoring masterpieces of the shelf.
+     */
+    public static List<Movie> arrangeForCurvedStage(List<Movie> ranked) {
+        if (ranked == null || ranked.size() <= 2) {
+            return ranked == null ? new ArrayList<>() : new ArrayList<>(ranked);
+        }
+        int n = ranked.size();
+        Movie[] arranged = new Movie[n];
+        int center = n / 2;
+        arranged[center] = ranked.get(0);
+        int right = center + 1;
+        int left = center - 1;
+        boolean placeRight = true;
+        for (int i = 1; i < n; i++) {
+            if (placeRight && right < n) {
+                arranged[right++] = ranked.get(i);
+            } else if (left >= 0) {
+                arranged[left--] = ranked.get(i);
+            } else if (right < n) {
+                arranged[right++] = ranked.get(i);
+            }
+            placeRight = !placeRight;
+        }
+        List<Movie> out = new ArrayList<>(n);
+        for (Movie m : arranged) {
+            if (m != null) out.add(m);
+        }
+        return out;
+    }
+
     private static double baseQualityScore(Movie m) {
         double rating = m.imdbScore > 0 ? m.imdbScore : (m.rating > 0 ? m.rating : 6.8);
         double score = rating;
         if (m.rtScore > 0) score += (m.rtScore - 65) * 0.015;
         if (m.letterboxdScore > 0) score += (m.letterboxdScore - 3.3) * 0.75;
-        // Prefer films with complete high-res poster art so every showcase DVD case is crisp
+        // Prefer films with complete high-res poster & backdrop art so every showcase DVD case & open view is crisp
         if (m.posterUrl != null && !m.posterUrl.trim().isEmpty()) score += 0.80;
+        if (m.backdropUrl != null && !m.backdropUrl.trim().isEmpty()) score += 0.18;
         // Gentle cinephile appreciation for pre-2012 classics so modern recency bias never dominates
         if (m.year >= 1950 && m.year <= 2011) score += 0.25;
         return score;

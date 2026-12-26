@@ -208,6 +208,7 @@ public final class WatchHistory {
             Prefs.get(ctx).edit().putString(LIST, out.toString()).remove(PENDING).apply();
         } catch (Throwable ignored) {
         }
+        ShowcaseTasteProfile.recordDismiss(ctx, m);
         notifyHome();
     }
 

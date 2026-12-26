@@ -1597,6 +1597,9 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
             List<Movie> got = null;
             try {
                 got = MovieCatalog.category(app, category, PerformanceProfile.shelfSize(app), spin);
+                if (got != null && !got.isEmpty()) {
+                    got = MovieAssistant.arrangeForCurvedStage(got);
+                }
             } catch (Throwable t) {
                 android.util.Log.w("CineTV", "Genre fetch failed: " + name + " -> " + t.getMessage());
             }
@@ -2132,8 +2135,10 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
                 // On low-RAM TVs (or when AI already returned >= 10 films), skip sequential similar() top-ups
                 // so the fresh shelf lands on screen immediately without extra HTTP round-trips.
                 int minDirect = PerformanceProfile.lowProfile(appCtx) ? 8 : 12;
-                final List<Movie> films = s == null ? null
+                List<Movie> filled = s == null ? null
                         : (s.movies != null && s.movies.size() >= minDirect ? s.movies : fillShelf(appCtx, s.movies, want));
+                final List<Movie> films = (filled != null && !filled.isEmpty())
+                        ? MovieAssistant.arrangeForCurvedStage(filled) : filled;
                 ui(() -> {
                     try {
                         // Drop any superseded or timed-out AI response so the shelf never double/triple refreshes
@@ -2227,15 +2232,46 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         if (base == null || base.isEmpty() || base.size() >= want) return base;
         List<Movie> out = new ArrayList<>(base);
         java.util.Set<String> seen = new java.util.HashSet<>();
-        for (Movie m : out) seen.add(shelfKey(m));
+        java.util.Set<String> usedFranchises = new java.util.HashSet<>();
+        java.util.Set<Integer> themeGenres = new java.util.HashSet<>();
+        for (Movie m : out) {
+            seen.add(shelfKey(m));
+            String stem = com.cinetv.launcher.service.ShowcaseHistory.franchiseStem(m.coverTitle());
+            if (!stem.isEmpty()) usedFranchises.add(stem);
+            if (m.genreIds != null) {
+                for (int g : m.genreIds) themeGenres.add(g);
+            }
+        }
+        com.cinetv.launcher.service.ShowcaseTasteProfile.TasteSnapshot taste =
+                com.cinetv.launcher.service.ShowcaseTasteProfile.snapshot(app);
         try {
-            for (int i = 0; i < base.size() && i < 4 && out.size() < want; i++) {
+            List<Movie> candidates = new ArrayList<>();
+            for (int i = 0; i < base.size() && i < 4 && candidates.size() < (want - out.size()) * 3; i++) {
                 Movie src = base.get(i);
                 for (Movie m : MovieCatalog.similar(app, src.tmdbId, src.type, src.title, want + 8)) {
-                    if (out.size() >= want) break;
-                    if (m.posterUrl == null || m.posterUrl.isEmpty()) continue;
+                    if (!MovieAssistant.passesShowcaseQualityGate(m, true, 6.0)) continue;
                     if (com.cinetv.launcher.service.ShowcaseHistory.wasRecentlyShown(app, m)) continue;
-                    if (seen.add(shelfKey(m))) out.add(m);
+                    if (taste.isWatched(m) || taste.isDismissed(m)) continue;
+                    String stem = com.cinetv.launcher.service.ShowcaseHistory.franchiseStem(m.coverTitle());
+                    if (!stem.isEmpty() && usedFranchises.contains(stem)) continue;
+                    if (!themeGenres.isEmpty() && m.genreIds != null && m.genreIds.length > 0) {
+                        boolean sharesGenre = false;
+                        for (int g : m.genreIds) {
+                            if (themeGenres.contains(g)) { sharesGenre = true; break; }
+                        }
+                        if (!sharesGenre) continue;
+                    }
+                    if (seen.add(shelfKey(m))) {
+                        candidates.add(m);
+                        if (!stem.isEmpty()) usedFranchises.add(stem);
+                    }
+                }
+            }
+            if (!candidates.isEmpty()) {
+                List<Movie> rankedExtra = MovieAssistant.rerankAndDiversify(candidates, want - out.size(), taste);
+                for (Movie m : rankedExtra) {
+                    if (out.size() >= want) break;
+                    out.add(m);
                 }
             }
         } catch (Throwable t) {
@@ -2488,7 +2524,8 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
 
         background(() -> {
             try {
-                List<Movie> list = fillShelf(app, MovieCatalog.category(app, cat, PerformanceProfile.shelfSize(app), shelfSpin), PerformanceProfile.shelfSize(app));
+                List<Movie> raw = fillShelf(app, MovieCatalog.category(app, cat, PerformanceProfile.shelfSize(app), shelfSpin), PerformanceProfile.shelfSize(app));
+                final List<Movie> list = (raw != null && !raw.isEmpty()) ? MovieAssistant.arrangeForCurvedStage(raw) : raw;
                 ui(() -> {
                     if (activeCategoryGen == reqGen) isCategoryLoading = false;
                     if (reqGen != shelfLoadGen) return;
@@ -2662,6 +2699,7 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
 
     private void launchFilm(final Movie m, final boolean preferResume) {
         com.cinetv.launcher.service.WatchHistory.noteLaunch(this, m);
+        com.cinetv.launcher.service.ShowcaseTasteProfile.recordWatch(this, m);
         doLaunchFilm(m, preferResume);
     }
 
@@ -2817,6 +2855,7 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         if (android.os.SystemClock.elapsedRealtime() < shelfOkGuardUntilMs) return;
         handler.removeCallbacks(proactiveDwellRunnable);
         com.cinetv.launcher.ai.EmaLightningTts.stop();
+        com.cinetv.launcher.service.ShowcaseTasteProfile.recordInspect(this, m);
         final Context appCtx = getApplicationContext();
         final Runnable launch = () -> {
             if (com.cinetv.launcher.service.Creator.isSessiz(m)) {
@@ -3529,7 +3568,12 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         }
         home.showBubble(m.title + " benzeri filmler aranıyor...", false, 3000);
         new Thread(() -> {
-            List<MovieCatalog.Movie> sim = MovieCatalog.similar(MainActivity.this, m.tmdbId, m.type, m.title, 24);
+            final Context appCtx = getApplicationContext();
+            int want = PerformanceProfile.shelfSize(appCtx);
+            List<MovieCatalog.Movie> rawSim = MovieCatalog.similar(MainActivity.this, m.tmdbId, m.type, m.title, Math.max(24, want + 8));
+            List<MovieCatalog.Movie> rankedSim = MovieAssistant.rerankAndDiversify(
+                    rawSim, want, com.cinetv.launcher.service.ShowcaseTasteProfile.snapshot(appCtx));
+            final List<MovieCatalog.Movie> sim = MovieAssistant.arrangeForCurvedStage(rankedSim);
             runOnUiThread(() -> {
                 if (sim != null && !sim.isEmpty()) {
                     showSimilarOnTv((m.title + " BENZERİ FİLMLER").toUpperCase(Locale.getDefault()), sim);

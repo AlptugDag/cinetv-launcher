@@ -845,6 +845,12 @@ public class PosterShelf extends FrameLayout {
     }
 
     @Override
+    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        super.onSizeChanged(w, h, oldw, oldh);
+        if (w > 0 && h > 0) layoutCases();
+    }
+
+    @Override
     protected void onLayout(boolean changed, int l, int t, int r, int b) {
         super.onLayout(changed, l, t, r, b);
         layoutCases();
@@ -1486,21 +1492,26 @@ public class PosterShelf extends FrameLayout {
     private void layoutCases() {
         int w = getWidth(), h = getHeight();
         int n = cases.size();
-        if (w == 0 || n == 0) return;
-        ensureHoverArray(n);
+        if (w == 0 || h == 0) return;
         if (focusBlendAnim != null && !focusBlendAnim.isRunning()) {
             focusBlend = hasFocus() ? 1f : 0f;
         }
         float fb = Math.max(0f, Math.min(1.06f, focusBlend));
         float fbClamped = Math.max(0f, Math.min(1f, fb));
+        int layoutCount = n > 0 ? n : Math.max(16, PerformanceProfile.shelfSize(getContext()));
+        computeShelfSteps(w, layoutCount, fbClamped, riffleEnv, tmpSteps);
+        float step1 = tmpSteps[0];
+        float stepN = tmpSteps[1];
+        if (n == 0) {
+            updateShelfFurniture(w, h, step1, stepN);
+            return;
+        }
+        ensureHoverArray(n);
         boolean focused = hasFocus() || fbClamped > 0.02f;
         float anchor = w * 0.5f;
         boolean light = PerformanceProfile.gpuLimited(getContext());
         float range = circular ? Math.min(VISIBLE_RANGE, n / 2f) : VISIBLE_RANGE;
         int perSide = circular ? Math.max(1, (n - 1) / 2) : VISIBLE_RANGE;
-        computeShelfSteps(w, n, fbClamped, riffleEnv, tmpSteps);
-        float step1 = tmpSteps[0];
-        float stepN = tmpSteps[1];
 
         compute3dSway(swayState);
 
@@ -1710,35 +1721,44 @@ public class PosterShelf extends FrameLayout {
     private boolean lastFurnSpatial, lastFurnAsCases;
     private View lastFurnView;
 
+    /**
+     * Pure helper: symmetric slot count per side needed so the curved shelf extends smoothly
+     * past both left and right viewport edges regardless of how many films are currently loaded.
+     */
+    public static int computeShelfCurveSlots(int shelfWidth, float step1, float stepN, float bleed) {
+        float halfNeed = Math.max(1f, shelfWidth * 0.5f + Math.max(0f, bleed));
+        float safeStepN = Math.max(1f, stepN);
+        int needed = 1 + (int) Math.ceil(Math.max(0f, halfNeed - step1) / safeStepN);
+        return Math.max(6, Math.min(16, needed));
+    }
+
     private void updateShelfFurniture(int w, int h, float step1, float stepN) {
         if (!(setBack instanceof ShelfSet.Layer)) return;
         ShelfSet.Layer shelf = (ShelfSet.Layer) setBack;
-        int n = cases.size();
-        if (n == 0 || w == 0 || h == 0) return;
+        if (w == 0 || h == 0) return;
 
         float anchor = w * 0.5f;
-        int perSide = circular ? Math.max(1, (n - 1) / 2) : VISIBLE_RANGE;
-        if (w == lastFurnW && h == lastFurnH && perSide == lastFurnPerSide
+        float bleed = Math.max(UiKit.pxf(320f), w * 0.18f);
+        int maxSlots = computeShelfCurveSlots(w, step1, stepN, bleed);
+        if (w == lastFurnW && h == lastFurnH && maxSlots == lastFurnPerSide
                 && Math.abs(step1 - lastFurnStep1) <= 0.5f && Math.abs(stepN - lastFurnStepN) <= 0.5f
                 && spatial == lastFurnSpatial && asCases == lastFurnAsCases && setBack == lastFurnView) {
             return;
         }
         lastFurnW = w;
         lastFurnH = h;
-        lastFurnPerSide = perSide;
+        lastFurnPerSide = maxSlots;
         lastFurnStep1 = step1;
         lastFurnStepN = stepN;
         lastFurnSpatial = spatial;
         lastFurnAsCases = asCases;
         lastFurnView = setBack;
 
-        // Clamp maxSlots to <= 16 so tmpCaseX/Y (36) and shelfCurveX/Y (40) can never overflow even after appendMovies.
-        int maxSlots = Math.min(16, Math.max(1, Math.min(perSide, movies.isEmpty() ? perSide : Math.max(1, movies.size() / 2))));
         int count = 0;
 
-        // Sample slots strictly across the visible DVD cases (-maxSlots .. -1)
+        // Sample full-bleed curved slots symmetrically across the entire screen width (-maxSlots .. -1)
         for (int s = -maxSlots; s <= -1; s++) {
-            computeSlotContact(w, h, s, step1, stepN, perSide, tmpPt);
+            computeSlotContact(w, h, s, step1, stepN, maxSlots, tmpPt);
             tmpCaseX[count] = tmpPt[0];
             tmpCaseY[count] = tmpPt[1] + UiKit.pxf(3.5f);
             count++;
@@ -1751,36 +1771,36 @@ public class PosterShelf extends FrameLayout {
         tmpCaseY[count] = centerApexY;
         count++;
 
-        // Sample slots strictly across the visible DVD cases (+1 .. +maxSlots)
+        // Sample full-bleed curved slots symmetrically across the entire screen width (+1 .. +maxSlots)
         for (int s = 1; s <= maxSlots; s++) {
-            computeSlotContact(w, h, s, step1, stepN, perSide, tmpPt);
+            computeSlotContact(w, h, s, step1, stepN, maxSlots, tmpPt);
             tmpCaseX[count] = tmpPt[0];
             tmpCaseY[count] = tmpPt[1] + UiKit.pxf(3.5f);
             count++;
         }
 
-        // Terminate the shelf cleanly right at the outermost DVD case edges (no wide overshoot beyond the boxes)
+        // Guarantee full edge-to-edge bleed past both screen sides so the shelf is never cut off on left or right
         float endPad = Math.max(UiKit.pxf(22f), caseW * 0.44f);
         int outCount = 0;
 
-        // 1. Left case-flush end cap
-        float leftEndX = tmpCaseX[0] - endPad;
+        // 1. Left full-bleed extension
+        float leftEndX = Math.min(tmpCaseX[0] - endPad, -bleed);
         float slopeL = (tmpCaseY[1] - tmpCaseY[0]) / Math.max(1f, tmpCaseX[1] - tmpCaseX[0]);
         float yEdgeL = tmpCaseY[0] + slopeL * (leftEndX - tmpCaseX[0]);
         shelfCurveX[outCount] = leftEndX;
         shelfCurveY[outCount] = yEdgeL;
         outCount++;
 
-        // 2. Interior points
+        // 2. Interior curved points
         for (int i = 0; i < count; i++) {
             shelfCurveX[outCount] = tmpCaseX[i];
             shelfCurveY[outCount] = tmpCaseY[i];
             outCount++;
         }
 
-        // 3. Right case-flush end cap
+        // 3. Right full-bleed extension
         int last = count - 1;
-        float rightEndX = tmpCaseX[last] + endPad;
+        float rightEndX = Math.max(tmpCaseX[last] + endPad, w + bleed);
         float slopeR = (tmpCaseY[last] - tmpCaseY[last - 1]) / Math.max(1f, tmpCaseX[last] - tmpCaseX[last - 1]);
         float yEdgeR = tmpCaseY[last] + slopeR * (rightEndX - tmpCaseX[last]);
         shelfCurveX[outCount] = rightEndX;

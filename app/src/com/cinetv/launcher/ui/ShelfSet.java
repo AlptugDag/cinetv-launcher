@@ -248,34 +248,40 @@ final class ShelfSet {
             refractionPath.reset();
             neonTubePath.reset();
 
+            final float[] drawX;
+            final float[] drawY;
+            final int drawCount;
             if (ptCount < 2) {
-                float fl = h * 0.78f;
-                cachedMinFloor = fl;
-                cachedMaxFloor = fl;
-                cachedCenterFloor = fl;
+                // Immediate full-bleed arched fallback so frame 1 is ALWAYS curved ("bombeli"), never flat.
+                int synthCount = 15;
+                drawX = new float[synthCount];
+                drawY = new float[synthCount];
                 float startX = -lb, endX = w + rb;
-                wallShadowPath.addRect(startX, fl - deckDepth - wallShadowH, endX, fl - deckDepth, Path.Direction.CW);
-                deckPath.addRect(startX, fl - deckDepth, endX, fl, Path.Direction.CW);
-                rimPath.moveTo(startX, fl); rimPath.lineTo(endX, fl);
-                fasciaPath.addRect(startX, fl, endX, fl + nosingH, Path.Direction.CW);
-                moldingPath.moveTo(startX, fl + nosingH - UiKit.pxf(2.0f)); moldingPath.lineTo(endX, fl + nosingH - UiKit.pxf(2.0f));
-                undercutPath.moveTo(startX, fl + nosingH); undercutPath.lineTo(endX, fl + nosingH);
-                dropShadowPath.addRect(startX, fl + nosingH, endX, fl + nosingH + shadowH, Path.Direction.CW);
-                contactShadowPath.addRect(startX, fl - contactH, endX, fl, Path.Direction.CW);
-                grain1Path.moveTo(startX, fl - deckDepth * 0.72f); grain1Path.lineTo(endX, fl - deckDepth * 0.72f);
-                grain2Path.moveTo(startX, fl - deckDepth * 0.46f); grain2Path.lineTo(endX, fl - deckDepth * 0.46f);
-                grain3Path.moveTo(startX, fl - deckDepth * 0.22f); grain3Path.lineTo(endX, fl - deckDepth * 0.22f);
-                refractionPath.moveTo(startX, fl - deckDepth * 0.10f); refractionPath.lineTo(endX, fl - deckDepth * 0.10f);
-                neonTubePath.moveTo(startX, fl + nosingH + UiKit.pxf(1.0f)); neonTubePath.lineTo(endX, fl + nosingH + UiKit.pxf(1.0f));
-                return true;
+                float centerX = w * 0.5f;
+                float maxHalf = Math.max(1f, Math.max(centerX - startX, endX - centerX));
+                float centerFloor = h * 0.5f + UiKit.pxf(5f) + caseH * 0.435f + UiKit.pxf(6f);
+                float archRise = Math.max(UiKit.pxf(14f), caseH * 0.048f);
+                for (int i = 0; i < synthCount; i++) {
+                    float t = i / (float) (synthCount - 1);
+                    float x = startX + (endX - startX) * t;
+                    float norm = Math.min(1f, Math.abs(x - centerX) / maxHalf);
+                    float rise = (float) Math.sin(norm * Math.PI * 0.5) * archRise;
+                    drawX[i] = x;
+                    drawY[i] = centerFloor - rise;
+                }
+                drawCount = synthCount;
+            } else {
+                drawX = ptsX;
+                drawY = ptsY;
+                drawCount = ptCount;
             }
 
-            float minF = ptsY[0], maxF = ptsY[0];
+            float minF = drawY[0], maxF = drawY[0];
             float maxDist = Math.max(1f, w * 0.5f + Math.max(lb, rb));
-            for (int i = 0; i < ptCount; i++) {
-                if (ptsY[i] < minF) minF = ptsY[i];
-                if (ptsY[i] > maxF) maxF = ptsY[i];
-                float dX = Math.abs(ptsX[i] - w * 0.5f);
+            for (int i = 0; i < drawCount; i++) {
+                if (drawY[i] < minF) minF = drawY[i];
+                if (drawY[i] > maxF) maxF = drawY[i];
+                float dX = Math.abs(drawX[i] - w * 0.5f);
                 float norm = Math.min(1f, dX / maxDist);
                 float persp = 1.0f - 0.65f * (norm * norm);
 
@@ -285,84 +291,84 @@ final class ShelfSet {
                 float curContactH = contactH * (0.40f + 0.60f * persp);
                 float curWallShadowH = wallShadowH * (0.45f + 0.55f * persp);
 
-                tmpDeckBackY[i] = ptsY[i] - curDeckD;
+                tmpDeckBackY[i] = drawY[i] - curDeckD;
                 tmpWallShadowY[i] = tmpDeckBackY[i] - curWallShadowH;
-                tmpNosingBotY[i] = ptsY[i] + curNosingH;
-                tmpMoldingY[i] = ptsY[i] + curNosingH - UiKit.pxf(2.0f);
+                tmpNosingBotY[i] = drawY[i] + curNosingH;
+                tmpMoldingY[i] = drawY[i] + curNosingH - UiKit.pxf(2.0f);
                 tmpDropShadowY[i] = tmpNosingBotY[i] + curShadowH;
-                tmpContactShadowY[i] = ptsY[i] - curContactH;
+                tmpContactShadowY[i] = drawY[i] - curContactH;
 
-                tmpGrain1Y[i] = ptsY[i] - curDeckD * 0.74f;
-                tmpGrain2Y[i] = ptsY[i] - curDeckD * 0.48f;
-                tmpGrain3Y[i] = ptsY[i] - curDeckD * 0.24f;
-                tmpRefractionY[i] = ptsY[i] - curDeckD * 0.12f;
+                tmpGrain1Y[i] = drawY[i] - curDeckD * 0.74f;
+                tmpGrain2Y[i] = drawY[i] - curDeckD * 0.48f;
+                tmpGrain3Y[i] = drawY[i] - curDeckD * 0.24f;
+                tmpRefractionY[i] = drawY[i] - curDeckD * 0.12f;
             }
             cachedMinFloor = minF;
             cachedMaxFloor = maxF;
-            cachedCenterFloor = ptsY[ptCount / 2];
+            cachedCenterFloor = drawY[drawCount / 2];
 
             // Wall contact shadow
-            wallShadowPath.moveTo(ptsX[0], tmpWallShadowY[0]);
-            buildSmoothCurveForward(wallShadowPath, ptsX, tmpWallShadowY, ptCount);
-            wallShadowPath.lineTo(ptsX[ptCount - 1], tmpDeckBackY[ptCount - 1]);
-            buildSmoothCurveReverse(wallShadowPath, ptsX, tmpDeckBackY, ptCount);
+            wallShadowPath.moveTo(drawX[0], tmpWallShadowY[0]);
+            buildSmoothCurveForward(wallShadowPath, drawX, tmpWallShadowY, drawCount);
+            wallShadowPath.lineTo(drawX[drawCount - 1], tmpDeckBackY[drawCount - 1]);
+            buildSmoothCurveReverse(wallShadowPath, drawX, tmpDeckBackY, drawCount);
             wallShadowPath.close();
 
             // 1. Deck polygon
-            deckPath.moveTo(ptsX[0], tmpDeckBackY[0]);
-            buildSmoothCurveForward(deckPath, ptsX, tmpDeckBackY, ptCount);
-            deckPath.lineTo(ptsX[ptCount - 1], ptsY[ptCount - 1]);
-            buildSmoothCurveReverse(deckPath, ptsX, ptsY, ptCount);
+            deckPath.moveTo(drawX[0], tmpDeckBackY[0]);
+            buildSmoothCurveForward(deckPath, drawX, tmpDeckBackY, drawCount);
+            deckPath.lineTo(drawX[drawCount - 1], drawY[drawCount - 1]);
+            buildSmoothCurveReverse(deckPath, drawX, drawY, drawCount);
             deckPath.close();
 
             // 2. Rim catch line
-            rimPath.moveTo(ptsX[0], ptsY[0]);
-            buildSmoothCurveForward(rimPath, ptsX, ptsY, ptCount);
+            rimPath.moveTo(drawX[0], drawY[0]);
+            buildSmoothCurveForward(rimPath, drawX, drawY, drawCount);
 
             // 3. Fascia nosing
-            fasciaPath.moveTo(ptsX[0], ptsY[0]);
-            buildSmoothCurveForward(fasciaPath, ptsX, ptsY, ptCount);
-            fasciaPath.lineTo(ptsX[ptCount - 1], tmpNosingBotY[ptCount - 1]);
-            buildSmoothCurveReverse(fasciaPath, ptsX, tmpNosingBotY, ptCount);
+            fasciaPath.moveTo(drawX[0], drawY[0]);
+            buildSmoothCurveForward(fasciaPath, drawX, drawY, drawCount);
+            fasciaPath.lineTo(drawX[drawCount - 1], tmpNosingBotY[drawCount - 1]);
+            buildSmoothCurveReverse(fasciaPath, drawX, tmpNosingBotY, drawCount);
             fasciaPath.close();
 
             // 4. Molding line
-            moldingPath.moveTo(ptsX[0], tmpMoldingY[0]);
-            buildSmoothCurveForward(moldingPath, ptsX, tmpMoldingY, ptCount);
+            moldingPath.moveTo(drawX[0], tmpMoldingY[0]);
+            buildSmoothCurveForward(moldingPath, drawX, tmpMoldingY, drawCount);
 
             // 5. Undercut line
-            undercutPath.moveTo(ptsX[0], tmpNosingBotY[0]);
-            buildSmoothCurveForward(undercutPath, ptsX, tmpNosingBotY, ptCount);
+            undercutPath.moveTo(drawX[0], tmpNosingBotY[0]);
+            buildSmoothCurveForward(undercutPath, drawX, tmpNosingBotY, drawCount);
 
             // 6. Drop shadow polygon
-            dropShadowPath.moveTo(ptsX[0], tmpNosingBotY[0]);
-            buildSmoothCurveForward(dropShadowPath, ptsX, tmpNosingBotY, ptCount);
-            dropShadowPath.lineTo(ptsX[ptCount - 1], tmpDropShadowY[ptCount - 1]);
-            buildSmoothCurveReverse(dropShadowPath, ptsX, tmpDropShadowY, ptCount);
+            dropShadowPath.moveTo(drawX[0], tmpNosingBotY[0]);
+            buildSmoothCurveForward(dropShadowPath, drawX, tmpNosingBotY, drawCount);
+            dropShadowPath.lineTo(drawX[drawCount - 1], tmpDropShadowY[drawCount - 1]);
+            buildSmoothCurveReverse(dropShadowPath, drawX, tmpDropShadowY, drawCount);
             dropShadowPath.close();
 
             // 7. Contact shadow under DVD cases
-            contactShadowPath.moveTo(ptsX[0], tmpContactShadowY[0]);
-            buildSmoothCurveForward(contactShadowPath, ptsX, tmpContactShadowY, ptCount);
-            contactShadowPath.lineTo(ptsX[ptCount - 1], ptsY[ptCount - 1]);
-            buildSmoothCurveReverse(contactShadowPath, ptsX, ptsY, ptCount);
+            contactShadowPath.moveTo(drawX[0], tmpContactShadowY[0]);
+            buildSmoothCurveForward(contactShadowPath, drawX, tmpContactShadowY, drawCount);
+            contactShadowPath.lineTo(drawX[drawCount - 1], drawY[drawCount - 1]);
+            buildSmoothCurveReverse(contactShadowPath, drawX, drawY, drawCount);
             contactShadowPath.close();
 
             // 8. Procedural grain & refraction paths
-            grain1Path.moveTo(ptsX[0], tmpGrain1Y[0]);
-            buildSmoothCurveForward(grain1Path, ptsX, tmpGrain1Y, ptCount);
+            grain1Path.moveTo(drawX[0], tmpGrain1Y[0]);
+            buildSmoothCurveForward(grain1Path, drawX, tmpGrain1Y, drawCount);
 
-            grain2Path.moveTo(ptsX[0], tmpGrain2Y[0]);
-            buildSmoothCurveForward(grain2Path, ptsX, tmpGrain2Y, ptCount);
+            grain2Path.moveTo(drawX[0], tmpGrain2Y[0]);
+            buildSmoothCurveForward(grain2Path, drawX, tmpGrain2Y, drawCount);
 
-            grain3Path.moveTo(ptsX[0], tmpGrain3Y[0]);
-            buildSmoothCurveForward(grain3Path, ptsX, tmpGrain3Y, ptCount);
+            grain3Path.moveTo(drawX[0], tmpGrain3Y[0]);
+            buildSmoothCurveForward(grain3Path, drawX, tmpGrain3Y, drawCount);
 
-            refractionPath.moveTo(ptsX[0], tmpRefractionY[0]);
-            buildSmoothCurveForward(refractionPath, ptsX, tmpRefractionY, ptCount);
+            refractionPath.moveTo(drawX[0], tmpRefractionY[0]);
+            buildSmoothCurveForward(refractionPath, drawX, tmpRefractionY, drawCount);
 
-            neonTubePath.moveTo(ptsX[0], tmpNosingBotY[0] + UiKit.pxf(1.0f));
-            buildSmoothCurveForward(neonTubePath, ptsX, tmpNosingBotY, ptCount);
+            neonTubePath.moveTo(drawX[0], tmpNosingBotY[0] + UiKit.pxf(1.0f));
+            buildSmoothCurveForward(neonTubePath, drawX, tmpNosingBotY, drawCount);
             return true;
         }
 

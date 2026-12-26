@@ -1313,9 +1313,9 @@ public class HomeScreen {
                         startX + bandW, h,
                         new int[]{
                                 Color.TRANSPARENT,
-                                Color.argb(26, 255, 255, 255),
-                                Color.argb(150, 255, 255, 255),
-                                Color.argb(26, 255, 255, 255),
+                                Color.argb(18, 255, 255, 255),
+                                Color.argb(92, 255, 255, 255),
+                                Color.argb(18, 255, 255, 255),
                                 Color.TRANSPARENT
                         },
                         new float[]{0f, 0.34f, 0.50f, 0.66f, 1f},
@@ -1399,8 +1399,8 @@ public class HomeScreen {
             canvas.drawText("Cine", startX, textBaseline, glowTp);
             canvas.drawText("TV", tvX, textBaseline, glowTp);
 
-            glowTp.setColor(Color.argb(120, 255, 30, 30));
-            glowTp.setShadowLayer(UiKit.pxf(26f), 0f, 0f, Color.argb(165, 255, 30, 30));
+            glowTp.setColor(Color.argb(72, 255, 30, 30));
+            glowTp.setShadowLayer(UiKit.pxf(20f), 0f, 0f, Color.argb(88, 255, 30, 30));
             canvas.drawText("TV", tvX, textBaseline, glowTp);
             glowTp.clearShadowLayer();
 
@@ -1447,7 +1447,7 @@ public class HomeScreen {
         f.setVisibility(View.GONE);
         f.setClickable(true);
 
-        // Child 0: 60fps photorealistic 3D Hollywood studio stage (crimson backlight, volumetric beams, 3D floor & 3D gimbal rings)
+        // Child 0: Photorealistic dark basalt cinema studio stage with slow 65mm dolly & subtle crimson portal light
         CinematicSplashView cinema = new CinematicSplashView(ctx);
         f.addView(cinema, match());
 
@@ -1481,13 +1481,13 @@ public class HomeScreen {
                 android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
                 new int[]{
                         Color.TRANSPARENT,
-                        Color.argb(95, 226, 232, 240),
-                        Color.argb(235, 255, 30, 30),
-                        Color.argb(95, 226, 232, 240),
+                        Color.argb(46, 226, 232, 240),
+                        Color.argb(155, 255, 30, 30),
+                        Color.argb(46, 226, 232, 240),
                         Color.TRANSPARENT
                 });
         rule.setBackground(ruleGrad);
-        LinearLayout.LayoutParams ruleLp = new LinearLayout.LayoutParams(UiKit.px(148), Math.max(2, UiKit.px(2)));
+        LinearLayout.LayoutParams ruleLp = new LinearLayout.LayoutParams(UiKit.px(128), Math.max(1, UiKit.px(1)));
         ruleLp.gravity = Gravity.CENTER_HORIZONTAL;
         ruleLp.topMargin = UiKit.px(8);
         ruleLp.bottomMargin = UiKit.px(12);
