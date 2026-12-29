@@ -40,22 +40,29 @@ public final class RelayHost {
     /** The engine was shut down to free memory while another app was in front; Home brings it back. */
     private static volatile boolean stoppedForMemory;
     private static volatile long lastActivityMs;
-    /** Keep Relay WebView alive without pausing JS while a phone used it within the last 45 minutes. */
+    /** Keep Relay WebView alive without pausing JS whenever a phone used the remote within 45 minutes. */
     static final long ACTIVE_SESSION_GRACE_MS = 45 * 60_000L;
-    /** On ultra-low-RAM TVs under critical memory pressure, only keep the heavy Chromium WebView if used within 12 min. */
-    static final long CRITICAL_ULTRA_LOW_GRACE_MS = 12 * 60_000L;
+    /** Even under critical OOM trim on ultra-low-RAM TVs, keep Relay alive if a phone connected within 45 min. */
+    static final long CRITICAL_ULTRA_LOW_GRACE_MS = 45 * 60_000L;
+    /** Remember paired remote users for 14 days so Relay stays reachable inside YouTube/Nuvio/other apps. */
+    static final long PAIRED_WINDOW_MS = 14L * 24 * 3600_000L;
 
     /**
      * Pure testable policy: returns true when the Relay WebView must remain running (and never paused)
-     * so mobile remote connections do not drop while switching into or out of apps like Nuvio or YouTube,
-     * while still tearing down an idle 50-80 MB WebView under critical memory pressure on ultra-low-RAM TVs.
+     * so mobile remote connections ALWAYS succeed while inside YouTube, Nuvio, Netflix, or any other app.
+     * During normal background app switching ({@code criticalTrim == false}), Relay is NEVER torn down.
+     * Only under a genuine critical OOM trim ({@code criticalTrim == true}) on an ultra-low-RAM TV with
+     * no recent phone usage may the WebView be released.
      */
     public static boolean shouldKeepAliveOnMemoryTrim(long nowMs, long lastUsedMs, boolean ultraLowRam, boolean criticalTrim) {
-        long grace = (ultraLowRam && criticalTrim) ? CRITICAL_ULTRA_LOW_GRACE_MS : ACTIVE_SESSION_GRACE_MS;
+        if (!criticalTrim) {
+            return true;
+        }
+        long grace = ultraLowRam ? CRITICAL_ULTRA_LOW_GRACE_MS : ACTIVE_SESSION_GRACE_MS;
         if (lastUsedMs > 0L && nowMs >= lastUsedMs && (nowMs - lastUsedMs) < grace) {
             return true;
         }
-        return !ultraLowRam && !criticalTrim;
+        return !ultraLowRam;
     }
 
     private static long latestUsedTimestamp(Context ctx) {
@@ -63,29 +70,41 @@ public final class RelayHost {
         return Math.max(lastActivityMs, prefUsed);
     }
 
+    /** Records phone remote activity (LAN or Relay) so Relay stays warm across background app transitions. */
+    public static void notePhoneActive(Context ctx) {
+        long now = System.currentTimeMillis();
+        long prev = lastActivityMs;
+        lastActivityMs = now;
+        if (ctx != null && (now - prev) > 30_000L) {
+            try {
+                Prefs.get(ctx.getApplicationContext()).edit().putLong(USED_AT, now).apply();
+            } catch (Throwable ignored) {}
+        }
+    }
+
     /**
-     * Only tears down an idle (>45 min unused) Relay WebView under extreme memory pressure on ultra-low-RAM TVs.
-     * Never calls {@code web.onPause()} on an active session because pausing WebView JS halts WebRTC DataChannel
-     * heartbeats and causes the mobile remote to disconnect whenever the viewer opens or leaves an app.
+     * Only tears down an idle (>45 min unused) Relay WebView under extreme OOM memory pressure on ultra-low-RAM TVs.
+     * Never calls {@code web.pauseTimers()} (which is process-wide in Android WebView!) and never tears down
+     * Relay during normal app switches into YouTube/Nuvio.
      */
     public static void stopForMemory() {
         stopForMemory(false);
     }
 
     public static void stopForMemory(final boolean criticalTrim) {
+        if (!criticalTrim) return;
         main.post(() -> {
             if (web == null) return;
             try {
                 boolean ultraLow = app != null && com.cinetv.launcher.device.PerformanceProfile.ultraLowRam(app);
                 long lastUsed = latestUsedTimestamp(app);
-                if (shouldKeepAliveOnMemoryTrim(System.currentTimeMillis(), lastUsed, ultraLow, criticalTrim)) {
+                if (shouldKeepAliveOnMemoryTrim(System.currentTimeMillis(), lastUsed, ultraLow, true)) {
                     return;
                 }
                 stoppedForMemory = true;
                 web.stopLoading();
                 web.loadUrl("about:blank");
                 web.onPause();
-                web.pauseTimers();
                 web.destroy();
                 web = null;
             } catch (Throwable ignored) {
@@ -112,19 +131,24 @@ public final class RelayHost {
         });
     }
 
-    /** Ensures the Relay bridge is up (even when CineTV is behind another app) if a phone used Relay recently. */
+    /** Ensures the Relay bridge is up (even when CineTV is behind YouTube/Nuvio/any app). */
     public static void ensureRunning(Context ctx) {
         if (ctx == null) return;
         final Context a = ctx.getApplicationContext();
         app = a;
-        if (!isRecentlyPaired(a) && !stoppedForMemory) return;
-        resumeIfStopped(a);
+        if (web != null || stoppedForMemory || isRecentlyPaired(a)
+                || !com.cinetv.launcher.device.PerformanceProfile.ultraLowRam(a)) {
+            resumeIfStopped(a);
+            if (web == null && !com.cinetv.launcher.device.PerformanceProfile.ultraLowRam(a)) {
+                start(a);
+            }
+        }
     }
 
     private static boolean isRecentlyPaired(Context ctx) {
         if (ctx == null) return false;
         long used = latestUsedTimestamp(ctx);
-        return used > 0L && (System.currentTimeMillis() - used) < 14L * 24 * 3600_000L;
+        return used > 0L && (System.currentTimeMillis() - used) < PAIRED_WINDOW_MS;
     }
 
     private static Context app;
@@ -160,24 +184,20 @@ public final class RelayHost {
     }
 
     /**
-     * After start-up: on normal TVs starts in 12 s when used within 14 days; on ultra-low-RAM TVs only
-     * auto-spawns the heavy Chromium WebView if Relay was actually used within the last 24 hours (LAN
-     * TvWebRemoteServer stays on immediately using ~200 KB with zero WebView).
+     * After start-up: starts Relay reliably whether Home or another app (YouTube/Nuvio) is in front,
+     * so paired phones can always connect over WebRTC Relay from anywhere.
      */
     public static void startLater(Context ctx) {
         final Context a = ctx.getApplicationContext();
         app = a;
         boolean ultraLow = com.cinetv.launcher.device.PerformanceProfile.ultraLowRam(a);
-        boolean recent = ultraLow ? isRecentlyPaired(a, 24L * 3600_000L) : isRecentlyPaired(a);
+        boolean recent = isRecentlyPaired(a);
         if (recent) {
-            main.postDelayed(() -> {
-                if (ultraLow && !com.cinetv.launcher.MainActivity.isInFront()) return;
-                start(a);
-            }, ultraLow ? 25_000L : 12_000L);
+            main.postDelayed(() -> start(a), ultraLow ? 14_000L : 8_000L);
             return;
         }
-        long wait = Math.max(40_000L, 120_000L - android.os.SystemClock.elapsedRealtime());
-        if (!com.cinetv.launcher.device.PerformanceProfile.lowMemory(a)) {
+        long wait = Math.max(30_000L, 90_000L - android.os.SystemClock.elapsedRealtime());
+        if (!ultraLow) {
             main.postDelayed(() -> start(a), wait);
         }
     }
@@ -186,6 +206,7 @@ public final class RelayHost {
     public static void start(Context ctx) {
         app = ctx.getApplicationContext();
         main.post(() -> {
+            stoppedForMemory = false;
             if (web != null) {
                 try {
                     web.onResume();
@@ -199,6 +220,8 @@ public final class RelayHost {
                 WebSettings s = w.getSettings();
                 s.setJavaScriptEnabled(true);
                 s.setDomStorageEnabled(true);
+                w.onResume();
+                w.resumeTimers();
                 w.setWebViewClient(new WebViewClient() {
                     @Override
                     @android.annotation.TargetApi(26)

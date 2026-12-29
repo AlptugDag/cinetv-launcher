@@ -82,6 +82,7 @@ public class TvKeyInterceptorService extends AccessibilityService {
     private static volatile long lastHomeKeyAt = -60_000L;
     private volatile long lastInstallerAutoClickAt = 0L;
     private volatile long lastUserKeyWallMs = 0L;
+    private volatile long lastRemoteHealthCheckAt = 0L;
 
     /** Marks an explicit user Home request (physical remote, mobile web remote, or setup completion). */
     public static void onExplicitHomeRequested(Context ctx) {
@@ -1610,15 +1611,19 @@ public class TvKeyInterceptorService extends AccessibilityService {
         if (isNuvioApp(pkg) || isYouTubeApp(pkg)) {
             markMediaAppActive(this, pkg);
         }
-        if (isNuvioApp(pkg)) {
-            // Keep the lightweight mobile remote server + active Relay bridge reachable inside Nuvio on ALL TVs.
-            try {
-                com.cinetv.launcher.remote.TvWebRemoteServer.start(this);
-                com.cinetv.launcher.remote.RelayHost.ensureRunning(this);
-            } catch (Throwable ignored) {}
-            if (enteredNuvioFromOther) {
-                MainActivity.releaseBackgroundMemoryStatic(this);
+        // Keep the lightweight mobile remote server + Relay bridge alive in EVERY app (YouTube, Nuvio, Netflix, etc.)
+        if (!getPackageName().equals(pkg)) {
+            long nowRemoteCheck = android.os.SystemClock.elapsedRealtime();
+            if (nowRemoteCheck - lastRemoteHealthCheckAt > 10_000L) {
+                lastRemoteHealthCheckAt = nowRemoteCheck;
+                try {
+                    com.cinetv.launcher.remote.TvWebRemoteServer.start(this);
+                    com.cinetv.launcher.remote.RelayHost.ensureRunning(this);
+                } catch (Throwable ignored) {}
             }
+        }
+        if (isNuvioApp(pkg) && enteredNuvioFromOther) {
+            MainActivity.releaseBackgroundMemoryStatic(this, false);
         }
         armIdleSaver();
         if (signature == null) signature = new com.cinetv.launcher.ui.SignatureOverlay(this);

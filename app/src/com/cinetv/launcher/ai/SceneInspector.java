@@ -41,15 +41,21 @@ public final class SceneInspector {
 
     private SceneInspector() {}
 
-    /** Blocking: the current frame as a small JPEG, or null when it can't be captured. */
+    /** Crisp capture dimensions so subtitles, faces, watches, and text are legible to Gemini Vision. */
+    public static final int MANUAL_CAPTURE_WIDTH = 960;
+    public static final int AMBIENT_CAPTURE_WIDTH = 720;
+    public static final int MANUAL_JPEG_QUALITY = 80;
+    public static final int AMBIENT_JPEG_QUALITY = 72;
+
+    /** Blocking: the current frame as a JPEG, or null when it can't be captured. */
     public static byte[] captureJpeg(Context ctx) {
         return captureJpeg(ctx, false);
     }
 
-    /** Blocking: captures frame at 540px for manual inspection or 448px for ambient background scan. */
+    /** Blocking: captures frame at 960px for manual inspection or 720px for ambient background scan. */
     public static byte[] captureJpeg(Context ctx, boolean manualHighDetail) {
-        int targetWidth = manualHighDetail ? 540 : 448;
-        int jpegQuality = manualHighDetail ? 68 : 60;
+        int targetWidth = manualHighDetail ? MANUAL_CAPTURE_WIDTH : AMBIENT_CAPTURE_WIDTH;
+        int jpegQuality = manualHighDetail ? MANUAL_JPEG_QUALITY : AMBIENT_JPEG_QUALITY;
         try {
             // Fast path on Android 11+ (API 30+): AccessibilityService.takeScreenshot takes ~80ms vs 3-5s for adb screencap -p
             Bitmap fastShot = serviceScreenshot(targetWidth);
@@ -65,7 +71,7 @@ public final class SceneInspector {
                     || com.cinetv.launcher.device.PerformanceProfile.lowMemory(ctx)))) {
                 return null;
             }
-            byte[] raw = com.cinetv.launcher.remote.LocalAdb.exec(ctx, "screencap -p", 2600);
+            byte[] raw = com.cinetv.launcher.remote.LocalAdb.exec(ctx, "screencap -p", manualHighDetail ? 3600 : 2600);
             if (raw == null || raw.length < 1000) {
                 return null;
             }
@@ -116,38 +122,50 @@ public final class SceneInspector {
         if (android.os.Build.VERSION.SDK_INT < 30) return null;
         com.cinetv.launcher.TvKeyInterceptorService svc = com.cinetv.launcher.TvKeyInterceptorService.getInstance();
         if (svc == null) return null;
-        final Bitmap[] out = {null};
-        final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
-        try {
-            svc.takeScreenshot(android.view.Display.DEFAULT_DISPLAY, svc.getMainExecutor(),
-                    new android.accessibilityservice.AccessibilityService.TakeScreenshotCallback() {
-                        @Override
-                        public void onSuccess(android.accessibilityservice.AccessibilityService.ScreenshotResult r) {
-                            try (android.hardware.HardwareBuffer hb = r.getHardwareBuffer()) {
-                                Bitmap hw = Bitmap.wrapHardwareBuffer(hb, r.getColorSpace());
-                                if (hw != null) {
-                                    int w = Math.min(targetWidth, hw.getWidth());
-                                    int h = Math.round(hw.getHeight() * (w / (float) hw.getWidth()));
-                                    Bitmap soft = hw.copy(Bitmap.Config.ARGB_8888, false);
-                                    hw.recycle();
-                                    out[0] = soft == null ? null : Bitmap.createScaledBitmap(soft, w, h, true);
-                                    if (soft != null && soft != out[0]) soft.recycle();
+        for (int attempt = 0; attempt < 2; attempt++) {
+            final Bitmap[] out = {null};
+            final int[] errCode = {0};
+            final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+            try {
+                svc.takeScreenshot(android.view.Display.DEFAULT_DISPLAY, svc.getMainExecutor(),
+                        new android.accessibilityservice.AccessibilityService.TakeScreenshotCallback() {
+                            @Override
+                            public void onSuccess(android.accessibilityservice.AccessibilityService.ScreenshotResult r) {
+                                try (android.hardware.HardwareBuffer hb = r.getHardwareBuffer()) {
+                                    Bitmap hw = Bitmap.wrapHardwareBuffer(hb, r.getColorSpace());
+                                    if (hw != null) {
+                                        int w = Math.min(targetWidth, hw.getWidth());
+                                        int h = Math.max(1, Math.round(hw.getHeight() * (w / (float) hw.getWidth())));
+                                        Bitmap soft = hw.copy(Bitmap.Config.ARGB_8888, false);
+                                        hw.recycle();
+                                        out[0] = soft == null ? null : Bitmap.createScaledBitmap(soft, w, h, true);
+                                        if (soft != null && soft != out[0]) soft.recycle();
+                                    }
+                                } catch (Throwable ignored) {
                                 }
-                            } catch (Throwable ignored) {
+                                done.countDown();
                             }
-                            done.countDown();
-                        }
 
-                        @Override
-                        public void onFailure(int errorCode) {
-                            done.countDown();
-                        }
-                    });
-            done.await(1500, java.util.concurrent.TimeUnit.MILLISECONDS);
-        } catch (Throwable t) {
-            return null;
+                            @Override
+                            public void onFailure(int errorCode) {
+                                errCode[0] = errorCode;
+                                done.countDown();
+                            }
+                        });
+                done.await(2200, java.util.concurrent.TimeUnit.MILLISECONDS);
+            } catch (Throwable t) {
+                return null;
+            }
+            if (out[0] != null) return out[0];
+            // Android 11+ rate-limits takeScreenshot to ~1 call/sec (ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT = 3).
+            // Retry once after a brief pause so manual CineSUB right after an ambient look always succeeds.
+            if (attempt == 0 && (errCode[0] == 3 || errCode[0] == 1)) {
+                try { Thread.sleep(450); } catch (Throwable ignored) { break; }
+            } else {
+                break;
+            }
         }
-        return out[0];
+        return null;
     }
 
     /** Captures CineTV's own active window on Android 9/10 when takeScreenshot API 30 is unavailable. */
@@ -300,65 +318,74 @@ public final class SceneInspector {
                 + "JSON: {\"film\":\"exact title ONLY if 100% certain, else empty\",\"items\":[{\"kind\":\"person|cameo|place|landmark|object|food|art|music|text|event\",\"label\":\"2-4 words\",\"title\":\"specific name\","
                 + "\"fact\":\"1-2 rich sentences (under 190 chars) with concrete trivia\",\"box\":[ymin,xmin,ymax,xmax],\"subtitle\":false}]} "
                 + "with box in 0-1000 screen coordinates (empty for subtitle/music/general notes).";
-        LlmClient.Result r = LlmClient.vision(ctx, sys, ask, jpeg, ambient ? 360 : 420, ambient, true);
+        LlmClient.Result r = LlmClient.vision(ctx, sys, ask, jpeg, ambient ? 1024 : 1600, ambient, true);
         if (!r.success) {
             scene.error = r.text;
             return scene;
         }
         try {
-            JSONObject root = LlmClient.extractJsonObject(r.text);
-            scene.film = root.optString("film", "").trim();
-            JSONArray items = root.optJSONArray("items");
-            for (int i = 0; items != null && i < items.length() && scene.pois.size() < 5; i++) {
-                JSONObject o = items.optJSONObject(i);
-                if (o == null) continue;
-                String f = o.optString("fact").trim();
-                String t = o.optString("title", o.optString("label")).trim();
-                // Reject empty balloons or non-substantive entries
-                if (f.isEmpty() || t.isEmpty() || f.length() < 12) continue;
-                if (f.equalsIgnoreCase(t)) continue;
-                String lowerT = t.toLowerCase(Locale.ROOT);
-                if (lowerT.equals("yok") || lowerT.equals("none") || lowerT.equals("bilinmiyor")
-                        || lowerT.equals("tanımsız") || lowerT.equals("altyazı") || lowerT.equals("subtitle")) continue;
-                Poi p = new Poi();
-                p.kind = o.optString("kind", "object");
-                p.label = o.optString("label", t).trim();
-                p.title = t;
-                p.fact = f;
-                p.fromSubtitle = o.optBoolean("subtitle");
-                if (p.fromSubtitle) {
-                    // Strip enclosing quotes from title if model wrapped them
-                    if (p.title.startsWith("\"") && p.title.endsWith("\"") && p.title.length() > 2) {
-                        p.title = p.title.substring(1, p.title.length() - 1).trim();
-                    }
-                    if (p.title.startsWith("“") && p.title.endsWith("”") && p.title.length() > 2) {
-                        p.title = p.title.substring(1, p.title.length() - 1).trim();
-                    }
-                    String lowerF = p.fact.toLowerCase(Locale.ROOT);
-                    // Discard if model merely regurgitated literal dialogue lines or lacked contextual depth
-                    if (lowerF.startsWith("diyalogda ") || lowerF.startsWith("karakter şöyle diyor")
-                            || lowerF.startsWith("altyazıda ") || p.fact.length() < 20) {
-                        continue;
-                    }
-                }
-                if (generic(p)) continue;
-                JSONArray b = o.optJSONArray("box");
-                if (b != null && b.length() == 4 && !p.fromSubtitle) {
-                    float y0 = clamp(b.optDouble(0)), x0 = clamp(b.optDouble(1)), y1 = clamp(b.optDouble(2)), x1 = clamp(b.optDouble(3));
-                    if (x1 - x0 > 0.01f && y1 - y0 > 0.01f) p.box.set(x0, y0, x1, y1);
-                }
-                scene.pois.add(p);
-                if (ambient) {
-                    recordAmbientTitle(p.title);
-                } else {
-                    recordManualTitle(p.title);
-                }
-            }
+            parseSceneJson(r.text, scene, ambient);
         } catch (Throwable t) {
-            Log.w(TAG, "Unreadable vision reply");
+            Log.w(TAG, "Unreadable vision reply: " + t.getMessage());
             scene.error = tr ? "Gamze bu sahneyi çözemedi, birazdan tekrar deneyin." : "Couldn't read this scene; try again in a moment.";
         }
         return scene;
+    }
+
+    /**
+     * Pure parser for CineSUB JSON responses (JVM-testable).
+     * Extracts film title + validated POIs, tolerating markdown fences and alternate array keys.
+     */
+    public static void parseSceneJson(String rawText, Scene scene, boolean ambient) throws Exception {
+        JSONObject root = LlmClient.extractJsonObject(rawText);
+        scene.film = root.optString("film", root.optString("title", "")).trim();
+        JSONArray items = root.optJSONArray("items");
+        if (items == null) items = root.optJSONArray("pois");
+        for (int i = 0; items != null && i < items.length() && scene.pois.size() < 5; i++) {
+            JSONObject o = items.optJSONObject(i);
+            if (o == null) continue;
+            String f = o.optString("fact", "").trim();
+            String t = o.optString("title", o.optString("label", "")).trim();
+            // Reject empty balloons or non-substantive entries
+            if (f.isEmpty() || t.isEmpty() || f.length() < 12) continue;
+            if (f.equalsIgnoreCase(t)) continue;
+            String lowerT = t.toLowerCase(Locale.ROOT);
+            if (lowerT.equals("yok") || lowerT.equals("none") || lowerT.equals("bilinmiyor")
+                    || lowerT.equals("tanımsız") || lowerT.equals("altyazı") || lowerT.equals("subtitle")) continue;
+            Poi p = new Poi();
+            p.kind = o.optString("kind", "object");
+            p.label = o.optString("label", t).trim();
+            p.title = t;
+            p.fact = f;
+            p.fromSubtitle = o.optBoolean("subtitle");
+            if (p.fromSubtitle) {
+                // Strip enclosing quotes from title if model wrapped them
+                if (p.title.startsWith("\"") && p.title.endsWith("\"") && p.title.length() > 2) {
+                    p.title = p.title.substring(1, p.title.length() - 1).trim();
+                }
+                if (p.title.startsWith("“") && p.title.endsWith("”") && p.title.length() > 2) {
+                    p.title = p.title.substring(1, p.title.length() - 1).trim();
+                }
+                String lowerF = p.fact.toLowerCase(Locale.ROOT);
+                // Discard if model merely regurgitated literal dialogue lines or lacked contextual depth
+                if (lowerF.startsWith("diyalogda ") || lowerF.startsWith("karakter şöyle diyor")
+                        || lowerF.startsWith("altyazıda ") || p.fact.length() < 20) {
+                    continue;
+                }
+            }
+            if (generic(p)) continue;
+            JSONArray b = o.optJSONArray("box");
+            if (b != null && b.length() == 4 && !p.fromSubtitle) {
+                float y0 = clamp(b.optDouble(0)), x0 = clamp(b.optDouble(1)), y1 = clamp(b.optDouble(2)), x1 = clamp(b.optDouble(3));
+                if (x1 - x0 > 0.01f && y1 - y0 > 0.01f) p.box.set(x0, y0, x1, y1);
+            }
+            scene.pois.add(p);
+            if (ambient) {
+                recordAmbientTitle(p.title);
+            } else {
+                recordManualTitle(p.title);
+            }
+        }
     }
 
     /** Blocking: a longer, spoiler-free explanation of one thing, for "tell me more". */
@@ -367,7 +394,7 @@ public final class SceneInspector {
         LlmClient.Result r = LlmClient.generateGrounded(ctx,
                 "You are CineSUB powered by Google Gemini. Explain to a film viewer, in " + (tr ? "Turkish" : "English") + ", in 3-4 sentences (under 480 characters), "
                         + "the background of what they asked about: history, meaning, why it matters in the film. No spoilers. Only confident facts. Plain text.",
-                p.title + " (" + p.kind + ")" + (film.isEmpty() ? "" : ", seen in " + film) + ". Known so far: " + p.fact, 500);
+                p.title + " (" + p.kind + ")" + (film.isEmpty() ? "" : ", seen in " + film) + ". Known so far: " + p.fact, 900);
         return r.success ? r.text.trim() : "";
     }
 
@@ -377,7 +404,7 @@ public final class SceneInspector {
         String film = NowPlaying.describe(ctx);
         LlmClient.Result r = LlmClient.generateGrounded(ctx,
                 "You are CineSUB powered by Google Gemini, a film companion. Answer in " + (tr ? "Turkish" : "English") + " in 2-4 sentences, no spoilers, only confident facts. Plain text."
-                        + (film.isEmpty() ? "" : " The viewer is watching " + film + "."), question, 500);
+                        + (film.isEmpty() ? "" : " The viewer is watching " + film + "."), question, 900);
         return r.success ? r.text.trim() : r.text;
     }
 
@@ -405,7 +432,7 @@ public final class SceneInspector {
                 + (hint.isEmpty() ? "" : "Candidate title from launcher: " + hint + " (verify visually with the frame). ")
                 + "Always answer in natural spoken " + lang + ".";
         String ask = "The viewer asks: \"" + userQuestion + "\". Look at this paused frame and provide a natural, concise spoken answer to their exact question.";
-        LlmClient.Result r = LlmClient.vision(ctx, sys, ask, jpeg, 320, false, false);
+        LlmClient.Result r = LlmClient.vision(ctx, sys, ask, jpeg, 800, false, false);
         if (r.success && r.text != null && !r.text.trim().isEmpty()) {
             return r.text.trim();
         }

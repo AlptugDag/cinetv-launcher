@@ -114,27 +114,63 @@ public final class TvWebRemoteServer {
         controller = c;
     }
 
-    private static boolean started;
+    private static volatile boolean httpStarting;
+    private static volatile boolean tlsStarting;
 
     public static synchronized void start(Context ctx) {
-        if (started || (server != null && !server.isClosed())) {
-            DialServer.ensureRunning(ctx);
-            return;
-        }
-        started = true;
-        app = ctx.getApplicationContext();
+        if (ctx != null) app = ctx.getApplicationContext();
+        if (app == null) return;
         RemotePairing.init(app);
-        Thread t = new Thread(TvWebRemoteServer::acceptLoop, "cinetv-remote");
-        t.setDaemon(true);
-        t.start();
-        Thread tls = new Thread(TvWebRemoteServer::secureLoop, "cinetv-remote-tls");
-        tls.setDaemon(true);
-        tls.start();
+        boolean httpAlive = server != null && !server.isClosed();
+        if (!httpAlive && !httpStarting) {
+            httpStarting = true;
+            Thread t = new Thread(() -> {
+                try {
+                    acceptLoop();
+                } finally {
+                    httpStarting = false;
+                }
+            }, "cinetv-remote");
+            t.setDaemon(true);
+            t.start();
+        }
+        if (!secureUp && !tlsStarting) {
+            tlsStarting = true;
+            Thread tls = new Thread(() -> {
+                try {
+                    secureLoop();
+                } finally {
+                    tlsStarting = false;
+                }
+            }, "cinetv-remote-tls");
+            tls.setDaemon(true);
+            tls.start();
+        }
         PeerDiscovery.start(app);
-        // the phone link that does not depend on the home network (QR codes open it): a whole browser engine,
-        // so not during start-up (it held the screen for ~3 s on 1.5 GB TVs); a QR code starts it at once
         RelayHost.startLater(app);
         DialServer.start(app);
+    }
+
+    /**
+     * Pure testable policy: searching or browsing similar titles on the phone may only update/bring
+     * CineTV Home forward when Home is ALREADY in front and nothing is actively playing (unless the
+     * caller explicitly sets {@code forceTv}). Searching on the phone while watching YouTube, Nuvio,
+     * CinePlayer, or Live TV must never cut off playback or yank Home to the foreground.
+     */
+    public static boolean shouldBringHomeForRemoteSearch(
+            boolean homeInFront, boolean mediaPlaying, boolean inThirdPartyOrPlayer, boolean forceTv) {
+        if (forceTv) return true;
+        return homeInFront && !mediaPlaying && !inThirdPartyOrPlayer;
+    }
+
+    private static boolean canShowSearchOnTvNow(boolean forceTv) {
+        boolean homeInFront = com.cinetv.launcher.MainActivity.isInFront();
+        boolean mediaPlaying = com.cinetv.launcher.CinePlayerActivity.active
+                || (app != null && com.cinetv.launcher.device.DeviceTweaks.isMediaPlaying(app));
+        TvKeyInterceptorService svc = TvKeyInterceptorService.getInstance();
+        boolean inOther = (svc != null && svc.isInMediaOrThirdPartyApp())
+                || (app != null && TvKeyInterceptorService.isLiveTvOrTunerActive(app));
+        return shouldBringHomeForRemoteSearch(homeInFront, mediaPlaying, inOther, forceTv);
     }
 
     private static void secureLoop() {
@@ -753,6 +789,7 @@ public final class TvWebRemoteServer {
     }
 
     private static JSONObject api(String path, Map<String, String> q) throws Exception {
+        RelayHost.notePhoneActive(app);
         JSONObject ok = new JSONObject().put("ok", true);
         final com.cinetv.launcher.party.CinePartyManager party = com.cinetv.launcher.party.CinePartyManager.get(app);
         switch (path) {
@@ -1054,18 +1091,26 @@ public final class TvWebRemoteServer {
                 final int tmdb = parseInt(q.get("tmdb"), 0);
                 final String type = clip(q.get("type"), 16);
                 final String title = clip(q.get("title"), 200);
+                final boolean forceTv = "1".equals(q.get("force"));
+                if (!canShowSearchOnTvNow(forceTv)) {
+                    return ok.put("shownOnTv", false).put("reason", "playback_active");
+                }
                 post(() -> {
                     Controller c = controller;
-                    if (c != null) {
+                    if (c != null && canShowSearchOnTvNow(forceTv)) {
                         new Thread(() -> {
                             List<MovieCatalog.Movie> sim = MovieCatalog.similar(app, tmdb, type, title, 30);
                             if (!sim.isEmpty()) {
-                                post(() -> c.showSimilarOnTv((title.isEmpty() ? "Benzer Filmler" : title + " Benzeri").toUpperCase(Locale.getDefault()), sim));
+                                post(() -> {
+                                    if (canShowSearchOnTvNow(forceTv)) {
+                                        c.showSimilarOnTv((title.isEmpty() ? "Benzer Filmler" : title + " Benzeri").toUpperCase(Locale.getDefault()), sim);
+                                    }
+                                });
                             }
                         }).start();
                     }
                 });
-                return ok;
+                return ok.put("shownOnTv", true);
             }
             case "/api/open": {
                 final MovieCatalog.Movie m = new MovieCatalog.Movie();
@@ -1135,14 +1180,20 @@ public final class TvWebRemoteServer {
             }
             case "/api/tv/search": {
                 final String text = clip(q.get("q"), 200);
-                if (!text.isEmpty()) post(() -> {
+                final boolean forceTv = "1".equals(q.get("force"));
+                if (text.isEmpty()) return ok.put("shownOnTv", false);
+                if (!canShowSearchOnTvNow(forceTv)) {
+                    return ok.put("shownOnTv", false).put("reason", "playback_active");
+                }
+                post(() -> {
+                    if (!canShowSearchOnTvNow(forceTv)) return;
                     Controller c = controller;
                     if (c != null) c.searchOnTv(text);
-                    else AppLauncher.start(app, new Intent(app, com.cinetv.launcher.MainActivity.class)
+                    else if (forceTv) AppLauncher.start(app, new Intent(app, com.cinetv.launcher.MainActivity.class)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_NO_ANIMATION)
                             .putExtra("action", "search").putExtra("query", text));
                 });
-                return ok;
+                return ok.put("shownOnTv", true);
             }
             case "/api/cast/status": {
                 return CastResolver.statusJson();

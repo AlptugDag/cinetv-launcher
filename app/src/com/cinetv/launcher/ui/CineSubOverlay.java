@@ -73,34 +73,46 @@ public final class CineSubOverlay {
 
     // ---- Entry points ----------------------------------------------------------------------------
 
+    private static final java.util.concurrent.atomic.AtomicInteger triggerGen = new java.util.concurrent.atomic.AtomicInteger();
+
     /** Look at the current frame and mark what is worth knowing. */
     public static void trigger(Context ctx) {
         if (TvKeyInterceptorService.isLiveTvOrTunerActive(ctx)) return;
+        final Context app = ctx.getApplicationContext();
+        final int gen = triggerGen.incrementAndGet();
         main.post(() -> {
-            if (TvKeyInterceptorService.isLiveTvOrTunerActive(ctx)) return;
+            if (TvKeyInterceptorService.isLiveTvOrTunerActive(app) || gen != triggerGen.get()) return;
             dismissActive();
             VoiceCineSubOverlay.dismissActive();
-            final CineSubOverlay o = new CineSubOverlay(host(ctx), false);
-            if (!o.attach()) return;
-            active = o;
-            o.pauseFilm();
-            SystemAudio.playUi(ctx, SystemAudio.Sfx.RISER);
-            final Context app = ctx.getApplicationContext();
+            // Capture the CLEAN, unobstructed video frame BEFORE attaching our scanning overlay and
+            // BEFORE pausing the player (pausing YouTube/Nuvio immediately pops up a dark seekbar HUD
+            // over the subtitles and lower half of the scene!).
             new Thread(() -> {
-                final SceneInspector.Scene scene = SceneInspector.inspect(app, false);
+                final byte[] cleanFrame = SceneInspector.captureJpeg(app, true);
                 main.post(() -> {
-                    if (active != o) return;
-                    o.stage.setScene(scene);
-                    SystemAudio.playUi(app, scene.pois.isEmpty() ? SystemAudio.Sfx.ERROR : SystemAudio.Sfx.CHIME);
-                    o.keepFor(scene.pois.isEmpty() ? (scene.error.isEmpty() ? 7000 : 14000) : 45000);
-                    // Gamze says the best find out loud, quietly over the film (her voice setting decides).
-                    if (!scene.pois.isEmpty() && com.cinetv.launcher.service.Prefs.get(app).getBoolean("cinesub_voice", true)) {
-                        SceneInspector.Poi top = scene.pois.get(0);
-                        // only what it is about, not the card's title read out first
-                        com.cinetv.launcher.ai.EmaLightningTts.speak(app, top.fact);
-                    }
+                    if (gen != triggerGen.get() || TvKeyInterceptorService.isLiveTvOrTunerActive(app)) return;
+                    final CineSubOverlay o = new CineSubOverlay(host(app), false);
+                    if (!o.attach()) return;
+                    active = o;
+                    o.pauseFilm();
+                    SystemAudio.playUi(app, SystemAudio.Sfx.RISER);
+                    new Thread(() -> {
+                        final SceneInspector.Scene scene = SceneInspector.inspect(app, false, cleanFrame);
+                        main.post(() -> {
+                            if (active != o) return;
+                            o.stage.setScene(scene);
+                            SystemAudio.playUi(app, scene.pois.isEmpty() ? SystemAudio.Sfx.ERROR : SystemAudio.Sfx.CHIME);
+                            o.keepFor(scene.pois.isEmpty() ? (scene.error.isEmpty() ? 7000 : 14000) : 45000);
+                            // Gamze says the best find out loud, quietly over the film (her voice setting decides).
+                            if (!scene.pois.isEmpty() && com.cinetv.launcher.service.Prefs.get(app).getBoolean("cinesub_voice", true)) {
+                                SceneInspector.Poi top = scene.pois.get(0);
+                                // only what it is about, not the card's title read out first
+                                com.cinetv.launcher.ai.EmaLightningTts.speak(app, top.fact);
+                            }
+                        });
+                    }, "cinesub-inspect").start();
                 });
-            }, "cinesub-inspect").start();
+            }, "cinesub-clean-capture").start();
         });
     }
 

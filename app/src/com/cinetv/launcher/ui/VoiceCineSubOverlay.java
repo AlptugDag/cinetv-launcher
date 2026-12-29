@@ -91,20 +91,32 @@ public final class VoiceCineSubOverlay extends FrameLayout {
         return acc != null ? acc : ctx.getApplicationContext();
     }
 
+    private static final java.util.concurrent.atomic.AtomicInteger triggerGen = new java.util.concurrent.atomic.AtomicInteger();
+
     /** Triggers Voice CineSUB over the current screen. */
     public static void trigger(Context ctx) {
         if (TvKeyInterceptorService.isLiveTvOrTunerActive(ctx)) return;
+        final Context app = ctx.getApplicationContext();
+        final int gen = triggerGen.incrementAndGet();
         MAIN.post(() -> {
-            if (TvKeyInterceptorService.isLiveTvOrTunerActive(ctx)) return;
+            if (TvKeyInterceptorService.isLiveTvOrTunerActive(app) || gen != triggerGen.get()) return;
             CineSubOverlay.dismissActive();
             if (active != null) {
                 active.dismiss();
             }
-            Context h = host(ctx);
-            VoiceCineSubOverlay o = new VoiceCineSubOverlay(h);
-            if (!o.attach()) return;
-            active = o;
-            o.startFlow();
+            // Capture the clean video frame BEFORE attaching glow overlay and BEFORE pause brings up player HUD
+            new Thread(() -> {
+                final byte[] preCaptured = SceneInspector.captureJpeg(app, true);
+                MAIN.post(() -> {
+                    if (gen != triggerGen.get() || TvKeyInterceptorService.isLiveTvOrTunerActive(app)) return;
+                    Context h = host(app);
+                    VoiceCineSubOverlay o = new VoiceCineSubOverlay(h);
+                    o.capturedJpeg = preCaptured;
+                    if (!o.attach()) return;
+                    active = o;
+                    o.startFlow();
+                });
+            }, "voice-cinesub-precap").start();
         });
     }
 
@@ -151,18 +163,20 @@ public final class VoiceCineSubOverlay extends FrameLayout {
     }
 
     private void startFlow() {
-        // 1. Immediately freeze the video frame underneath
+        // 1. Immediately freeze the video frame underneath (clean frame already captured!)
         DeviceTweaks.pauseMedia(getContext());
         SystemAudio.playUi(getContext(), SystemAudio.Sfx.RISER);
 
         // Safety timeout to avoid getting stuck if recognition never finishes
         MAIN.postDelayed(timeoutRunnable, 30_000L);
 
-        // 2. Capture the paused frame immediately in background
-        final Context app = getContext().getApplicationContext();
-        new Thread(() -> {
-            capturedJpeg = SceneInspector.captureJpeg(app, true);
-        }, "voice-cinesub-capture").start();
+        // 2. Fallback capture only if pre-capture missed
+        if (capturedJpeg == null) {
+            final Context app = getContext().getApplicationContext();
+            new Thread(() -> {
+                capturedJpeg = SceneInspector.captureJpeg(app, true);
+            }, "voice-cinesub-capture").start();
+        }
 
         // 3. Start speech listening
         startListening();

@@ -103,7 +103,8 @@ public class CineTvApp extends Application {
                     || com.cinetv.launcher.device.PerformanceProfile.lowProfile(this)
                     || level >= TRIM_MEMORY_RUNNING_CRITICAL
                     || level >= TRIM_MEMORY_BACKGROUND) {
-                MainActivity.releaseBackgroundMemoryStatic(this);
+                boolean critical = level == TRIM_MEMORY_RUNNING_CRITICAL || level >= TRIM_MEMORY_COMPLETE;
+                MainActivity.releaseBackgroundMemoryStatic(this, critical);
                 return;
             }
         }

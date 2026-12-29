@@ -813,7 +813,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
       </div>
     </div>
     <p class="note" style="text-align:center;margin-top:14px" data-i="homeHint"></p>
-    <p class="note" id="aboutVersion" style="text-align:center;margin-top:6px;opacity:.72">CineTV · v1.0.0.78</p>
+    <p class="note" id="aboutVersion" style="text-align:center;margin-top:6px;opacity:.72">CineTV · v1.0.0.79</p>
   </section>
 
 </main>
@@ -1210,8 +1210,8 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
     if (window.Peer) return Promise.resolve();
     if (peerLoadPromise) return peerLoadPromise;
     const urls = [
-      "https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js",
-      "https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"
+      "https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js",
+      "https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"
     ];
     peerLoadPromise = new Promise((res, rej) => {
       let idx = 0;
@@ -1946,7 +1946,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
     clearTimeout(searchTimer);
     const raw = $("q").value.trim(); if (!raw) return;
     $("q").blur();
-    api("tv/search", {q: raw}).then(() => toast(t("onTv"))).catch(() => {});
+    api("tv/search", {q: raw}).then(r => { if (r && r.shownOnTv) toast(t("onTv")); }).catch(() => {});
     runSearch(raw, true);
   };
   $("searchBox").addEventListener("submit", e => {
@@ -2558,7 +2558,6 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
     clearTimeout(typeTimer);
     const cur = typer.value.trim();
     api("type", {q: cur, enter: 1}).then(() => press(66)).catch(() => {});
-    if (cur) api("tv/search", {q: cur}).catch(() => {});
     closeKbd();
   };
   $("typerGo").onclick = typeEnter;
@@ -3003,7 +3002,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
   // about
   $("igBtn").href = "https://instagram.com/alptugdag";
   $("ytBtn").href = "https://www.youtube.com/@AlptugDag?sub_confirmation=1";
-  $("hisFilms").onclick = () => api("tv/search", {q: "Alptuğ Dağ filmleri"}).then(() => toast(t("onTv"))).catch(() => {});
+  $("hisFilms").onclick = () => api("tv/search", {q: "Alptuğ Dağ filmleri"}).then(r => { if (r && r.shownOnTv) toast(t("onTv")); else runSearch("Alptuğ Dağ filmleri", true); }).catch(() => {});
   if ($("playSessizTv")) {
     $("playSessizTv").onclick = () => api("open", {imdb: "tt38983576", tmdb: 1124567, type: "movie", title: "Sessiz"}).then(() => toast(t("opening"))).catch(() => {});
   }

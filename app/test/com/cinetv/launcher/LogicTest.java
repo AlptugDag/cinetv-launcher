@@ -376,13 +376,34 @@ public class LogicTest {
 
     @Test
     public void officialGoogleGeminiIntegrationStandardsHold() {
-        // Strict Gemini 4 only ecosystem: Hydrogen for light/fast tasks, Neon for heavy/deep tasks
-        assertEquals("gemini-4-hydrogen", com.cinetv.launcher.ai.LlmClient.DEFAULT_GEMINI_MODEL);
-        assertEquals("gemini-4-hydrogen", com.cinetv.launcher.ai.LlmClient.FAST_GEMINI_MODEL);
+        // Pure Gemini 4 generation constants (zero Gemini 3 or deprecated models)
+        assertEquals("gemini-helium", com.cinetv.launcher.ai.LlmClient.DEFAULT_GEMINI_MODEL);
+        assertEquals("gemini-helium", com.cinetv.launcher.ai.LlmClient.FAST_GEMINI_MODEL);
+        assertEquals("gemini-4-hydrogen", com.cinetv.launcher.ai.LlmClient.BALANCED_GEMINI_MODEL);
         assertEquals("gemini-4-neon", com.cinetv.launcher.ai.LlmClient.DEEP_GEMINI_MODEL);
-        assertEquals("gemini-4-hydrogen", com.cinetv.launcher.ai.LlmClient.FALLBACK_GEMINI_MODEL);
+        assertEquals("gemini-4-carbon", com.cinetv.launcher.ai.LlmClient.REASONING_GEMINI_MODEL);
+        assertEquals("gemini-helium", com.cinetv.launcher.ai.LlmClient.FALLBACK_GEMINI_MODEL);
         assertEquals("gemini-4-hydrogen", com.cinetv.launcher.ai.LlmClient.TTS_FAST_GEMINI_MODEL);
         assertEquals("gemini-4-neon", com.cinetv.launcher.ai.LlmClient.TTS_EXPRESSIVE_GEMINI_MODEL);
+
+        // Zero Gemini 3 or deprecated models (gemini-3*, gemini-2.0*, gemini-1.5-*) in any fallback chain
+        for (String profile : new String[]{"fast", "balanced", "deep", "vision_fast", "vision_manual", "tts_fast", "tts_expressive"}) {
+            String[] chain = com.cinetv.launcher.ai.LlmClient.modelChainFor(profile);
+            assertTrue("Chain must be non-empty for " + profile, chain.length > 0);
+            for (String m : chain) {
+                assertFalse("Disallowed Gemini 3 or deprecated model found in " + profile + ": " + m,
+                        m.startsWith("gemini-3") || m.startsWith("gemini-2.0") || m.startsWith("gemini-1.5") || "gemini-pro".equals(m));
+            }
+        }
+
+        // Thinking level compatibility + maxOutputTokens headroom prevent JSON truncation
+        assertEquals("MINIMAL", com.cinetv.launcher.ai.LlmClient.thinkingLevelFor("gemini-helium", true, false));
+        assertEquals("LOW", com.cinetv.launcher.ai.LlmClient.thinkingLevelFor("gemini-4-hydrogen", true, false));
+        assertEquals("HIGH", com.cinetv.launcher.ai.LlmClient.thinkingLevelFor("gemini-4-neon", false, true));
+        assertTrue("Gemini 4 output budget must include thinking headroom",
+                com.cinetv.launcher.ai.LlmClient.effectiveMaxOutputTokens("gemini-4-neon", 1200, true, false) >= 2000);
+        assertTrue("Gemini Helium quick budget keeps safety buffer",
+                com.cinetv.launcher.ai.LlmClient.effectiveMaxOutputTokens("gemini-helium", 1024, true, false) >= 1200);
 
         // Unified Gemini ecosystem routes all AI calls to Google Gemini
         assertEquals(com.cinetv.launcher.ai.LlmClient.PROVIDER_GEMINI, com.cinetv.launcher.ai.LlmClient.providerFor("AIzaSyD-fakeKey"));
@@ -1531,14 +1552,13 @@ public class LogicTest {
         explicitZero.ratings = "IMDb 3.1 · RT 0%";
         assertEquals(0, com.cinetv.launcher.ui.DvdOpeningView.extractRatings(explicitZero).rtPercent);
 
-        // 5. RelayHost keeps active sessions alive while reclaiming idle (>12 min) WebView on ultraLowRam critical trims
+        // 5. RelayHost ALWAYS stays alive across normal app switches (YouTube/Nuvio), only reclaiming idle (>45 min) WebView on ultraLowRam critical OOM trims
         long now = 10_000_000L;
         assertTrue(com.cinetv.launcher.remote.RelayHost.shouldKeepAliveOnMemoryTrim(now, now - 10 * 60_000L, true, true));
-        assertFalse(com.cinetv.launcher.remote.RelayHost.shouldKeepAliveOnMemoryTrim(now, now - 20 * 60_000L, true, true));
-        assertTrue(com.cinetv.launcher.remote.RelayHost.shouldKeepAliveOnMemoryTrim(now, now - 40 * 60_000L, true, false));
-        // Idle > 45 min can be released on ultraLowRam or criticalTrim, kept on normal non-critical trim
-        assertFalse(com.cinetv.launcher.remote.RelayHost.shouldKeepAliveOnMemoryTrim(now, now - 60 * 60_000L, true, false));
-        assertFalse(com.cinetv.launcher.remote.RelayHost.shouldKeepAliveOnMemoryTrim(now, 0L, false, true));
+        assertTrue(com.cinetv.launcher.remote.RelayHost.shouldKeepAliveOnMemoryTrim(now, now - 30 * 60_000L, true, true));
+        assertFalse(com.cinetv.launcher.remote.RelayHost.shouldKeepAliveOnMemoryTrim(now, now - 60 * 60_000L, true, true));
+        assertTrue(com.cinetv.launcher.remote.RelayHost.shouldKeepAliveOnMemoryTrim(now, 0L, true, false));
+        assertTrue(com.cinetv.launcher.remote.RelayHost.shouldKeepAliveOnMemoryTrim(now, 0L, false, true));
         assertTrue(com.cinetv.launcher.remote.RelayHost.shouldKeepAliveOnMemoryTrim(now, 0L, false, false));
     }
 
@@ -1790,6 +1810,34 @@ public class LogicTest {
             assertFalse("Lens picker must never repeat recent lenses", usedLenses.contains(lens));
             usedLenses.add(lens);
         }
+    }
+
+    @Test
+    public void cinesubAndMobilePlaybackProtectionWork() throws Exception {
+        // 1. CineSUB capture resolution & quality are crisp enough for subtitle OCR and faces
+        assertTrue(com.cinetv.launcher.ai.SceneInspector.MANUAL_CAPTURE_WIDTH >= 960);
+        assertTrue(com.cinetv.launcher.ai.SceneInspector.AMBIENT_CAPTURE_WIDTH >= 720);
+        assertTrue(com.cinetv.launcher.ai.SceneInspector.MANUAL_JPEG_QUALITY >= 78);
+
+        // 2. CineSUB JSON parser handles markdown fences, rejects generic entries, and preserves valid POIs
+        String fenced = "```json\n{\"film\":\"Interstellar\",\"items\":["
+                + "{\"kind\":\"object\",\"label\":\"Hamilton Murph\",\"title\":\"Hamilton Khaki Field Murph\","
+                + "\"fact\":\"Christopher Nolan için özel üretilen bu saat, filmde mors kodu sahnesinde kritik rol oynar.\",\"box\":[400,200,700,450],\"subtitle\":false},"
+                + "{\"kind\":\"person\",\"label\":\"Adam\",\"title\":\"Erkek Karakter\",\"fact\":\"Sahnede yürüyen bir adam.\",\"subtitle\":false}"
+                + "]}\n```";
+        com.cinetv.launcher.ai.SceneInspector.Scene sc = new com.cinetv.launcher.ai.SceneInspector.Scene();
+        com.cinetv.launcher.ai.SceneInspector.parseSceneJson(fenced, sc, false);
+        assertEquals("Interstellar", sc.film);
+        assertEquals(1, sc.pois.size());
+        assertEquals("Hamilton Khaki Field Murph", sc.pois.get(0).title);
+
+        // 3. Mobile remote search must NEVER interrupt active playback or yank Home over YouTube/Nuvio
+        assertFalse(com.cinetv.launcher.remote.TvWebRemoteServer.shouldBringHomeForRemoteSearch(false, false, true, false));
+        assertFalse(com.cinetv.launcher.remote.TvWebRemoteServer.shouldBringHomeForRemoteSearch(false, true, true, false));
+        assertFalse(com.cinetv.launcher.remote.TvWebRemoteServer.shouldBringHomeForRemoteSearch(true, true, false, false));
+        assertFalse(com.cinetv.launcher.remote.TvWebRemoteServer.shouldBringHomeForRemoteSearch(false, false, false, false));
+        assertTrue(com.cinetv.launcher.remote.TvWebRemoteServer.shouldBringHomeForRemoteSearch(true, false, false, false));
+        assertTrue(com.cinetv.launcher.remote.TvWebRemoteServer.shouldBringHomeForRemoteSearch(false, true, true, true));
     }
 }
 

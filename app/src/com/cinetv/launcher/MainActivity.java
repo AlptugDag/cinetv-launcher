@@ -1082,7 +1082,17 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
      * scanning never re-run GPU trims or GC.
      */
     public void releaseHeavyMemoryForPlayback() {
-        if (inFront || memoryReleasedForPlayback) return;
+        releaseHeavyMemoryForPlayback(false);
+    }
+
+    public void releaseHeavyMemoryForPlayback(boolean criticalTrim) {
+        if (inFront) return;
+        if (memoryReleasedForPlayback) {
+            if (criticalTrim) {
+                com.cinetv.launcher.remote.RelayHost.stopForMemory(true);
+            }
+            return;
+        }
         memoryReleasedForPlayback = true;
         try {
             if (home != null) {
@@ -1097,25 +1107,39 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         AppArtwork.trimCache();
         Glow.clear();
         com.cinetv.launcher.remote.KeyBridge.stopForPlayback();
-        com.cinetv.launcher.remote.RelayHost.stopForMemory(PerformanceProfile.ultraLowRam(this));
+        if (criticalTrim) {
+            com.cinetv.launcher.remote.RelayHost.stopForMemory(true);
+        }
         MemoryOptimizer.releaseAirPlayLocks();
         trimWindowHardwareMemory();
     }
 
     public static void releaseBackgroundMemoryStatic(Context ctx) {
-        if (inFront || memoryReleasedForPlayback) return;
+        releaseBackgroundMemoryStatic(ctx, false);
+    }
+
+    public static void releaseBackgroundMemoryStatic(Context ctx, boolean criticalTrim) {
+        if (inFront) return;
+        if (memoryReleasedForPlayback) {
+            if (criticalTrim) {
+                com.cinetv.launcher.remote.RelayHost.stopForMemory(true);
+            }
+            return;
+        }
         PosterCache.evictAllForPlayback();
         DvdCase.trimCaches();
         AppArtwork.trimCache();
         Glow.clear();
         com.cinetv.launcher.remote.KeyBridge.stopForPlayback();
-        com.cinetv.launcher.remote.RelayHost.stopForMemory(ctx != null && PerformanceProfile.ultraLowRam(ctx));
+        if (criticalTrim) {
+            com.cinetv.launcher.remote.RelayHost.stopForMemory(true);
+        }
         MemoryOptimizer.releaseAirPlayLocks();
         final MainActivity act = instance;
         if (act != null && !inFront) {
             act.runOnUiThread(() -> {
                 if (!inFront) {
-                    act.releaseHeavyMemoryForPlayback();
+                    act.releaseHeavyMemoryForPlayback(criticalTrim);
                 }
             });
         } else {
@@ -1161,7 +1185,8 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         if (!inFront && (level >= TRIM_MEMORY_UI_HIDDEN || level >= TRIM_MEMORY_RUNNING_LOW)) {
             if (PerformanceProfile.ultraLowRam(this) || PerformanceProfile.lowMemory(this) || PerformanceProfile.lowProfile(this)
                     || level >= TRIM_MEMORY_RUNNING_CRITICAL || level >= TRIM_MEMORY_BACKGROUND) {
-                releaseHeavyMemoryForPlayback();
+                boolean critical = level == TRIM_MEMORY_RUNNING_CRITICAL || level >= TRIM_MEMORY_COMPLETE;
+                releaseHeavyMemoryForPlayback(critical);
                 return;
             }
         }
@@ -3553,8 +3578,11 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
 
     @Override
     public void searchOnTv(String query) {
-        if (!inFront) {
-            AppLauncher.start(this, new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_NO_ANIMATION));
+        boolean mediaPlaying = CinePlayerActivity.active || DeviceTweaks.isMediaPlaying(this);
+        TvKeyInterceptorService svc = TvKeyInterceptorService.getInstance();
+        boolean inOther = (svc != null && svc.isInMediaOrThirdPartyApp()) || TvKeyInterceptorService.isLiveTvOrTunerActive(this);
+        if (!TvWebRemoteServer.shouldBringHomeForRemoteSearch(inFront, mediaPlaying, inOther, false)) {
+            return;
         }
         onSearch(query);
     }
@@ -3586,8 +3614,11 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
 
     @Override
     public void showSimilarOnTv(String title, List<MovieCatalog.Movie> movies) {
-        if (!inFront) {
-            AppLauncher.start(this, new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_NO_ANIMATION));
+        boolean mediaPlaying = CinePlayerActivity.active || DeviceTweaks.isMediaPlaying(this);
+        TvKeyInterceptorService svc = TvKeyInterceptorService.getInstance();
+        boolean inOther = (svc != null && svc.isInMediaOrThirdPartyApp()) || TvKeyInterceptorService.isLiveTvOrTunerActive(this);
+        if (!TvWebRemoteServer.shouldBringHomeForRemoteSearch(inFront, mediaPlaying, inOther, false)) {
+            return;
         }
         if (movies != null && !movies.isEmpty()) {
             setShelf(title == null || title.isEmpty() ? "BENZER FİLMLER" : title, movies, true);

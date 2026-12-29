@@ -22,10 +22,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
 /**
- * Unified Google Gemini 4 Ecosystem client for CineTV:
- *  - Light, fast reasoning, curation, ambient CineSUB & fast TTS: {@code gemini-4-hydrogen}
- *  - Heavy cinema discussion, deep multimodal vision & expressive TTS: {@code gemini-4-neon}
- *  - Live Google Search Grounding for up-to-date cinema facts, cast trivia, and releases.
+ * Unified Google Gemini client for CineTV (Gemini 4 generation):
+ *  - Default & fast multimodal / curation / CineSUB: {@code gemini-helium}
+ *  - Balanced Gemini 4 reasoning & fast TTS: {@code gemini-4-hydrogen}
+ *  - Heavy cinema discussion, deep reasoning & expressive TTS: {@code gemini-4-neon} / {@code gemini-4-carbon}
+ *  - Stable GA fallbacks for standard AI Studio keys: {@code gemini-2.5-flash}, {@code gemini-2.5-flash-lite}, {@code gemini-2.5-pro}
  *
  * API keys are read strictly from hardware-backed {@link SecretStore} and travel only in
  * {@code x-goog-api-key} headers—never in URLs or logs.
@@ -39,11 +40,13 @@ public final class LlmClient {
     public static final String PROVIDER_GROK = "grok";
     public static final String PROVIDER_OPENROUTER = "openrouter";
 
-    /** Official Google Gemini 4 models only: Hydrogen (light/fast) & Neon (heavy/deep). */
-    public static final String DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen";
-    public static final String FAST_GEMINI_MODEL = "gemini-4-hydrogen";
+    /** Latest official Google Gemini 4 models (zero Gemini 3 or deprecated models). */
+    public static final String DEFAULT_GEMINI_MODEL = "gemini-helium";
+    public static final String FAST_GEMINI_MODEL = "gemini-helium";
+    public static final String BALANCED_GEMINI_MODEL = "gemini-4-hydrogen";
     public static final String DEEP_GEMINI_MODEL = "gemini-4-neon";
-    public static final String FALLBACK_GEMINI_MODEL = "gemini-4-hydrogen";
+    public static final String REASONING_GEMINI_MODEL = "gemini-4-carbon";
+    public static final String FALLBACK_GEMINI_MODEL = "gemini-helium";
     public static final String TTS_FAST_GEMINI_MODEL = "gemini-4-hydrogen";
     public static final String TTS_EXPRESSIVE_GEMINI_MODEL = "gemini-4-neon";
 
@@ -51,7 +54,6 @@ public final class LlmClient {
     private static final String GA_FAST_GEMINI_MODEL = "gemini-2.5-flash";
     private static final String GA_LITE_GEMINI_MODEL = "gemini-2.5-flash-lite";
     private static final String GA_DEEP_GEMINI_MODEL = "gemini-2.5-pro";
-    private static final String GA_LEGACY_GEMINI_MODEL = "gemini-2.0-flash";
 
     private static final String GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta/models/";
     private static final String TAG = "CineTvGemini";
@@ -96,8 +98,10 @@ public final class LlmClient {
             android.content.SharedPreferences prefs = Prefs.get(ctx);
             long now = System.currentTimeMillis();
             for (String m : new String[]{
-                    DEFAULT_GEMINI_MODEL, FAST_GEMINI_MODEL, DEEP_GEMINI_MODEL,
-                    GA_FAST_GEMINI_MODEL, GA_LITE_GEMINI_MODEL, GA_DEEP_GEMINI_MODEL, GA_LEGACY_GEMINI_MODEL}) {
+                    DEFAULT_GEMINI_MODEL, FAST_GEMINI_MODEL, BALANCED_GEMINI_MODEL,
+                    DEEP_GEMINI_MODEL, REASONING_GEMINI_MODEL,
+                    TTS_FAST_GEMINI_MODEL, TTS_EXPRESSIVE_GEMINI_MODEL,
+                    GA_FAST_GEMINI_MODEL, GA_LITE_GEMINI_MODEL, GA_DEEP_GEMINI_MODEL}) {
                 long until = prefs.getLong(PREF_MODEL_404_PREFIX + m, 0L);
                 if (until > now) {
                     modelCooldownUntil.put(m, until);
@@ -155,7 +159,8 @@ public final class LlmClient {
         if (model != null) {
             modelCooldownUntil.put(model, now + wait);
         }
-        if (daily && isModelCoolingDown(DEFAULT_GEMINI_MODEL) && isModelCoolingDown(DEEP_GEMINI_MODEL)
+        if (daily && isModelCoolingDown(DEFAULT_GEMINI_MODEL) && isModelCoolingDown(FAST_GEMINI_MODEL)
+                && isModelCoolingDown(DEEP_GEMINI_MODEL)
                 && isModelCoolingDown(GA_FAST_GEMINI_MODEL) && isModelCoolingDown(GA_LITE_GEMINI_MODEL)) {
             quotaOutUntil = now + Math.max(60_000L, wait);
         }
@@ -179,10 +184,35 @@ public final class LlmClient {
     private static String normalizeConfiguredModel(Context ctx) {
         String m = Prefs.get(ctx).getString("ai_gemini_model", DEFAULT_GEMINI_MODEL);
         if (m == null || m.isEmpty()) return DEFAULT_GEMINI_MODEL;
-        if (DEFAULT_GEMINI_MODEL.equals(m) || FAST_GEMINI_MODEL.equals(m) || DEEP_GEMINI_MODEL.equals(m)) {
+        if (DEFAULT_GEMINI_MODEL.equals(m) || FAST_GEMINI_MODEL.equals(m)
+                || BALANCED_GEMINI_MODEL.equals(m) || DEEP_GEMINI_MODEL.equals(m)
+                || REASONING_GEMINI_MODEL.equals(m)) {
             return m;
         }
         return DEFAULT_GEMINI_MODEL;
+    }
+
+    /** Pure helper exposing the ordered fallback chain for each task profile (JVM-testable). */
+    public static String[] modelChainFor(String profile) {
+        if ("fast".equalsIgnoreCase(profile)) {
+            return new String[]{FAST_GEMINI_MODEL, BALANCED_GEMINI_MODEL, GA_FAST_GEMINI_MODEL, GA_LITE_GEMINI_MODEL, DEEP_GEMINI_MODEL};
+        }
+        if ("deep".equalsIgnoreCase(profile)) {
+            return new String[]{DEEP_GEMINI_MODEL, REASONING_GEMINI_MODEL, BALANCED_GEMINI_MODEL, DEFAULT_GEMINI_MODEL, GA_DEEP_GEMINI_MODEL, GA_FAST_GEMINI_MODEL};
+        }
+        if ("vision_fast".equalsIgnoreCase(profile)) {
+            return new String[]{FAST_GEMINI_MODEL, BALANCED_GEMINI_MODEL, GA_FAST_GEMINI_MODEL, GA_LITE_GEMINI_MODEL};
+        }
+        if ("vision_manual".equalsIgnoreCase(profile)) {
+            return new String[]{DEFAULT_GEMINI_MODEL, DEEP_GEMINI_MODEL, BALANCED_GEMINI_MODEL, GA_FAST_GEMINI_MODEL, GA_DEEP_GEMINI_MODEL, GA_LITE_GEMINI_MODEL};
+        }
+        if ("tts_fast".equalsIgnoreCase(profile)) {
+            return new String[]{TTS_FAST_GEMINI_MODEL, TTS_EXPRESSIVE_GEMINI_MODEL};
+        }
+        if ("tts_expressive".equalsIgnoreCase(profile)) {
+            return new String[]{TTS_EXPRESSIVE_GEMINI_MODEL, TTS_FAST_GEMINI_MODEL};
+        }
+        return new String[]{DEFAULT_GEMINI_MODEL, BALANCED_GEMINI_MODEL, DEEP_GEMINI_MODEL, GA_FAST_GEMINI_MODEL, GA_DEEP_GEMINI_MODEL, GA_LITE_GEMINI_MODEL};
     }
 
     private static boolean expectsJson(String system, String user) {
@@ -222,9 +252,8 @@ public final class LlmClient {
         if (key == null || key.isEmpty()) return new Result(false, ctx.getString(R.string.ai_err_no_key), 401);
 
         String primary = normalizeConfiguredModel(ctx);
-        String[] chain = fast
-                ? new String[]{FAST_GEMINI_MODEL, GA_FAST_GEMINI_MODEL, GA_LITE_GEMINI_MODEL, DEEP_GEMINI_MODEL, GA_LEGACY_GEMINI_MODEL}
-                : new String[]{primary, DEEP_GEMINI_MODEL, GA_FAST_GEMINI_MODEL, GA_DEEP_GEMINI_MODEL, GA_LITE_GEMINI_MODEL, DEFAULT_GEMINI_MODEL, GA_LEGACY_GEMINI_MODEL};
+        String[] baseChain = fast ? modelChainFor("fast") : modelChainFor("balanced");
+        String[] chain = fast ? baseChain : prependModel(primary, baseChain);
 
         ensurePersistedCooldownsLoaded(ctx);
         Result r = null;
@@ -251,27 +280,28 @@ public final class LlmClient {
         return r;
     }
 
+    private static String[] prependModel(String first, String[] rest) {
+        if (first == null || first.isEmpty()) return rest;
+        String[] out = new String[rest.length + 1];
+        out[0] = first;
+        System.arraycopy(rest, 0, out, 1, rest.length);
+        return out;
+    }
+
     /**
      * Native multi-turn chat call for Gamze Gemini Chatbot.
-     * Supports mode selection ("deep" -> gemini-4-neon, "balanced"/"fast" -> gemini-4-hydrogen).
+     * Supports mode selection ("deep" -> gemini-4-neon, "fast"/"balanced" -> gemini-helium / gemini-4-hydrogen).
      */
     public static Result chatMultiTurn(Context ctx, String system, java.util.List<GamzeConversation.Turn> history,
                                        String userMessage, String mode, int maxTokens) {
         String key = SecretStore.get(ctx, SecretStore.AI_KEY);
         if (key == null || key.isEmpty()) return new Result(false, ctx.getString(R.string.ai_err_no_key), 401);
 
-        boolean deep = "deep".equalsIgnoreCase(mode) || "pro".equalsIgnoreCase(mode) || "neon".equalsIgnoreCase(mode);
-        boolean fast = "fast".equalsIgnoreCase(mode) || "lite".equalsIgnoreCase(mode) || "hydrogen".equalsIgnoreCase(mode);
+        boolean deep = "deep".equalsIgnoreCase(mode) || "pro".equalsIgnoreCase(mode) || "neon".equalsIgnoreCase(mode) || "carbon".equalsIgnoreCase(mode);
+        boolean fast = "fast".equalsIgnoreCase(mode) || "lite".equalsIgnoreCase(mode) || "hydrogen".equalsIgnoreCase(mode) || "helium".equalsIgnoreCase(mode);
         boolean wantsJson = expectsJson(system, userMessage);
 
-        String[] chain;
-        if (deep) {
-            chain = new String[]{DEEP_GEMINI_MODEL, GA_DEEP_GEMINI_MODEL, GA_FAST_GEMINI_MODEL, DEFAULT_GEMINI_MODEL, GA_LITE_GEMINI_MODEL};
-        } else if (fast) {
-            chain = new String[]{FAST_GEMINI_MODEL, GA_FAST_GEMINI_MODEL, GA_LITE_GEMINI_MODEL, DEEP_GEMINI_MODEL, GA_LEGACY_GEMINI_MODEL};
-        } else {
-            chain = new String[]{DEFAULT_GEMINI_MODEL, GA_FAST_GEMINI_MODEL, DEEP_GEMINI_MODEL, GA_LITE_GEMINI_MODEL, GA_LEGACY_GEMINI_MODEL};
-        }
+        String[] chain = deep ? modelChainFor("deep") : (fast ? modelChainFor("fast") : modelChainFor("balanced"));
 
         ensurePersistedCooldownsLoaded(ctx);
         Result r = null;
@@ -309,15 +339,15 @@ public final class LlmClient {
         if (key == null || key.isEmpty()) return new Result(false, ctx.getString(R.string.ai_err_no_key), 401);
         ensurePersistedCooldownsLoaded(ctx);
         String b64 = Base64.encodeToString(jpeg, Base64.NO_WRAP);
-        String[] models = liteOnly
-                ? new String[]{FAST_GEMINI_MODEL, GA_FAST_GEMINI_MODEL, GA_LITE_GEMINI_MODEL, DEEP_GEMINI_MODEL, GA_LEGACY_GEMINI_MODEL}
-                : new String[]{DEEP_GEMINI_MODEL, GA_FAST_GEMINI_MODEL, DEFAULT_GEMINI_MODEL, GA_DEEP_GEMINI_MODEL, GA_LITE_GEMINI_MODEL};
+        String[] models = liteOnly ? modelChainFor("vision_fast") : modelChainFor("vision_manual");
         Result r = null;
+        java.util.Set<String> tried = new java.util.HashSet<>();
         for (String model : models) {
-            if (isModelCoolingDown(ctx, model)) continue;
-            r = callGeminiVision(ctx, model, key, system, user, b64, maxTokens, wantsJson, false);
+            if (!tried.add(model) || isModelCoolingDown(ctx, model)) continue;
+            r = callGeminiVision(ctx, model, key, system, user, b64, maxTokens, wantsJson, liteOnly, false);
             if (r.status == 400) {
-                r = callGeminiVision(ctx, model, key, system, user, b64, maxTokens, wantsJson, true);
+                // Retry once with minimal generationConfig (no thinkingConfig/responseMimeType) if endpoint is strict
+                r = callGeminiVision(ctx, model, key, system, user, b64, maxTokens, wantsJson, liteOnly, true);
             }
             if (r.status == 429 || r.status == 503) {
                 try { Thread.sleep(200); } catch (Throwable ignored) {}
@@ -328,7 +358,7 @@ public final class LlmClient {
         }
         if (r == null) {
             String rescue = isModelCoolingDown(ctx, DEFAULT_GEMINI_MODEL) ? GA_FAST_GEMINI_MODEL : DEFAULT_GEMINI_MODEL;
-            r = callGeminiVision(ctx, rescue, key, system, user, b64, maxTokens, wantsJson, false);
+            r = callGeminiVision(ctx, rescue, key, system, user, b64, maxTokens, wantsJson, liteOnly, false);
         }
         return r;
     }
@@ -348,9 +378,7 @@ public final class LlmClient {
         String key = SecretStore.get(ctx, SecretStore.AI_KEY);
         if (key == null || key.trim().isEmpty()) return null;
         String voice = (voiceName == null || voiceName.trim().isEmpty()) ? "Aoede" : voiceName.trim();
-        String[] models = expressive
-                ? new String[]{TTS_EXPRESSIVE_GEMINI_MODEL, TTS_FAST_GEMINI_MODEL}
-                : new String[]{TTS_FAST_GEMINI_MODEL, TTS_EXPRESSIVE_GEMINI_MODEL};
+        String[] models = expressive ? modelChainFor("tts_expressive") : modelChainFor("tts_fast");
 
         for (String model : models) {
             if (isModelCoolingDown(model)) continue;
@@ -493,15 +521,49 @@ public final class LlmClient {
         }
     }
 
+    /**
+     * Pure helper: picks the official supported thinkingLevel for each Gemini model family.
+     * Gemini Helium supports MINIMAL/LOW/MEDIUM/HIGH; Gemini 4 (Hydrogen/Neon/Carbon)
+     * supports LOW/MEDIUM/HIGH (never MINIMAL, which returns HTTP 400).
+     */
+    public static String thinkingLevelFor(String model, boolean quick, boolean deep) {
+        if (model == null) return null;
+        if (model.startsWith("gemini-helium")) {
+            return deep ? "HIGH" : (quick ? "MINIMAL" : "LOW");
+        }
+        if (model.startsWith("gemini-4")) {
+            return deep ? "HIGH" : (quick ? "LOW" : "MEDIUM");
+        }
+        return null;
+    }
+
+    /**
+     * Pure helper: ensures {@code maxOutputTokens} always includes headroom for internal thinking tokens
+     * so JSON replies (such as CineSUB scene payloads) are never truncated mid-object.
+     */
+    public static int effectiveMaxOutputTokens(String model, int requestedTokens, boolean quick, boolean deep) {
+        if (requestedTokens <= 0) return requestedTokens;
+        if (model == null) return requestedTokens;
+        int headroom = 0;
+        if (model.startsWith("gemini-4") || model.startsWith("gemini-2.5-pro")) {
+            headroom = deep ? 2048 : (quick ? 1024 : 1536);
+        } else if (model.startsWith("gemini-helium")) {
+            headroom = deep ? 1536 : (quick ? 256 : 768);
+        } else if (model.startsWith("gemini-2.5-flash") && !model.contains("lite") && !quick) {
+            headroom = 1024;
+        }
+        return Math.min(8192, requestedTokens + headroom);
+    }
+
     static JSONObject buildGoogleGenerationConfig(String model, int maxTokens, boolean wantsJson, boolean quick, boolean deep) {
         try {
             JSONObject genCfg = new JSONObject();
-            if (maxTokens > 0) genCfg.put("maxOutputTokens", maxTokens);
+            int effectiveMax = effectiveMaxOutputTokens(model, maxTokens, quick, deep);
+            if (effectiveMax > 0) genCfg.put("maxOutputTokens", effectiveMax);
             if (wantsJson) genCfg.put("responseMimeType", "application/json");
 
-            // Gemini 4 series (Hydrogen / Neon) supports LOW / MEDIUM / HIGH thinking levels.
-            if (model != null && model.startsWith("gemini-4")) {
-                String level = deep ? "HIGH" : (quick ? "LOW" : "MEDIUM");
+            String level = thinkingLevelFor(model, quick, deep);
+            if (level != null) {
                 genCfg.put("thinkingConfig", new JSONObject().put("thinkingLevel", level));
             } else if (model != null && model.startsWith("gemini-2.5-flash") && !model.contains("lite") && quick) {
                 genCfg.put("thinkingConfig", new JSONObject().put("thinkingBudget", 0));
@@ -659,7 +721,8 @@ public final class LlmClient {
     }
 
     private static Result callGeminiVision(Context ctx, String model, String key, String system,
-                                           String user, String b64, int maxTokens, boolean wantsJson, boolean thinking) {
+                                           String user, String b64, int maxTokens, boolean wantsJson,
+                                           boolean liteOnly, boolean minimalConfigFallback) {
         HttpURLConnection conn = null;
         try {
             JSONObject body = new JSONObject();
@@ -671,14 +734,21 @@ public final class LlmClient {
                     .put(new JSONObject().put("inline_data", new JSONObject().put("mime_type", "image/jpeg").put("data", b64)))
                     .put(new JSONObject().put("text", user));
             body.put("contents", new JSONArray().put(new JSONObject().put("role", "user").put("parts", parts)));
-            body.put("generationConfig", buildGoogleGenerationConfig(model, maxTokens, wantsJson, !thinking, false));
+            if (minimalConfigFallback) {
+                JSONObject genCfg = new JSONObject();
+                int eff = effectiveMaxOutputTokens(model, maxTokens, true, false);
+                if (eff > 0) genCfg.put("maxOutputTokens", eff);
+                body.put("generationConfig", genCfg);
+            } else {
+                body.put("generationConfig", buildGoogleGenerationConfig(model, maxTokens, wantsJson, true, false));
+            }
             body.put("safetySettings", buildGoogleSafetySettings());
 
             conn = (HttpURLConnection) new URL(GEMINI_BASE + model + ":generateContent").openConnection();
             applyGoogleHeaders(conn, key);
             conn.setRequestMethod("POST");
-            conn.setConnectTimeout(5000);
-            conn.setReadTimeout(12000);
+            conn.setConnectTimeout(6500);
+            conn.setReadTimeout(liteOnly ? 15000 : 22000);
             conn.setDoOutput(true);
             try (OutputStream os = conn.getOutputStream()) {
                 os.write(body.toString().getBytes(StandardCharsets.UTF_8));

@@ -6,8 +6,8 @@
 // WebRTC data channel. Every message is a request to the TV's phone API; the answer goes back on it.
 (function () {
   var PEER_CDNS = [
-    "https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js",
-    "https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"
+    "https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js",
+    "https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"
   ];
   var conns = {}, seq = 0, activePeer = null, restartTimer = 0, watchdogTimer = 0;
 
@@ -95,7 +95,7 @@
       }
     });
     if (!watchdogTimer) {
-      watchdogTimer = setInterval(window.ensureRelayHealthy, 25000);
+      watchdogTimer = setInterval(window.ensureRelayHealthy, 15000);
     }
   }
 
