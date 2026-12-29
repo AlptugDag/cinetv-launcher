@@ -80,8 +80,9 @@ public final class PosterCache {
                 Bitmap b = memory().get(indexedKey);
                 if (b != null && !b.isRecycled()) return b;
             }
+            String prefix = url + "@";
             for (String k : memory().snapshot().keySet()) {
-                if (k.startsWith(url)) {
+                if (k.startsWith(prefix)) {
                     Bitmap b = memory().get(k);
                     if (b != null && !b.isRecycled()) {
                         URL_INDEX.put(url, k);
@@ -93,6 +94,28 @@ public final class PosterCache {
         return null;
     }
 
+    /**
+     * Pure collision-free disk cache filename (96-bit SHA-256 hex prefix + URL length) so two
+     * same-length TMDB poster URLs can never collide on disk and display the wrong movie's cover.
+     */
+    public static String diskCacheFileName(String url) {
+        if (url == null || url.isEmpty()) return "empty.jpg";
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] hash = md.digest(url.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder(36);
+            for (int i = 0; i < 12 && i < hash.length; i++) {
+                int v = hash[i] & 0xFF;
+                if (v < 16) sb.append('0');
+                sb.append(Integer.toHexString(v));
+            }
+            sb.append('_').append(url.length()).append(".jpg");
+            return sb.toString();
+        } catch (Throwable t) {
+            return Integer.toHexString(url.hashCode()) + "_" + url.length() + ".jpg";
+        }
+    }
+
     public static File fileFor(Context ctx, String url) {
         File dir = postersDir;
         if (dir == null) {
@@ -100,7 +123,7 @@ public final class PosterCache {
             if (!dir.exists()) dir.mkdirs();
             postersDir = dir;
         }
-        return new File(dir, Integer.toHexString(url.hashCode()) + "_" + url.length() + ".jpg");
+        return new File(dir, diskCacheFileName(url));
     }
 
     private static final java.util.concurrent.ConcurrentHashMap<String, Object> IN_FLIGHT = new java.util.concurrent.ConcurrentHashMap<>();
@@ -200,10 +223,12 @@ public final class PosterCache {
             BitmapFactory.decodeStream(probe, null, o);
             o.inSampleSize = sampleSize(o.outWidth, o.outHeight, reqW, reqH);
             o.inJustDecodeBounds = false;
-            if (sixteenBit && !path.endsWith(".png") && reqW < 1200) o.inPreferredConfig = Bitmap.Config.RGB_565;
+            if (sixteenBit && !path.endsWith(".png") && reqW <= 1280) o.inPreferredConfig = Bitmap.Config.RGB_565;
             try (InputStream in = ctx.getAssets().open(path)) {
                 Bitmap bmp = BitmapFactory.decodeStream(in, null, o);
-                if (bmp != null) memory().put(key, bmp);
+                if (bmp != null && com.cinetv.launcher.device.PerformanceProfile.shouldCacheAssetInPosterMemory(bmp.getByteCount())) {
+                    memory().put(key, bmp);
+                }
                 return bmp;
             }
         } catch (Throwable t) {

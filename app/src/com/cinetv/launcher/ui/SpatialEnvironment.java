@@ -114,6 +114,7 @@ public class SpatialEnvironment extends View {
         Glass.material = theme.material;
         wallpaper = null;
         pattern = null;
+        baseCache = null;
         roomGradient = null;
         if (getWidth() > 0 && getHeight() > 0) {
             rebuild(getWidth(), getHeight());
@@ -191,7 +192,9 @@ public class SpatialEnvironment extends View {
                     int maxH = ultraLow ? 450 : (lowMem ? 540 : Math.round(h * OVERSIZE));
                     int cw = Math.min(maxW, Math.max(1, lowMem ? w : maxW));
                     int ch = Math.min(maxH, Math.max(1, lowMem ? h : maxH));
-                    cache = Bitmap.createBitmap(cw, ch, ultraLow ? Bitmap.Config.RGB_565 : Bitmap.Config.ARGB_8888);
+                    // baseCache is 100% opaque (full-bleed room backdrop + triangular dither), so RGB_565 halves
+                    // backdrop RAM on every TV (~9.3 MB -> ~4.6 MB on 1080p, ~2.1 MB -> ~1.0 MB on 2 GB TVs).
+                    cache = Bitmap.createBitmap(cw, ch, Bitmap.Config.RGB_565);
                     Canvas cc = new Canvas(cache);
                     cc.scale(cw / (float) w, ch / (float) h);
                     drawBaseThreadSafe(cc, w, h);
@@ -212,9 +215,9 @@ public class SpatialEnvironment extends View {
                     if (wantPattern) pattern = pat;
                     blurred = blur;
                     baseCache = done;
-                    // On low-RAM TVs, baseCache already holds the complete composited room: drop the
-                    // intermediate wallpaper reference immediately so we never hold two full backdrops in RAM!
-                    if (lowMem && done != null && !customWp) {
+                    // Once baseCache holds the complete composited room, drop the intermediate wallpaper
+                    // reference on ALL devices so we never keep two full-screen backdrops in RAM simultaneously.
+                    if (done != null && !customWp) {
                         wallpaper = null;
                     }
                     firstRevealDone = true;
@@ -402,23 +405,20 @@ public class SpatialEnvironment extends View {
         super.onDetachedFromWindow();
     }
 
-    /** Frees heavy backdrop bitmaps (~10-25 MB) when CineTV is hidden behind Nuvio or a video player on low-RAM TVs. */
+    /** Frees heavy backdrop bitmaps (~5-18 MB) when CineTV is hidden behind Nuvio or a video player. */
     public void trimMemory() {
+        trimMemory(false);
+    }
+
+    public void trimMemory(boolean force) {
         if (focusAnimator != null) focusAnimator.cancel();
         if (genreAnimator != null) genreAnimator.cancel();
-        if (PerformanceProfile.ultraLowRam(getContext()) || PerformanceProfile.lowMemory(getContext()) || PerformanceProfile.lowProfile(getContext())) {
+        if (force || PerformanceProfile.ultraLowRam(getContext()) || PerformanceProfile.lowMemory(getContext()) || PerformanceProfile.lowProfile(getContext())) {
+            rebuildGen++;
+            rebuilding = false;
             wallpaper = null;
-            if (pattern != null && !pattern.isRecycled()) {
-                try { pattern.recycle(); } catch (Throwable ignored) {}
-            }
             pattern = null;
-            if (baseCache != null && !baseCache.isRecycled()) {
-                try { baseCache.recycle(); } catch (Throwable ignored) {}
-            }
             baseCache = null;
-            if (blurred != null && !blurred.isRecycled()) {
-                try { blurred.recycle(); } catch (Throwable ignored) {}
-            }
             blurred = null;
         }
     }

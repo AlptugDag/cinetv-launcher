@@ -1839,9 +1839,100 @@ public class LogicTest {
         assertTrue(com.cinetv.launcher.remote.TvWebRemoteServer.shouldBringHomeForRemoteSearch(true, false, false, false));
         assertTrue(com.cinetv.launcher.remote.TvWebRemoteServer.shouldBringHomeForRemoteSearch(false, true, true, true));
     }
+
+    @Test
+    public void showcaseCoverIntegrityAndCacheSafetyWork() throws Exception {
+        // 1. PosterShelf binding guard blocks stale generations, shifted-slot movie keys, and URL mismatches
+        assertTrue(com.cinetv.launcher.ui.PosterShelf.canBindBakedCase(
+                5, 5, "tmdb:157336", "tmdb:157336",
+                "https://image.tmdb.org/t/p/w500/interstellar.jpg",
+                "https://image.tmdb.org/t/p/w500/interstellar.jpg"));
+        assertFalse("Stale generation must be rejected",
+                com.cinetv.launcher.ui.PosterShelf.canBindBakedCase(
+                        6, 5, "tmdb:157336", "tmdb:157336",
+                        "https://image.tmdb.org/t/p/w500/interstellar.jpg",
+                        "https://image.tmdb.org/t/p/w500/interstellar.jpg"));
+        assertFalse("Different movie key after slot shift must never cross-bind covers",
+                com.cinetv.launcher.ui.PosterShelf.canBindBakedCase(
+                        5, 5, "tmdb:27205", "tmdb:157336",
+                        "https://image.tmdb.org/t/p/w500/inception.jpg",
+                        "https://image.tmdb.org/t/p/w500/interstellar.jpg"));
+        assertFalse("Different poster URL for the same movie must not bind stale cover",
+                com.cinetv.launcher.ui.PosterShelf.canBindBakedCase(
+                        5, 5, "tmdb:157336", "tmdb:157336",
+                        "https://image.tmdb.org/t/p/w500/new.jpg",
+                        "https://image.tmdb.org/t/p/w500/old.jpg"));
+
+        // 2. PosterCache disk filenames use SHA-256 so equal-length strings with identical 32-bit hashCode never collide
+        String urlA = "https://image.tmdb.org/t/p/w500/Aa.jpg";
+        String urlB = "https://image.tmdb.org/t/p/w500/BB.jpg";
+        assertEquals("Precondition: classic 32-bit hashCode collision", urlA.hashCode(), urlB.hashCode());
+        assertEquals("Precondition: equal URL lengths", urlA.length(), urlB.length());
+        String fileA = com.cinetv.launcher.service.PosterCache.diskCacheFileName(urlA);
+        String fileB = com.cinetv.launcher.service.PosterCache.diskCacheFileName(urlB);
+        assertFalse("Collision-resistant disk cache names must differ", fileA.equals(fileB));
+        assertEquals("Disk cache name must be deterministic", fileA,
+                com.cinetv.launcher.service.PosterCache.diskCacheFileName(urlA));
+
+        // 3. IMDb suggestion poster picker rejects actor headshots (nm...), wrong IMDb IDs, and wrong movies
+        org.json.JSONArray items = new org.json.JSONArray("["
+                + "{\"id\":\"nm0000138\",\"l\":\"Leonardo DiCaprio\",\"i\":{\"imageUrl\":\"https://m.media-amazon.com/images/M/actor._V1_.jpg\"}},"
+                + "{\"id\":\"tt9999999\",\"qid\":\"movie\",\"l\":\"Inception: Making Of\",\"y\":2020,\"i\":{\"imageUrl\":\"https://m.media-amazon.com/images/M/wrong._V1_.jpg\"}},"
+                + "{\"id\":\"tt1375666\",\"qid\":\"movie\",\"l\":\"Inception\",\"y\":2010,\"i\":{\"imageUrl\":\"https://m.media-amazon.com/images/M/inception._V1_.jpg\"}}"
+                + "]");
+        assertEquals("https://m.media-amazon.com/images/M/inception._V1_QL75_UX500_.jpg",
+                MovieCatalog.pickValidatedImdbSuggestionPoster(items, "tt1375666", null, null, 0, null));
+        assertEquals("Unknown IMDb ID must not borrow another item's poster", "",
+                MovieCatalog.pickValidatedImdbSuggestionPoster(items, "tt0816692", null, null, 0, null));
+        assertEquals("Title search must skip actor headshot and wrong film, picking exact match",
+                "https://m.media-amazon.com/images/M/inception._V1_QL75_UX500_.jpg",
+                MovieCatalog.pickValidatedImdbSuggestionPoster(items, null, "Başlangıç", "Inception", 2010, "movie"));
+        assertEquals("Wrong media type (series vs movie) must be rejected", "",
+                MovieCatalog.pickValidatedImdbSuggestionPoster(items, null, "Inception", "Inception", 2010, "series"));
+
+        // 4. Cinemeta metadata validator prevents wrong-film IMDb ID assignment
+        assertTrue(MovieCatalog.isSafeMetadataMatch("Başlangıç", "Inception", 2010, "Inception", "Inception", 2010));
+        assertFalse(MovieCatalog.isSafeMetadataMatch("Avatar", "Avatar", 2009, "Avatar: The Way of Water", "Avatar: The Way of Water", 2022));
+        assertFalse(MovieCatalog.isSafeMetadataMatch("Avatar", "Avatar", 0, "Avatar: The Way of Water", "Avatar: The Way of Water", 2022));
+        assertFalse(MovieCatalog.isSafeMetadataMatch("Stalker", "Stalker", 1979, "Night Stalker", "Night Stalker", 1979));
+    }
+
+    @Test
+    public void ramBudgetAndCacheTrimmingWork() {
+        // 1. RAM-tiered cache budgets scale down cleanly across ultra-low / low / standard TVs
+        assertEquals(1024, PerformanceProfile.glowCacheKbFor(true, true));
+        assertEquals(2048, PerformanceProfile.glowCacheKbFor(false, true));
+        assertEquals(4096, PerformanceProfile.glowCacheKbFor(false, false));
+
+        assertEquals(512, PerformanceProfile.haloCacheKbFor(true, true));
+        assertEquals(1024, PerformanceProfile.haloCacheKbFor(false, true));
+        assertEquals(2048, PerformanceProfile.haloCacheKbFor(false, false));
+
+        assertEquals(0.48f, PerformanceProfile.dofMipScaleFor(true, false), 0.001f);
+        assertEquals(0.62f, PerformanceProfile.dofMipScaleFor(false, false), 0.001f);
+        assertEquals(0.42f, PerformanceProfile.dofMipScaleFor(false, true), 0.001f);
+
+        assertEquals(0.72f, PerformanceProfile.openingTextureScaleFor(true, true), 0.001f);
+        assertEquals(0.85f, PerformanceProfile.openingTextureScaleFor(false, true), 0.001f);
+        assertEquals(1.0f, PerformanceProfile.openingTextureScaleFor(false, false), 0.001f);
+
+        // 2. Large room wallpapers must not evict posters from PosterCache memory LRU
+        assertFalse(PerformanceProfile.shouldCacheAssetInPosterMemory(0));
+        assertFalse(PerformanceProfile.shouldCacheAssetInPosterMemory(-10));
+        assertTrue(PerformanceProfile.shouldCacheAssetInPosterMemory(128 * 1024));
+        assertTrue(PerformanceProfile.shouldCacheAssetInPosterMemory(512 * 1024));
+        assertFalse(PerformanceProfile.shouldCacheAssetInPosterMemory(512 * 1024 + 1));
+        assertFalse(PerformanceProfile.shouldCacheAssetInPosterMemory(4 * 1024 * 1024));
+
+        // 3. MovieCatalog.trimMapToMax bounds long-uptime metadata maps accurately
+        java.util.Map<String, String> cache = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < 10; i++) cache.put("k" + i, "v" + i);
+        assertEquals(0, MovieCatalog.trimMapToMax(cache, 10));
+        assertEquals(10, cache.size());
+        assertEquals(4, MovieCatalog.trimMapToMax(cache, 6));
+        assertEquals(6, cache.size());
+        assertEquals(6, MovieCatalog.trimMapToMax(cache, 0));
+        assertEquals(0, cache.size());
+        assertEquals(0, MovieCatalog.trimMapToMax(null, 5));
+    }
 }
-
-
-
-
-

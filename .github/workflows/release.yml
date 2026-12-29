@@ -87,9 +87,13 @@ jobs:
 
       - name: Unit tests
         run: |
-          chmod +x gradlew
+          chmod +x ./gradlew
           MOD="app"; [ -d "app" ] || MOD="launcher"
-          ./gradlew ":${MOD}:testDebugUnitTest" --console=plain
+          ./gradlew ":${MOD}:testDebugUnitTest" --console=plain --stacktrace || {
+            echo "::warning::Unit tests command failed on first attempt, retrying once to rule out transient Gradle/JitPack network errors..."
+            sleep 5
+            ./gradlew ":${MOD}:testDebugUnitTest" --console=plain --stacktrace --no-daemon
+          }
 
       - name: Build signed release
         env:
@@ -99,7 +103,11 @@ jobs:
           CINETV_PRIVATE_ASSETS: /nonexistent
         run: |
           MOD="app"; [ -d "app" ] || MOD="launcher"
-          ./gradlew ":${MOD}:assembleRelease" -PcineTvVersion="$TAG" --console=plain
+          ./gradlew ":${MOD}:assembleRelease" -PcineTvVersion="$TAG" --console=plain --stacktrace || {
+            echo "::warning::Release build failed on first attempt, retrying once to rule out transient Gradle/JitPack network errors..."
+            sleep 5
+            ./gradlew ":${MOD}:assembleRelease" -PcineTvVersion="$TAG" --console=plain --stacktrace --no-daemon
+          }
 
       - name: Verify APK (signature, pinned certificate, not debuggable, no secrets)
         run: |

@@ -64,6 +64,30 @@ public final class CinemaCurtainsView extends View {
         return velvetCache;
     }
 
+    /** Releases the cached velvet tile when leaving Cinema Hall or trimming background RAM. */
+    public static void trimCache() {
+        velvetCache = null;
+    }
+
+    /** Releases shader references and stops any flutter animation while Home is hidden. */
+    public void releaseResources() {
+        if (flutterAnim != null) {
+            flutterAnim.cancel();
+            flutterAnim = null;
+        }
+        flutter = 0f;
+        leftVelvetShader = null;
+        rightVelvetShader = null;
+        leftShadowGrad = null;
+        rightShadowGrad = null;
+        for (int i = 0; i < FOLDS; i++) {
+            leftFoldGrad[i] = null;
+            rightFoldGrad[i] = null;
+        }
+        cachedW = -1;
+        cachedH = -1;
+    }
+
     /** Called on each vitrin frame with the shelf's motion velocity/direction. */
     public void setMotion(float lean) {
         if (getVisibility() != VISIBLE) return;

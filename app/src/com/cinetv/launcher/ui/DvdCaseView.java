@@ -24,6 +24,7 @@ public class DvdCaseView extends View {
     private static final float LX = -0.35f, LY = -0.55f, LZ = -0.76f;
 
     private DvdCase dvd;
+    private String boundMovieKey;
     private final int caseW, caseH, depth;
     private final int glowPad;
     private float yaw, tilt, roll, scale = 1f, lift, spatialYaw;
@@ -160,6 +161,21 @@ public class DvdCaseView extends View {
 
     /** The film's own case, or null while the slot still shows the shared empty one. */
     public DvdCase dvdCase() { return dvd == null || dvd.placeholder ? null : dvd; }
+
+    /** Binds this view to a specific movie identity key; switching keys immediately clears any stale cover. */
+    public void setBoundMovieKey(String key) {
+        if (key == null ? this.boundMovieKey == null : key.equals(this.boundMovieKey)) return;
+        this.boundMovieKey = key;
+        this.dvd = null;
+        animate().cancel();
+        setAlpha(0f);
+        setScaleX(1f);
+        setScaleY(1f);
+        invalidate();
+    }
+
+    /** Identity key of the movie currently bound to this view (null if unbound). */
+    public String boundMovieKey() { return boundMovieKey; }
 
     public void setPose(float yaw, float tilt, float scale, float lift, float extraYaw) {
         setPose(yaw, tilt, scale, lift, extraYaw, 1f, false, 0f);

@@ -328,30 +328,34 @@ public class DvdOpeningView extends View {
         return getVisibility() == VISIBLE;
     }
 
+    private int scaledTex(int px) {
+        return Math.max(2, Math.round(px * com.cinetv.launcher.device.PerformanceProfile.openingTextureScale(getContext())));
+    }
+
     /** Size of the inner insert texture for the current screen (bake it with {@link #bakeInner}). */
     public int innerWidth() {
-        if (caseW > 0) return caseW;
+        if (caseW > 0) return scaledTex(caseW);
         int w = getWidth() > 0 ? getWidth() : 1920;
         int h = getHeight() > 0 ? getHeight() : 1080;
         if (landscape) {
             float tw = Math.min((w * 0.88f) / 2f, (h * 0.55f) / DvdCase.ASPECT);
-            return Math.max(2, Math.round(tw));
+            return scaledTex(Math.max(2, Math.round(tw)));
         } else {
             float tw = Math.min((w * 0.88f) / 2f, (h * 0.68f) * DvdCase.ASPECT);
-            return Math.max(2, Math.round(tw));
+            return scaledTex(Math.max(2, Math.round(tw)));
         }
     }
 
     public int innerHeight() {
-        if (caseH > 0) return caseH;
+        if (caseH > 0) return scaledTex(caseH);
         int w = getWidth() > 0 ? getWidth() : 1920;
         int h = getHeight() > 0 ? getHeight() : 1080;
         if (landscape) {
             float tw = Math.min((w * 0.88f) / 2f, (h * 0.55f) / DvdCase.ASPECT);
-            return Math.max(2, Math.round(tw * DvdCase.ASPECT));
+            return scaledTex(Math.max(2, Math.round(tw * DvdCase.ASPECT)));
         } else {
             float tw = Math.min((w * 0.88f) / 2f, (h * 0.68f) * DvdCase.ASPECT);
-            return Math.max(2, Math.round(tw / DvdCase.ASPECT));
+            return scaledTex(Math.max(2, Math.round(tw / DvdCase.ASPECT)));
         }
     }
 
@@ -421,9 +425,12 @@ public class DvdOpeningView extends View {
         if (sourceView != null) sourceView.setAlpha(0f);
         captureOpticalBackdrop();
         final int discSize = Math.round(Math.min(caseW, caseH) * 0.88f);
+        final int texW = scaledTex(caseW);
+        final int texH = scaledTex(caseH);
         try {
-            inner = bakeInner(getContext(), caseW, caseH, dvd.cover, still, movie, accent);
-            disc = bakeDisc(getContext(), dvd.cover, movie.coverTitle(), discSize);
+            inner = bakeInner(getContext(), texW, texH, dvd.cover, still, movie, accent);
+            // In landscape trailer mode no disc is ever drawn unless switchToVerticalDiscMode() runs.
+            disc = landscape ? null : bakeDisc(getContext(), dvd.cover, movie.coverTitle(), scaledTex(discSize));
         } catch (Throwable oom) {
             if (sourceView != null) sourceView.setAlpha(1f);
             if (cb != null) cb.onLaunch();
@@ -465,7 +472,7 @@ public class DvdOpeningView extends View {
                         0.50f, 0.56f, 0.63f, 0.71f, 0.79f, 0.86f, 0.94f
                 });
         trayShade = trayShade(accent);
-        trayArt = bakeTray(caseW, caseH, accent);
+        trayArt = bakeTray(texW, texH, accent);
         launched = false;
         t = 0;
         play = -1;
@@ -581,8 +588,10 @@ public class DvdOpeningView extends View {
 
     public void setInner(Bitmap baked) {
         if (baked == null || getVisibility() != VISIBLE) return;
-        if (caseW > 0 && caseH > 0 && (baked.getWidth() != caseW || baked.getHeight() != caseH) && dvd != null) {
-            inner = bakeInner(getContext(), caseW, caseH, dvd.cover, null, movie, accent);
+        int expectW = scaledTex(caseW);
+        int expectH = scaledTex(caseH);
+        if (caseW > 0 && caseH > 0 && (baked.getWidth() != expectW || baked.getHeight() != expectH) && dvd != null) {
+            inner = bakeInner(getContext(), expectW, expectH, dvd.cover, null, movie, accent);
         } else {
             inner = baked;
         }
@@ -606,15 +615,17 @@ public class DvdOpeningView extends View {
         if (targetH > maxH) { targetH = maxH; targetW = targetH * DvdCase.ASPECT; }
         caseH = Math.max(2, Math.round(targetH));
         caseW = Math.max(2, Math.round(targetW));
+        int texW = scaledTex(caseW);
+        int texH = scaledTex(caseH);
         trayShade = trayShade(accent);
-        trayArt = bakeTray(caseW, caseH, accent);
+        trayArt = bakeTray(texW, texH, accent);
         int discSize = Math.round(Math.min(caseW, caseH) * 0.88f);
-        disc = bakeDisc(getContext(), dvd.cover, movie != null ? movie.coverTitle() : "", discSize);
+        disc = bakeDisc(getContext(), dvd.cover, movie != null ? movie.coverTitle() : "", scaledTex(discSize));
         discGlowR = discSize * 1.06f * 0.62f;
         discGlow = new RadialGradient(0, 0, discGlowR, new int[]{UiKit.withAlpha(vividFilmAccent(accent), 155), Color.TRANSPARENT}, null, Shader.TileMode.CLAMP);
         Bitmap still = (movie != null && movie.backdropUrl != null && !movie.backdropUrl.isEmpty())
                 ? PosterCache.getFast(movie.backdropUrl) : null;
-        inner = bakeInner(getContext(), caseW, caseH, dvd.cover, still, movie, accent);
+        inner = bakeInner(getContext(), texW, texH, dvd.cover, still, movie, accent);
         invalidate();
     }
 
@@ -674,7 +685,48 @@ public class DvdOpeningView extends View {
         inner = null;
         disc = null;
         trayArt = null;
+        coverL = null;
+        dvd = null;
+        movie = null;
+        callback = null;
         blackout = false;
+    }
+
+    /** Drops cached shaders and off-screen shadow sprites when Home moves behind another app. */
+    public void trimMemory() {
+        softShadowBitmap = null;
+        if (!isPlaying()) {
+            dismiss();
+            roomGlow = null;
+            anamorphicWideGlow = null;
+            anamorphicCoreGlow = null;
+            discGlow = null;
+            sheen = null;
+            mirrorSheen = null;
+            trayShade = null;
+            vignetteShade = null;
+            vignetteW = -1;
+            vignetteH = -1;
+            cachedSpineAoShader = null;
+            cachedSpineBodyShader = null;
+            cachedSpineSx = -1f;
+            cachedSpineSw = -1f;
+            cachedSpineOpen = -1f;
+            cachedTrayShadowShader = null;
+            cachedTrayL = -1f;
+            cachedTrayW = -1f;
+            cachedTrayOpenQ = -1f;
+            cachedScGlassShader = null;
+            cachedScL = -1f;
+            cachedScT = -1f;
+            cachedScR = -1f;
+            cachedScB = -1f;
+            cachedHintGlassShader = null;
+            cachedHintRimShader = null;
+            cachedHintY = -1f;
+            cachedHintH = -1f;
+            cachedDiscGleamD = -1f;
+        }
     }
 
     private boolean closing;
@@ -686,8 +738,9 @@ public class DvdOpeningView extends View {
     private void close() {
         if (closing) return;
         if (play >= 0 || launched || t <= 0) {
+            Callback cb = callback;
             dismiss();
-            if (callback != null && !launched) callback.onCancelled();
+            if (cb != null && !launched) cb.onCancelled();
             return;
         }
         closing = true;
@@ -719,8 +772,9 @@ public class DvdOpeningView extends View {
             public void onAnimationEnd(android.animation.Animator animation) {
                 closing = false;
                 if (cancelled) return;
+                Callback cb = callback;
                 dismiss();
-                if (callback != null && !launched) callback.onCancelled();
+                if (cb != null && !launched) cb.onCancelled();
             }
         });
         anim.start();

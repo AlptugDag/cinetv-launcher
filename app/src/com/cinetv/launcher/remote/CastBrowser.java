@@ -118,20 +118,43 @@ public final class CastBrowser {
 
     public static void close() {
         main.post(() -> {
-            if (web == null) return;
-            WebView w = web;
-            web = null;
-            try {
-                w.stopLoading();
-                w.loadUrl("about:blank");
-                if (attachedToWindow) {
-                    ((WindowManager) w.getContext().getSystemService(Context.WINDOW_SERVICE)).removeView(w);
+            if (web != null) {
+                WebView w = web;
+                web = null;
+                try {
+                    w.stopLoading();
+                    w.loadUrl("about:blank");
+                    if (attachedToWindow) {
+                        ((WindowManager) w.getContext().getSystemService(Context.WINDOW_SERVICE)).removeView(w);
+                    }
+                    w.destroy();
+                } catch (Throwable ignored) {
                 }
-                w.destroy();
-            } catch (Throwable ignored) {
+                attachedToWindow = false;
             }
-            attachedToWindow = false;
+            releaseFrameBuffer();
         });
+    }
+
+    /** Releases off-screen capture buffers and cached stream list when idle or trimming RAM. */
+    public static void trimMemory() {
+        synchronized (found) {
+            found.clear();
+        }
+        main.post(() -> {
+            if (web == null) {
+                releaseFrameBuffer();
+            }
+        });
+    }
+
+    private static void releaseFrameBuffer() {
+        frameCanvas = null;
+        Bitmap buf = frameBuf;
+        frameBuf = null;
+        if (buf != null && !buf.isRecycled()) {
+            buf.recycle();
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")

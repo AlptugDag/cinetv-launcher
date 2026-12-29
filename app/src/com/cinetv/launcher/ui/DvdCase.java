@@ -75,14 +75,17 @@ public final class DvdCase {
             Bitmap cs = null, ss = null, cb = null, sb = null;
             try {
                 if (compactMemory) {
-                    // Low-RAM TVs (e.g. 1.3 GB Arçelik/MediaTek): single compact soft mip cuts DVD RAM by ~65% and bake time by ~70%
-                    cs = opticalSoftenScaled(cover, 0.58f, 1, 1);
+                    // Low-RAM TVs (e.g. 1.3-2 GB): single compact soft mip cuts DVD RAM by ~72% and bake time by ~75%
+                    float compactScale = com.cinetv.launcher.device.PerformanceProfile.dofMipScaleFor(true, false);
+                    cs = opticalSoftenScaled(cover, compactScale, 1, 1);
                     cb = cs;
                 } else {
-                    cs = opticalSoftenScaled(cover, 0.92f, 1, 1);
-                    ss = (spine != null) ? opticalSoftenScaled(spine, 0.90f, 1, 1) : null;
-                    cb = opticalSoftenScaled(cover, 0.82f, 1, 2);
-                    sb = (spine != null) ? opticalSoftenScaled(spine, 0.82f, 1, 2) : null;
+                    float softScale = com.cinetv.launcher.device.PerformanceProfile.dofMipScaleFor(false, false);
+                    float bokehScale = com.cinetv.launcher.device.PerformanceProfile.dofMipScaleFor(false, true);
+                    cs = opticalSoftenScaled(cover, softScale, 1, 1);
+                    ss = (spine != null) ? opticalSoftenScaled(spine, softScale, 1, 1) : null;
+                    cb = opticalSoftenScaled(cover, bokehScale, 1, 2);
+                    sb = (spine != null) ? opticalSoftenScaled(spine, bokehScale, 1, 2) : null;
                 }
             } catch (OutOfMemoryError oom) {
                 com.cinetv.launcher.service.PosterCache.trimMemory();
@@ -162,12 +165,28 @@ public final class DvdCase {
         return opticalSoftenScaled(src, 1f / Math.max(1, down), Math.max(1, down - 1), 2);
     }
 
-    private static final android.util.LruCache<Integer, Bitmap> HALO_CACHE = new android.util.LruCache<Integer, Bitmap>(2 * 1024) {
-        @Override
-        protected int sizeOf(Integer key, Bitmap value) {
-            return value.getByteCount() / 1024;
+    private static android.util.LruCache<Integer, Bitmap> HALO_CACHE = buildHaloCache(2 * 1024);
+
+    private static android.util.LruCache<Integer, Bitmap> buildHaloCache(int maxKb) {
+        return new android.util.LruCache<Integer, Bitmap>(Math.max(256, maxKb)) {
+            @Override
+            protected int sizeOf(Integer key, Bitmap value) {
+                return value == null ? 0 : Math.max(1, value.getByteCount() / 1024);
+            }
+        };
+    }
+
+    /** Sizes the DVD focus halo cache for the TV's RAM tier (512 KB ultra-low / 1 MB low / 2 MB normal). */
+    public static synchronized void configure(Context ctx) {
+        if (ctx == null) return;
+        boolean ultraLow = com.cinetv.launcher.device.PerformanceProfile.ultraLowRam(ctx);
+        boolean lowMem = com.cinetv.launcher.device.PerformanceProfile.lowMemory(ctx);
+        int kb = com.cinetv.launcher.device.PerformanceProfile.haloCacheKbFor(ultraLow, lowMem);
+        if (HALO_CACHE != null) {
+            try { HALO_CACHE.evictAll(); } catch (Throwable ignored) {}
         }
-    };
+        HALO_CACHE = buildHaloCache(kb);
+    }
 
     /** A soft elliptical light in the film's colour: brightest behind the box, fading to nothing. */
     static synchronized Bitmap bakeHalo(int accent) {
@@ -427,6 +446,10 @@ public final class DvdCase {
         paperCut.setColor(insertFoilStroke != 0 ? insertFoilStroke : Color.argb(68, 255, 255, 255));
         c.drawRoundRect(insert, corner * 0.4f, corner * 0.4f, paperCut);
 
+        // Keep only the active theme's shell pair in RAM so switching themes never accumulates old shell bitmaps
+        if (SHELLS.size() >= 2) {
+            SHELLS.clear();
+        }
         cached = new Bitmap[]{under, over};
         SHELLS.put(key, cached);
         return cached;

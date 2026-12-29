@@ -156,7 +156,29 @@ public class PosterShelf extends FrameLayout {
     private boolean shelfEntrancePlayed = true;
     private boolean waitingForReveal = false;
     private long nextCaseRevealUptimeMs = 0L;
-    private final java.util.Map<Integer, DvdCase> pendingRevealCases = new java.util.LinkedHashMap<>();
+    private static final class PosterFetch {
+        final String movieKey;
+        final String posterUrl;
+        final java.util.concurrent.Future<Bitmap> future;
+
+        PosterFetch(String movieKey, String posterUrl, java.util.concurrent.Future<Bitmap> future) {
+            this.movieKey = movieKey;
+            this.posterUrl = posterUrl;
+            this.future = future;
+        }
+    }
+
+    private static final class PendingReveal {
+        final DvdCase dvd;
+        final String movieKey;
+
+        PendingReveal(DvdCase dvd, String movieKey) {
+            this.dvd = dvd;
+            this.movieKey = movieKey;
+        }
+    }
+
+    private final java.util.Map<DvdCaseView, PendingReveal> pendingRevealCases = new java.util.LinkedHashMap<>();
 
     private Runnable readyCallback;
     private int readyTargetCount = 0;
@@ -230,16 +252,20 @@ public class PosterShelf extends FrameLayout {
             setFront.setTranslationY(0f);
         }
         if (!pendingRevealCases.isEmpty()) {
-            for (java.util.Map.Entry<Integer, DvdCase> e : new ArrayList<>(pendingRevealCases.entrySet())) {
-                scheduleCaseReveal(e.getKey(), e.getValue());
+            for (java.util.Map.Entry<DvdCaseView, PendingReveal> e : new ArrayList<>(pendingRevealCases.entrySet())) {
+                PendingReveal pr = e.getValue();
+                if (pr != null) scheduleCaseReveal(e.getKey(), pr.movieKey, pr.dvd);
             }
             pendingRevealCases.clear();
         }
     }
 
-    private void scheduleCaseReveal(int slot, DvdCase dvd) {
-        if (slot < 0 || slot >= cases.size() || dvd == null) return;
-        DvdCaseView v = cases.get(slot);
+    private void scheduleCaseReveal(DvdCaseView v, String expectedKey, DvdCase dvd) {
+        if (v == null || dvd == null || expectedKey == null || expectedKey.isEmpty()) return;
+        int slot = cases.indexOf(v);
+        if (slot < 0 || slot >= movies.size()) return;
+        Movie m = movies.get(slot);
+        if (!expectedKey.equals(v.boundMovieKey()) || !expectedKey.equals(movieKey(m))) return;
         long now = android.os.SystemClock.uptimeMillis();
         long startAt = Math.max(now, nextCaseRevealUptimeMs);
         long delayMs = startAt - now;
@@ -443,6 +469,9 @@ public class PosterShelf extends FrameLayout {
             addView(v, new LayoutParams(v.viewWidth(), v.viewHeight()));
             cases.add(v);
         }
+        for (int i = 0; i < max; i++) {
+            cases.get(i).setBoundMovieKey(movieKey(movies.get(i)));
+        }
         index = resetFocusToFirst ? 0 : Math.min(index, Math.max(0, max - 1));
         targetPos = index;
         focusPos = index;
@@ -471,25 +500,41 @@ public class PosterShelf extends FrameLayout {
         final int immediateCount = lowProf ? Math.min(activeOrder.size(), 9) : activeOrder.size();
         for (int k = 0; k < immediateCount; k++) {
             final int slot = activeOrder.get(k);
-            final String url = movies.get(slot).posterUrl;
+            final Movie m = movies.get(slot);
+            final DvdCaseView v = cases.get(slot);
+            final String mKey = movieKey(m);
+            final String url = m.posterUrl;
             if (url != null && !url.isEmpty() && !url.startsWith("asset:")) {
-                posterJobs.put(slot, warmers.submit(() -> gen == generation ? PosterCache.load(app, url, bw, bh) : null));
+                posterJobs.put(v, new PosterFetch(mKey, url,
+                        warmers.submit(() -> gen == generation ? PosterCache.load(app, url, bw, bh) : null)));
             }
         }
         for (int k = 0; k < immediateCount; k++) {
-            bake(activeOrder.get(k), gen);
+            int slot = activeOrder.get(k);
+            bake(cases.get(slot), movies.get(slot), gen);
         }
         if (immediateCount < activeOrder.size()) {
+            final List<DvdCaseView> deferredViews = new ArrayList<>(activeOrder.size() - immediateCount);
+            final List<Movie> deferredMovies = new ArrayList<>(activeOrder.size() - immediateCount);
+            for (int k = immediateCount; k < activeOrder.size(); k++) {
+                int slot = activeOrder.get(k);
+                deferredViews.add(cases.get(slot));
+                deferredMovies.add(movies.get(slot));
+            }
             main.postDelayed(() -> {
                 if (gen != generation || movies.isEmpty()) return;
-                for (int k = immediateCount; k < activeOrder.size(); k++) {
-                    final int slot = activeOrder.get(k);
-                    if (slot < 0 || slot >= movies.size()) continue;
-                    final String url = movies.get(slot).posterUrl;
+                for (int k = 0; k < deferredViews.size(); k++) {
+                    final DvdCaseView v = deferredViews.get(k);
+                    final Movie m = deferredMovies.get(k);
+                    int slot = cases.indexOf(v);
+                    if (slot < 0 || slot >= movies.size() || movies.get(slot) != m) continue;
+                    final String mKey = movieKey(m);
+                    final String url = m.posterUrl;
                     if (url != null && !url.isEmpty() && !url.startsWith("asset:")) {
-                        posterJobs.put(slot, warmers.submit(() -> gen == generation ? PosterCache.load(app, url, bw, bh) : null));
+                        posterJobs.put(v, new PosterFetch(mKey, url,
+                                warmers.submit(() -> gen == generation ? PosterCache.load(app, url, bw, bh) : null)));
                     }
-                    bake(slot, gen);
+                    bake(v, m, gen);
                 }
             }, 140L);
         }
@@ -557,18 +602,20 @@ public class PosterShelf extends FrameLayout {
         return dist <= radius + 0.01f;
     }
 
-    /** This row's posters, downloading in parallel (slot -> job returning decoded Bitmap). */
-    private final java.util.Map<Integer, java.util.concurrent.Future<Bitmap>> posterJobs = new java.util.concurrent.ConcurrentHashMap<>();
-    /** This row's in-flight DVD case baking futures, cancelled on shelf replacement to prevent OOM spikes. */
-    private final java.util.Map<Integer, java.util.concurrent.Future<?>> bakeJobs = new java.util.concurrent.ConcurrentHashMap<>();
+    /** This row's posters, downloading in parallel (keyed by DvdCaseView identity so index shifts never cross-bind). */
+    private final java.util.Map<DvdCaseView, PosterFetch> posterJobs = new java.util.concurrent.ConcurrentHashMap<>();
+    /** This row's in-flight DVD case baking futures, keyed by DvdCaseView identity and cancelled on shelf replacement. */
+    private final java.util.Map<DvdCaseView, java.util.concurrent.Future<?>> bakeJobs = new java.util.concurrent.ConcurrentHashMap<>();
 
     private void cancelActiveJobs() {
         for (java.util.concurrent.Future<?> prev : bakeJobs.values()) {
             try { prev.cancel(true); } catch (Throwable ignored) {}
         }
         bakeJobs.clear();
-        for (java.util.concurrent.Future<Bitmap> prev : posterJobs.values()) {
-            try { prev.cancel(true); } catch (Throwable ignored) {}
+        for (PosterFetch prev : posterJobs.values()) {
+            if (prev != null && prev.future != null) {
+                try { prev.future.cancel(true); } catch (Throwable ignored) {}
+            }
         }
         posterJobs.clear();
     }
@@ -635,15 +682,16 @@ public class PosterShelf extends FrameLayout {
             focusPos = index;
         }
         java.util.Set<String> have = new java.util.HashSet<>();
-        for (Movie m : movies) have.add(key(m));
+        for (Movie m : movies) have.add(movieKey(m));
         int added = 0;
         List<DvdCaseView> addedViews = new ArrayList<>();
         for (Movie m : more) {
-            if (movies.size() >= maxAppended || !have.add(key(m))) continue;
+            if (movies.size() >= maxAppended || !have.add(movieKey(m))) continue;
             int insertAt = circular && movies.size() >= 4
                     ? Math.floorMod(index + movies.size() / 2, movies.size())
                     : movies.size();
             DvdCaseView v = new DvdCaseView(getContext(), caseW, glowPad);
+            v.setBoundMovieKey(movieKey(m));
             if (currentThemeFilter != null) v.setThemeFilter(currentThemeFilter);
             if (insertAt < movies.size()) {
                 movies.add(insertAt, m);
@@ -667,32 +715,56 @@ public class PosterShelf extends FrameLayout {
                 int slot = cases.indexOf(v);
                 if (slot < 0 || slot >= movies.size()) continue;
                 if (!isWithinBakeWindow(slot, index, movies.size(), circular, activeRadius)) continue;
-                final String url = movies.get(slot).posterUrl;
+                final Movie m = movies.get(slot);
+                final String mKey = movieKey(m);
+                final String url = m.posterUrl;
                 if (url != null && !url.isEmpty() && !url.startsWith("asset:")) {
-                    posterJobs.put(slot, warmers.submit(() -> gen == generation ? PosterCache.load(app, url, bw, bh) : null));
+                    posterJobs.put(v, new PosterFetch(mKey, url,
+                            warmers.submit(() -> gen == generation ? PosterCache.load(app, url, bw, bh) : null)));
                 }
-                bake(slot, gen);
+                bake(v, m, gen);
             }
             post(this::layoutCases);
         }
     }
 
-    private static String key(Movie m) {
+    /** Stable identity key for a film/series used to bind DVD case views to their exact movie. */
+    public static String movieKey(Movie m) {
+        if (m == null) return "";
         return m.tmdbId > 0 ? "tmdb:" + m.tmdbId : (m.imdbId != null && !m.imdbId.isEmpty() ? m.imdbId : (m.title + "|" + m.year).toLowerCase(java.util.Locale.ROOT));
     }
 
-    private void bake(final int slot, final int gen) {
-        if (slot < 0 || slot >= movies.size() || slot >= cases.size()) return;
-        final Movie m = movies.get(slot);
-        final DvdCaseView v = cases.get(slot);
+    /**
+     * Pure guard verifying that an asynchronously baked DVD case still belongs to the view's
+     * current generation, movie identity key, and resolved poster URL before rendering.
+     */
+    public static boolean canBindBakedCase(int currentGen, int expectedGen,
+                                           String boundKey, String bakedKey,
+                                           String currentUrl, String bakedUrl) {
+        if (currentGen != expectedGen) return false;
+        if (boundKey == null || boundKey.isEmpty() || !boundKey.equals(bakedKey)) return false;
+        String cur = currentUrl == null ? "" : currentUrl.trim();
+        String bak = bakedUrl == null ? "" : bakedUrl.trim();
+        return cur.isEmpty() || bak.isEmpty() || cur.equals(bak);
+    }
+
+    private void bake(final DvdCaseView v, final Movie m, final int gen) {
+        if (v == null || m == null) return;
+        final String expectedKey = movieKey(m);
+        v.setBoundMovieKey(expectedKey);
         // the slot stays empty until its own case is ready, then the case is placed on the shelf (no blank shells)
         v.setCase(null);
-        final java.util.concurrent.Future<Bitmap> fetch = posterJobs.get(slot);
+        final String initialUrl = m.posterUrl == null ? "" : m.posterUrl;
+        final PosterFetch fetchEntry = posterJobs.remove(v);
+        final java.util.concurrent.Future<Bitmap> fetch =
+                (fetchEntry != null && expectedKey.equals(fetchEntry.movieKey) && initialUrl.equals(fetchEntry.posterUrl))
+                        ? fetchEntry.future : null;
         final int targetW = bakeWidth();
         final int targetH = bakeHeight();
         final int targetGlow = Math.max(16, Math.round(glowPad * (targetW / (float) Math.max(1, caseW))));
         final java.util.concurrent.Semaphore gate = bakeGateForDevice();
-        java.util.concurrent.Future<?> prevBake = bakeJobs.put(slot, baker.submit(() -> {
+        final int colorSeed = Math.abs(expectedKey.hashCode());
+        java.util.concurrent.Future<?> prevBake = bakeJobs.put(v, baker.submit(() -> {
             boolean acquired = false;
             try {
                 if (gen != generation) return;
@@ -718,22 +790,25 @@ public class PosterShelf extends FrameLayout {
                     }
                 }
                 if (gen != generation) return;
-                int accent = AppArtwork.sampleDistinctPosterColor(poster, 0, slot);
+                final String bakedUrl = m.posterUrl == null ? "" : m.posterUrl;
+                int accent = AppArtwork.sampleDistinctPosterColor(poster, 0, colorSeed);
                 final DvdCase dvd = DvdCase.bake(getContext(), poster, m.coverTitle(), m.year, accent, targetW, targetH, targetGlow, asCases);
                 final boolean needRetry = !dvd.hasPoster;
                 main.post(() -> {
-                    if (gen != generation) return;
+                    int currentSlot = cases.indexOf(v);
+                    if (currentSlot < 0 || currentSlot >= movies.size() || movies.get(currentSlot) != m) return;
+                    if (!canBindBakedCase(generation, gen, v.boundMovieKey(), expectedKey, m.posterUrl, bakedUrl)) return;
                     int radius = PerformanceProfile.activeBakeWindowRadius(getContext());
-                    if (radius > 0 && !isWithinBakeWindow(slot, index, movies.size(), circular, radius + 2)) {
+                    if (radius > 0 && !isWithinBakeWindow(currentSlot, index, movies.size(), circular, radius + 2)) {
                         return;
                     }
                     if (waitingForReveal) {
-                        pendingRevealCases.put(slot, dvd);
+                        pendingRevealCases.put(v, new PendingReveal(dvd, expectedKey));
                     } else {
-                        scheduleCaseReveal(slot, dvd);
+                        scheduleCaseReveal(v, expectedKey, dvd);
                     }
                     if (needRetry) {
-                        scheduleMissingPosterRetry(slot, gen, 1);
+                        scheduleMissingPosterRetry(v, m, gen, 1);
                     }
                 });
             } catch (OutOfMemoryError oom) {
@@ -741,7 +816,7 @@ public class PosterShelf extends FrameLayout {
             } catch (Throwable ignored) {
             } finally {
                 if (acquired) gate.release();
-                bakeJobs.remove(slot);
+                bakeJobs.remove(v);
             }
         }));
         if (prevBake != null) {
@@ -766,13 +841,14 @@ public class PosterShelf extends FrameLayout {
                 if (v.dvdCase() != null) {
                     v.setCase(null);
                 }
-                java.util.concurrent.Future<?> b = bakeJobs.remove(i);
+                pendingRevealCases.remove(v);
+                java.util.concurrent.Future<?> b = bakeJobs.remove(v);
                 if (b != null) {
                     try { b.cancel(true); } catch (Throwable ignored) {}
                 }
-                java.util.concurrent.Future<Bitmap> p = posterJobs.remove(i);
-                if (p != null) {
-                    try { p.cancel(true); } catch (Throwable ignored) {}
+                PosterFetch p = posterJobs.remove(v);
+                if (p != null && p.future != null) {
+                    try { p.future.cancel(true); } catch (Throwable ignored) {}
                 }
             }
         }
@@ -780,8 +856,8 @@ public class PosterShelf extends FrameLayout {
         for (int slot : order) {
             if (!isWithinBakeWindow(slot, index, n, circular, radius)) continue;
             DvdCaseView v = cases.get(slot);
-            if (v.dvdCase() == null && !bakeJobs.containsKey(slot)) {
-                bake(slot, gen);
+            if (v.dvdCase() == null && !bakeJobs.containsKey(v)) {
+                bake(v, movies.get(slot), gen);
             }
         }
     }
@@ -793,20 +869,23 @@ public class PosterShelf extends FrameLayout {
                 : PosterCache.load(getContext(), m.posterUrl, w, h);
     }
 
-    private void scheduleMissingPosterRetry(final int slot, final int gen, final int attempt) {
-        if (attempt > 4 || gen != generation) return;
+    private void scheduleMissingPosterRetry(final DvdCaseView v, final Movie m, final int gen, final int attempt) {
+        if (v == null || m == null || attempt > 4 || gen != generation) return;
+        final String expectedKey = movieKey(m);
         long delayMs = attempt * 3500L;
         main.postDelayed(() -> {
-            if (gen != generation || slot < 0 || slot >= movies.size() || slot >= cases.size()) return;
+            if (gen != generation) return;
+            int currentSlot = cases.indexOf(v);
+            if (currentSlot < 0 || currentSlot >= movies.size() || movies.get(currentSlot) != m) return;
+            if (!expectedKey.equals(v.boundMovieKey())) return;
             int radius = PerformanceProfile.activeBakeWindowRadius(getContext());
-            if (radius > 0 && !isWithinBakeWindow(slot, index, movies.size(), circular, radius)) return;
-            final Movie m = movies.get(slot);
-            final DvdCaseView v = cases.get(slot);
+            if (radius > 0 && !isWithinBakeWindow(currentSlot, index, movies.size(), circular, radius)) return;
             if (v.dvdCase() != null && v.dvdCase().hasPoster) return;
             final int targetW = bakeWidth();
             final int targetH = bakeHeight();
             final int targetGlow = Math.max(16, Math.round(glowPad * (targetW / (float) Math.max(1, caseW))));
             final java.util.concurrent.Semaphore gate = bakeGateForDevice();
+            final int colorSeed = Math.abs(expectedKey.hashCode());
             baker.execute(() -> {
                 boolean acquired = false;
                 try {
@@ -820,18 +899,20 @@ public class PosterShelf extends FrameLayout {
                     Bitmap poster = loadMoviePoster(m, targetW, targetH);
                     if (gen != generation) return;
                     if (poster == null) {
-                        main.post(() -> scheduleMissingPosterRetry(slot, gen, attempt + 1));
+                        main.post(() -> scheduleMissingPosterRetry(v, m, gen, attempt + 1));
                         return;
                     }
-                    int accent = AppArtwork.sampleDistinctPosterColor(poster, 0, slot);
+                    final String bakedUrl = m.posterUrl == null ? "" : m.posterUrl;
+                    int accent = AppArtwork.sampleDistinctPosterColor(poster, 0, colorSeed);
                     final DvdCase dvd = DvdCase.bake(getContext(), poster, m.coverTitle(), m.year, accent, targetW, targetH, targetGlow, asCases);
                     main.post(() -> {
-                        if (gen != generation || slot >= cases.size()) return;
-                        DvdCaseView cv = cases.get(slot);
-                        cv.setCase(dvd, 0L);
+                        int slotNow = cases.indexOf(v);
+                        if (slotNow < 0 || slotNow >= movies.size() || movies.get(slotNow) != m) return;
+                        if (!canBindBakedCase(generation, gen, v.boundMovieKey(), expectedKey, m.posterUrl, bakedUrl)) return;
+                        v.setCase(dvd, 0L);
                         layoutCases();
-                        if (slot == index && hasFocus() && listener != null) {
-                            listener.onFocusCase(cv, dvd.accent);
+                        if (slotNow == index && hasFocus() && listener != null) {
+                            listener.onFocusCase(v, dvd.accent);
                         }
                     });
                 } catch (OutOfMemoryError oom) {
@@ -1445,10 +1526,6 @@ public class PosterShelf extends FrameLayout {
      */
     public void releaseForBackgroundPlayback() {
         pause();
-        for (java.util.concurrent.Future<Bitmap> prev : posterJobs.values()) {
-            try { prev.cancel(false); } catch (Throwable ignored) {}
-        }
-        posterJobs.clear();
         pendingRevealCases.clear();
         releaseImages();
     }
@@ -1465,12 +1542,13 @@ public class PosterShelf extends FrameLayout {
                 }
             }
             if (anyMissing) {
+                cancelActiveJobs();
                 final int gen = ++generation;
                 List<Integer> order = computeBakeOrder(index, max, circular);
                 for (int slot : order) {
                     if (!isWithinBakeWindow(slot, index, max, circular, radius)) continue;
                     if (slot < cases.size() && cases.get(slot).dvdCase() == null) {
-                        bake(slot, gen);
+                        bake(cases.get(slot), movies.get(slot), gen);
                     }
                 }
             }

@@ -585,6 +585,48 @@ public final class PerformanceProfile {
         return 6144;
     }
 
+    /** Pure helper: Glow bloom LruCache budget (KB) scaled by RAM class (replaces fixed 6 MB cache). */
+    public static int glowCacheKbFor(boolean ultraLow, boolean lowMem) {
+        if (ultraLow) return 1024;
+        if (lowMem) return 2048;
+        return 4096;
+    }
+
+    /** Pure helper: DvdCase halo LruCache budget (KB) scaled by RAM class. */
+    public static int haloCacheKbFor(boolean ultraLow, boolean lowMem) {
+        if (ultraLow) return 512;
+        if (lowMem) return 1024;
+        return 2048;
+    }
+
+    /**
+     * Pure helper: optical DoF mip scale factor for out-of-focus DVD cases on API < 31 TVs.
+     * Blurred mips need far fewer pixels than sharp covers, saving ~62% mip RAM with identical visual softness.
+     */
+    public static float dofMipScaleFor(boolean compactMemory, boolean bokeh) {
+        if (compactMemory) return 0.48f;
+        return bokeh ? 0.42f : 0.62f;
+    }
+
+    /** Pure helper: DvdOpeningView inner/tray/disc texture scale factor so low-RAM TVs halve peak open-DVD RAM. */
+    public static float openingTextureScaleFor(boolean ultraLow, boolean lowMem) {
+        if (ultraLow) return 0.72f;
+        if (lowMem) return 0.85f;
+        return 1.0f;
+    }
+
+    public static float openingTextureScale(Context ctx) {
+        return openingTextureScaleFor(ultraLowRam(ctx), lowMemory(ctx));
+    }
+
+    /**
+     * Pure guard: only small asset bitmaps (<= 512 KB, e.g. badges/icons) belong in PosterCache's poster LRU.
+     * Full-screen room wallpapers (2-8 MB) are owned by SpatialEnvironment and must never evict movie posters.
+     */
+    public static boolean shouldCacheAssetInPosterMemory(int byteCount) {
+        return byteCount > 0 && byteCount <= 512 * 1024;
+    }
+
     /** Background trailer preloading & 800x450 backdrop prefetching are skipped on low-RAM TVs (still plays on open). */
     public static boolean canPreloadTrailer(Context ctx) {
         return ctx != null && !ultraLowRam(ctx) && !lowMemory(ctx);

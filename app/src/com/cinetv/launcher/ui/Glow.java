@@ -17,12 +17,28 @@ import android.util.LruCache;
  */
 public final class Glow {
 
-    private static final LruCache<String, Bitmap> cache = new LruCache<String, Bitmap>(6 * 1024) {
-        @Override
-        protected int sizeOf(String key, Bitmap value) {
-            return value == null ? 0 : Math.max(1, value.getByteCount() / 1024);
+    private static LruCache<String, Bitmap> cache = buildCache(4 * 1024);
+
+    private static LruCache<String, Bitmap> buildCache(int maxKb) {
+        return new LruCache<String, Bitmap>(Math.max(512, maxKb)) {
+            @Override
+            protected int sizeOf(String key, Bitmap value) {
+                return value == null ? 0 : Math.max(1, value.getByteCount() / 1024);
+            }
+        };
+    }
+
+    /** Configures bloom cache RAM ceiling based on device memory class (1 MB ultra-low / 2 MB low / 4 MB normal). */
+    public static synchronized void configure(android.content.Context ctx) {
+        if (ctx == null) return;
+        boolean ultraLow = com.cinetv.launcher.device.PerformanceProfile.ultraLowRam(ctx);
+        boolean lowMem = com.cinetv.launcher.device.PerformanceProfile.lowMemory(ctx);
+        int kb = com.cinetv.launcher.device.PerformanceProfile.glowCacheKbFor(ultraLow, lowMem);
+        if (cache != null) {
+            try { cache.evictAll(); } catch (Throwable ignored) {}
         }
-    };
+        cache = buildCache(kb);
+    }
 
     private Glow() {}
 

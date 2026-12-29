@@ -36,6 +36,8 @@ public class CineTvApp extends Application {
         }
         com.cinetv.launcher.service.PosterCache.configure(this);
         com.cinetv.launcher.ui.AppArtwork.configure(this);
+        com.cinetv.launcher.ui.Glow.configure(this);
+        com.cinetv.launcher.ui.DvdCase.configure(this);
         HomeGuard.install(this);
         // The phone remote works whatever is on screen: its server and key bridge live with the process
         // (kept alive by the remote-button service), not with the home screen.
@@ -112,9 +114,13 @@ public class CineTvApp extends Application {
             com.cinetv.launcher.service.PosterCache.trimMemory();
             com.cinetv.launcher.ui.AppArtwork.trimCache();
             com.cinetv.launcher.ui.Glow.clear();
+            com.cinetv.launcher.ui.CinemaCurtainsView.trimCache();
+            com.cinetv.launcher.service.MovieCatalog.trimMemoryCaches(128);
         }
         if (level == TRIM_MEMORY_RUNNING_CRITICAL || level >= TRIM_MEMORY_COMPLETE) {
             com.cinetv.launcher.service.PosterCache.trimPacked();
+            com.cinetv.launcher.remote.CastBrowser.trimMemory();
+            com.cinetv.launcher.service.MovieCatalog.trimMemoryCaches(64);
             if (!MainActivity.isInFront()) {
                 com.cinetv.launcher.ui.DvdCase.trimCaches();
             }

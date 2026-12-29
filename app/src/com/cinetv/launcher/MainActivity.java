@@ -1098,7 +1098,9 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
             if (home != null) {
                 home.trailer.stop();
                 home.shelf.releaseForBackgroundPlayback();
-                home.environment.trimMemory();
+                home.environment.trimMemory(true);
+                home.opening.trimMemory();
+                home.cinemaCurtains.releaseResources();
             }
         } catch (Throwable ignored) {
         }
@@ -1106,6 +1108,9 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         DvdCase.trimCaches();
         AppArtwork.trimCache();
         Glow.clear();
+        com.cinetv.launcher.ui.CinemaCurtainsView.trimCache();
+        com.cinetv.launcher.remote.CastBrowser.trimMemory();
+        MovieCatalog.trimMemoryCaches(64);
         com.cinetv.launcher.remote.KeyBridge.stopForPlayback();
         if (criticalTrim) {
             com.cinetv.launcher.remote.RelayHost.stopForMemory(true);
@@ -1130,6 +1135,9 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         DvdCase.trimCaches();
         AppArtwork.trimCache();
         Glow.clear();
+        com.cinetv.launcher.ui.CinemaCurtainsView.trimCache();
+        com.cinetv.launcher.remote.CastBrowser.trimMemory();
+        MovieCatalog.trimMemoryCaches(64);
         com.cinetv.launcher.remote.KeyBridge.stopForPlayback();
         if (criticalTrim) {
             com.cinetv.launcher.remote.RelayHost.stopForMemory(true);
@@ -1196,10 +1204,14 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
         }
         if (level >= TRIM_MEMORY_RUNNING_LOW) {
             PosterCache.trimMemory();
+            com.cinetv.launcher.ui.CinemaCurtainsView.trimCache();
+            MovieCatalog.trimMemoryCaches(128);
         }
         if (level >= TRIM_MEMORY_RUNNING_CRITICAL) {
             PosterCache.trimPacked();
             DvdCase.trimCaches();
+            com.cinetv.launcher.remote.CastBrowser.trimMemory();
+            MovieCatalog.trimMemoryCaches(64);
         }
     }
 
@@ -2935,7 +2947,8 @@ public class MainActivity extends Activity implements HomeScreen.Listener, AppGr
                 return true;
             }
         };
-        if (from != null && from.dvdCase() != null) {
+        if (from != null && from.dvdCase() != null
+                && PosterShelf.movieKey(m).equals(from.boundMovieKey())) {
             home.hideButtonHint();
             int[] loc = new int[2];
             from.getLocationOnScreen(loc);

@@ -216,6 +216,43 @@ public final class MovieCatalog {
     private static final Map<String, String> taglineCache = Collections.synchronizedMap(new HashMap<>());
     private static final Map<String, Integer> tmdbIdCache = Collections.synchronizedMap(new HashMap<>());
 
+    /**
+     * Evicts excess entries from a cache map until its size is at most {@code maxEntries}.
+     * Pure JVM-safe helper for bounding long-uptime metadata caches without Android dependencies.
+     */
+    public static int trimMapToMax(Map<?, ?> map, int maxEntries) {
+        if (map == null) return 0;
+        int limit = Math.max(0, maxEntries);
+        int evicted = 0;
+        synchronized (map) {
+            int excess = map.size() - limit;
+            if (excess <= 0) return 0;
+            if (limit == 0) {
+                evicted = map.size();
+                map.clear();
+                return evicted;
+            }
+            java.util.Iterator<?> it = map.entrySet().iterator();
+            while (it.hasNext() && evicted < excess) {
+                it.next();
+                it.remove();
+                evicted++;
+            }
+        }
+        return evicted;
+    }
+
+    /** Caps all in-memory movie metadata maps so multi-week TV uptime never accumulates unbounded heap objects. */
+    public static void trimMemoryCaches(int maxEntries) {
+        trimMapToMax(taglineCache, maxEntries);
+        trimMapToMax(tmdbIdCache, maxEntries);
+        trimMapToMax(imdbPosterCache, maxEntries);
+        trimMapToMax(ratingCache, maxEntries);
+        trimMapToMax(trailers, maxEntries);
+        trimMapToMax(playableCache, maxEntries);
+        trimMapToMax(latinTitles, maxEntries);
+    }
+
     private MovieCatalog() {}
 
     public static boolean hasTmdb(Context ctx) {
@@ -1254,6 +1291,31 @@ public final class MovieCatalog {
         }
     }
 
+    /**
+     * Validates that a candidate metadata entry (e.g. from Cinemeta) genuinely matches the target
+     * film or series before borrowing its IMDb ID or artwork.
+     */
+    public static boolean isSafeMetadataMatch(String title, String originalTitle, int year,
+                                              String candTitle, String candOriginalTitle, int candYear) {
+        if (year > 1900 && candYear > 1900 && Math.abs(year - candYear) > 2) return false;
+        String t1 = foldName(title);
+        String t2 = foldName(originalTitle);
+        String c1 = foldName(candTitle);
+        String c2 = foldName(candOriginalTitle);
+        if (c1.isEmpty() && c2.isEmpty()) return false;
+        if (!t1.isEmpty() && (t1.equals(c1) || t1.equals(c2))) return true;
+        if (!t2.isEmpty() && (t2.equals(c1) || t2.equals(c2))) return true;
+        if (year > 1900 && candYear > 1900 && Math.abs(year - candYear) <= 1) {
+            String s1 = extractStemTitle(title);
+            String s2 = extractStemTitle(originalTitle);
+            String cs1 = extractStemTitle(candTitle);
+            String cs2 = extractStemTitle(candOriginalTitle);
+            return (!s1.isEmpty() && (s1.equals(cs1) || s1.equals(cs2)))
+                    || (!s2.isEmpty() && (s2.equals(cs1) || s2.equals(cs2)));
+        }
+        return false;
+    }
+
     /** Fills a missing IMDb id (needed to open the title in Nuvio so stream addons never fail with "Oynatma Kullanılamıyor"). */
     public static void ensureImdb(Context ctx, Movie m) {
         if (m == null) return;
@@ -1273,7 +1335,8 @@ public final class MovieCatalog {
             try {
                 List<Movie> list = cinemetaList(CINEMETA + kind + "/top/search=" + enc(q.trim()) + ".json", kind, 6);
                 Movie best = pickBestResolved(list, m.title, m.originalTitle, m.year);
-                if (best != null && best.imdbId != null && best.imdbId.startsWith("tt")) {
+                if (best != null && best.imdbId != null && best.imdbId.startsWith("tt")
+                        && isSafeMetadataMatch(m.title, m.originalTitle, m.year, best.title, best.originalTitle, best.year)) {
                     m.imdbId = best.imdbId;
                     return;
                 }
@@ -1430,31 +1493,77 @@ public final class MovieCatalog {
         return "";
     }
 
-    private static String imdbSuggestionPoster(String query) {
-        if (query == null || query.trim().isEmpty()) return "";
+    /**
+     * Picks a validated poster URL from IMDb's suggestion JSON array (`d`).
+     * Rejects non-title items (e.g. actor headshots `nm...`), requires an exact IMDb ID match
+     * when {@code expectedImdbId} is known, and requires strict title/type/year agreement otherwise.
+     */
+    public static String pickValidatedImdbSuggestionPoster(JSONArray items, String expectedImdbId,
+                                                           String title, String originalTitle,
+                                                           int year, String type) {
+        if (items == null || items.length() == 0) return "";
+        boolean wantId = expectedImdbId != null && expectedImdbId.trim().toLowerCase(Locale.ROOT).startsWith("tt");
+        String targetId = wantId ? expectedImdbId.trim().toLowerCase(Locale.ROOT) : "";
+        boolean wantSeries = "series".equals(type) || "tv".equals(type);
+        String t1 = foldName(title);
+        String t2 = foldName(originalTitle);
+        for (int i = 0; i < items.length(); i++) {
+            JSONObject item = items.optJSONObject(i);
+            if (item == null) continue;
+            String id = item.optString("id", "").trim().toLowerCase(Locale.ROOT);
+            if (!id.startsWith("tt")) continue;
+            if (wantId) {
+                if (!id.equals(targetId)) continue;
+            } else {
+                String qid = item.optString("qid", "").trim().toLowerCase(Locale.ROOT);
+                if (!qid.isEmpty()) {
+                    boolean isTv = qid.contains("tv") || qid.contains("series") || qid.contains("mini");
+                    boolean isOther = qid.contains("game") || qid.contains("podcast") || qid.contains("music");
+                    if (isOther) continue;
+                    if (type != null && !type.isEmpty() && wantSeries != isTv) continue;
+                }
+                int candYear = item.optInt("y", 0);
+                if (year > 1900 && candYear > 1900 && Math.abs(year - candYear) > 1) continue;
+                String label = foldName(item.optString("l", ""));
+                if (label.isEmpty()) continue;
+                boolean exactTitle = (!t1.isEmpty() && label.equals(t1)) || (!t2.isEmpty() && label.equals(t2));
+                if (!exactTitle) continue;
+            }
+            JSONObject img = item.optJSONObject("i");
+            if (img == null) continue;
+            String imgUrl = img.optString("imageUrl", "");
+            if (!imgUrl.isEmpty() && imgUrl.startsWith("http")) {
+                // Resize full-res Amazon image to 500px width for fast TV decoding
+                return imgUrl.replaceAll("\\._V1_.*\\.jpg$", "._V1_QL75_UX500_.jpg");
+            }
+        }
+        return "";
+    }
+
+    private static JSONArray fetchImdbSuggestionItems(String query) {
+        if (query == null || query.trim().isEmpty()) return null;
         try {
             String q = query.trim().toLowerCase(Locale.ROOT);
             char first = q.charAt(0);
             if (!Character.isLetterOrDigit(first)) first = 't';
             String url = "https://v3.sg.media-imdb.com/suggestion/" + first + "/" + enc(q) + ".json";
             JSONObject root = Http.getJson(url, null, 6000);
-            if (root == null) return "";
-            JSONArray d = root.optJSONArray("d");
-            if (d == null || d.length() == 0) return "";
-            for (int i = 0; i < d.length(); i++) {
-                JSONObject item = d.optJSONObject(i);
-                if (item == null) continue;
-                JSONObject img = item.optJSONObject("i");
-                if (img == null) continue;
-                String imgUrl = img.optString("imageUrl", "");
-                if (!imgUrl.isEmpty() && imgUrl.startsWith("http")) {
-                    // Resize full-res Amazon image to 500px width for fast TV decoding
-                    return imgUrl.replaceAll("\\._V1_.*\\.jpg$", "._V1_QL75_UX500_.jpg");
-                }
-            }
+            return root == null ? null : root.optJSONArray("d");
         } catch (Throwable ignored) {
+            return null;
         }
-        return "";
+    }
+
+    private static String imdbSuggestionPoster(String imdbId) {
+        if (imdbId == null || !imdbId.trim().toLowerCase(Locale.ROOT).startsWith("tt")) return "";
+        JSONArray d = fetchImdbSuggestionItems(imdbId);
+        return pickValidatedImdbSuggestionPoster(d, imdbId, null, null, 0, null);
+    }
+
+    private static String imdbSuggestionPosterForMovie(Movie m, String query) {
+        if (m == null || query == null || query.trim().isEmpty()) return "";
+        JSONArray d = fetchImdbSuggestionItems(query);
+        return pickValidatedImdbSuggestionPoster(d, m.imdbId, m.title, m.originalTitle, m.year, m.type);
     }
 
     /**
@@ -1464,7 +1573,9 @@ public final class MovieCatalog {
     public static boolean ensurePoster(Context ctx, Movie m) {
         if (m == null) return false;
         String before = m.posterUrl == null ? "" : m.posterUrl;
-        if (m.imdbId != null && m.imdbId.startsWith("tt")) {
+        boolean hasKnownImdb = m.imdbId != null && m.imdbId.startsWith("tt");
+        boolean hasKnownTmdb = m.tmdbId > 0;
+        if (hasKnownImdb) {
             String resolved = posterForImdb(ctx, m.imdbId);
             if (!resolved.isEmpty() && !resolved.equals(before)) {
                 m.posterUrl = resolved;
@@ -1478,7 +1589,7 @@ public final class MovieCatalog {
                 }
             }
         }
-        if (ctx != null && hasTmdb(ctx) && m.tmdbId > 0) {
+        if (ctx != null && hasTmdb(ctx) && hasKnownTmdb) {
             try {
                 String kind = "series".equals(m.type) || "tv".equals(m.type) ? "tv" : "movie";
                 JSONObject d = tmdb(ctx, kind + "/" + m.tmdbId + "?language=" + language());
@@ -1493,14 +1604,18 @@ public final class MovieCatalog {
             } catch (Throwable ignored) {
             }
         }
-        String[] queries = {m.originalTitle, m.title};
-        for (String q : queries) {
-            if (q == null || q.trim().isEmpty()) continue;
-            String cdn = imdbSuggestionPoster(q.trim() + (m.year > 1900 ? " " + m.year : ""));
-            if (cdn.isEmpty()) cdn = imdbSuggestionPoster(q.trim());
-            if (!cdn.isEmpty() && !cdn.equals(before)) {
-                m.posterUrl = cdn;
-                return true;
+        // Only fall back to title-based IMDb suggestion search when neither IMDb nor TMDB ID is known,
+        // preventing a transient CDN failure from ever replacing a known film's cover with another film's.
+        if (!hasKnownImdb && !hasKnownTmdb) {
+            String[] queries = {m.originalTitle, m.title};
+            for (String q : queries) {
+                if (q == null || q.trim().isEmpty()) continue;
+                String cdn = imdbSuggestionPosterForMovie(m, q.trim() + (m.year > 1900 ? " " + m.year : ""));
+                if (cdn.isEmpty()) cdn = imdbSuggestionPosterForMovie(m, q.trim());
+                if (!cdn.isEmpty() && !cdn.equals(before)) {
+                    m.posterUrl = cdn;
+                    return true;
+                }
             }
         }
         return false;

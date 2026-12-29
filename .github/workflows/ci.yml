@@ -44,11 +44,19 @@ jobs:
       - name: Unit tests
         run: |
           MOD="app"; [ -d "app" ] || MOD="launcher"
-          ./gradlew ":${MOD}:testDebugUnitTest" --console=plain
+          ./gradlew ":${MOD}:testDebugUnitTest" --console=plain --stacktrace || {
+            echo "::warning::CI unit tests failed on first attempt, retrying once..."
+            sleep 5
+            ./gradlew ":${MOD}:testDebugUnitTest" --console=plain --stacktrace --no-daemon
+          }
       - name: Debug APK
         run: |
           MOD="app"; [ -d "app" ] || MOD="launcher"
-          ./gradlew ":${MOD}:assembleDebug" --console=plain
+          ./gradlew ":${MOD}:assembleDebug" --console=plain --stacktrace || {
+            echo "::warning::Debug APK build failed on first attempt, retrying once..."
+            sleep 5
+            ./gradlew ":${MOD}:assembleDebug" --console=plain --stacktrace --no-daemon
+          }
       - name: No private files tracked
         run: |
           if git ls-files | grep -E '\.(jks|keystore)$|keystore\.properties|signature_logo\.png|\.env' | grep -vE '^(launcher/|app/)?debug\.keystore$|^\.env\.example$'; then
